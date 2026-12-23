@@ -111,7 +111,7 @@ def _credentials_check() -> tuple[str, str]:
     creds = read_credentials(config.ROOT / "credentials.txt")
     if not creds or creds[0].endswith("@example.com"):
         return _warn("credentials.txt not filled in (optional): "
-                     "Workday needs it to sign in / sign up")
+                     "Workday needs it to sign in. Run `uv run jobagent setup --workday`")
     return _ok(f"credentials.txt: {creds[0]}")
 
 

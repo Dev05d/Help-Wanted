@@ -6,9 +6,11 @@ shown for confirmation at the end. A skipped question is commented out in answer
 Resume files are not asked for here: they go in materials/, named as the resume types in settings.yaml say."""
 from __future__ import annotations
 
+import getpass
 import json
 import os
 import re
+import warnings
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -295,13 +297,84 @@ def _review() -> bool:
             _input("Fix the lines marked !! first. Press Enter to go on. ")
 
 
-def run() -> None:
+def _weak(password: str, email: str) -> str:
+    """Why Workday sites may refuse it, or "". Their rules differ, so this asks for what the strict ones want."""
+    if re.search(r"\s", password):
+        return "It can't contain spaces."
+    if not (12 <= len(password) <= 64):
+        return "Use 12 to 64 characters."
+    if not all(re.search(p, password) for p in (r"[a-z]", r"[A-Z]", r"\d", r"[^A-Za-z0-9]")):
+        return "Use at least one small letter, one capital, one digit and one symbol."
+    if email.split("@")[0].casefold() in password.casefold():
+        return "It can't contain your email name."
+    return ""
+
+
+def _hidden(prompt: str) -> str:
+    """Typed without being shown. Where that isn't possible, nothing is asked."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            return getpass.getpass(prompt)
+    except getpass.GetPassWarning:
+        raise SystemExit("This window can't hide what you type. Run `jobagent setup --workday` in a normal terminal.") from None
+    except (EOFError, KeyboardInterrupt):
+        raise Stop from None
+
+
+def workday() -> None:
+    """One email and password for every Workday site, and whether the program may create the accounts. They go only to
+    credentials.txt, which git ignores."""
+    path = config.ROOT / "credentials.txt"
+    print("\n----- Workday accounts -----\n"
+          "Every company on Workday has its own account. The program can use one email and password for all of them.\n"
+          "Pick a password you use nowhere else: whoever gets it could open all of these accounts.\n"
+          "It is saved as plain text in credentials.txt, only on this computer. git ignores that file.")
+    suggested = str((config.profile().get("contact") or {}).get("email") or "")
+    while not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",
+                           email := _input(f"Email for these accounts (press Enter for {suggested}): ").strip() or suggested):
+        print("   That isn't an email address.")
+    while True:
+        password = _hidden("Password (nothing shows while you type): ")
+        if why := _weak(password, email):
+            print(f"   {why}")
+        elif _hidden("The same password again: ") != password:
+            print("   The two don't match. Try again.")
+        else:
+            break
+    print("\nMay the program create an account at a company you apply to, and accept Workday's account terms for you?")
+    while (typed := _input("Type yes or no: ").strip().lower()) not in ("yes", "no"):
+        pass
+    kept = [line for line in (_read(path) if path.exists() else [])
+            if not re.match(r"(?i)\s*(e-?mail|password|create accounts)\s*[:=]", line)]
+    while kept and not kept[-1].strip():
+        kept.pop()
+    _write(path, [*kept, f"email: {email}", f"password: {password}", f"create accounts: {typed}", ""])
+    print("Saved. Run `jobagent setup --workday` to change it.")
+
+
+def _workday_later() -> None:
+    from .apply.runner import read_credentials
+    known = read_credentials(config.ROOT / "credentials.txt")
+    if known and not known[0].endswith("@example.com"):
+        return
+    if _input("\nSet up one password for Workday sites now? (yes, or Enter to skip): ").strip().lower() == "yes":
+        workday()
+
+
+def run(only_workday: bool = False) -> None:
     from . import onboard
+    if only_workday:
+        try:
+            workday()
+        except Stop:
+            print("\nStopped. Nothing was changed.")
+        return
     if not all((config.ROOT / target).exists() for _, target in onboard.EXAMPLES[:3]):
         onboard.init()
     print("\nYour answers stay in config/ on this computer, which git ignores.\n"
           "Each one is saved as you go. Type quit to stop; run this again to continue.\n"
-          "Don't type passwords here.")
+          "Don't type passwords here, unless it says that typing is hidden.")
     try:
         _colleges(config.CONFIG_DIR / "profile.yaml")
         total = len([q for q in questions() if _pending(q)])
@@ -313,6 +386,7 @@ def run() -> None:
             done += 1
             ask(q, f"[{done}/{total}] ")
         _review()
+        _workday_later()
     except Stop:
         print("\nStopped. Your answers so far are saved. Run `jobagent setup` to continue.")
         return

@@ -134,7 +134,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("-v", "--verbose", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init", help="create config/*.yaml, .env and credentials.txt from the examples")
-    sub.add_parser("setup", help="answer the setup questions in the terminal; stop and continue at any time")
+    st = sub.add_parser("setup", help="answer the setup questions in the terminal; stop and continue at any time")
+    st.add_argument("--workday", action="store_true", help="only set the one email and password used for Workday sites")
     chk = sub.add_parser("check", help="show what is configured and what is missing")
     chk.add_argument("--llm", action="store_true", help="also send one request to the LLM")
     chk.add_argument("--mail", action="store_true", help="also log in to Gmail over IMAP")
@@ -196,7 +197,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.cmd == "setup":
         from . import interview
-        return interview.run()
+        return interview.run(args.workday)
     if args.cmd in ("init", "check"):
         from . import onboard
         if args.cmd == "init":

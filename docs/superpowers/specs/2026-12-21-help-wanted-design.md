@@ -238,6 +238,7 @@ Build it with the 174 Ready rows and their history imported from the current que
 - **Sign-in helper [call]:** a small separate piece of code checks that the page is on an allowed Workday address, gets the password and types it. The model, logs, database, screenshots and Sheet never receive it. The helper and the browser page do handle it briefly.
 - For a new employer, the helper generates a unique password and saves it to 1Password **before** creating the account.
 - "1Password for Agents" would keep the password from our code entirely, but it only supports partner apps today. Switch to it if it opens up to local scripts.
+- **Used for now [Owner, 2026-12-23]:** one password shared by all Workday sites, typed hidden in `jobagent setup --workday` and kept in `credentials.txt`. The plan below still stands for later.
 - **Fallback [Owner]:** one password shared by all Workday sites and used nowhere else, kept in Mac Keychain and KDE Wallet.
 - Keep the service-account token in Mac Keychain and KDE Wallet. Remove the plain-text `credentials.txt`.
 - **Email codes:** use AutoApply's Gmail reader **[Owner]**. Its app password can read a whole inbox, so forward only Greenhouse and Workday code emails to a separate Gmail account and connect that one. **[call]**

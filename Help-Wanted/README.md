@@ -46,7 +46,7 @@ It answers from facts you give it, every run is a dry run unless you ask otherwi
 |---|---|
 | Greenhouse | Fills and submits. It may ask for an emailed code to confirm you are a person. **If Gmail is set up in `.env`, `apply --submit` reads that code from your inbox and types it for you.** If not, the window waits 15 minutes for you to type it. With `handover`, you always type it yourself. |
 | Ashby | Fills and submits. |
-| Workday | Fills and submits. Signs in with `credentials.txt` to an account you already made; it never creates one. |
+| Workday | Fills and submits. Signs in with the one email and password you set with `jobagent setup --workday`. If you allowed it there, it also creates the account at each company and accepts Workday's account terms. Not yet proven on a real site. |
 | Everything else, including Lever, Oracle and iCIMS | Never opened or filled. Listed for manual applying. |
 
 The exact addresses are in `src/jobagent/sites.py`. The browser stops if a page redirects anywhere else.
@@ -58,7 +58,7 @@ The exact addresses are in `src/jobagent/sites.py`. The browser stops if a page 
 - [Ollama](https://ollama.com) with a downloaded model. No other provider works, except your own Claude plan through the `claude` command. Claude never gets your address, phone, legal or self-identification answers, or your mail.
 - Your resumes as text PDFs (not scans). `.docx` files are not used.
 - Optional: a **Gmail** address with an [app password](https://support.google.com/accounts/answer/185833), for verification codes and confirmation emails. Leave it out if you want to type those codes yourself.
-- Optional: the email and password of **Workday** accounts you created yourself.
+- Optional: one email and password for **Workday** sites. Use a password you use nowhere else.
 
 ## Setup
 
@@ -85,7 +85,7 @@ Then:
 5. **Model.** Run `ollama pull` for the model named in `settings.yaml` under `llm`.
 6. **Optional.**
    - Gmail: set `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` in `.env`.
-   - Workday: put the email and password of your existing Workday accounts in `credentials.txt`.
+   - Workday: run `uv run jobagent setup --workday`. It asks for one password, without showing it, and whether the program may create accounts with it. Both are saved in `credentials.txt`, which git ignores.
 7. **Check:**
    ```bash
    uv run jobagent check --llm --mail   # ✅ / ⚠️ / ❌ for every part of the setup
@@ -108,7 +108,7 @@ Then:
 | `config/settings.yaml` | no | Term, sources, resume types, caps, workers, blocklist, mode (`dry_run` / `submit`). |
 | `config/resumes/*.yaml` | no | Your resumes parsed into a structured form (`jobagent resume parse`). |
 | `.env` | no | Gmail app password. |
-| `credentials.txt` | no | Account email and password for employer career sites (Workday). |
+| `credentials.txt` | no | The one email and password for all Workday sites, as plain text, and whether the program may create accounts. |
 | `materials/` | no | Resume and transcript files. |
 | `config/*.example.yaml`, `.env.example`, `credentials.example.txt` | yes | Templates copied by `jobagent init`. |
 

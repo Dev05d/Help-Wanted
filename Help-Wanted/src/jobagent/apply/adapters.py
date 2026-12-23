@@ -569,15 +569,17 @@ _UNLISTED = {"other", "notfound", "notlisted", "schoolnotlisted", "othernotliste
 
 
 class Workday(Adapter):
-    """Multi-step Workday flow: Apply → sign in → steps with Save and Continue → Submit. Accounts and their terms are
-    the applicant's: one is never created here."""
+    """Multi-step Workday flow: Apply → sign in → steps with Save and Continue → Submit. An account is created, and its
+    terms accepted, only when the applicant allowed that in `jobagent setup --workday`."""
 
     name = "workday"
     root = '[data-automation-id="applyFlowPage"], main, body'
     SUBMIT = re.compile(r"(?i)^submit$")
     SUCCESS = re.compile(r"(?i)application (has been |was )?(successfully )?submitted|successfully submitted|"
                          r"thank(s| you) for applying")
-    NO_ACCOUNT = "This Workday site needs an account: create it by hand once, then run this job again"
+    NO_ACCOUNT = ("This Workday site needs an account: create it by hand once, or let the program do it with "
+                  "`jobagent setup --workday`, then run this job again")
+    _EXISTS = re.compile(r"(?i)already (exists|registered|in use|been used)|account exists")
 
     def open(self, page: Page, row, ctx, snapshot) -> None:
         sites.go(page, row["url"])
@@ -702,7 +704,7 @@ class Workday(Adapter):
 
     def handle_auth(self, page: Page, snap: Snapshot, ctx) -> bool:
         """Sign in to the account the applicant made. Whenever Workday asks to verify the email address, open the
-        activation link from its email and sign in again. A site with no account for them stops the job."""
+        activation link from its email and sign in again. With no account there, create one if they allowed it, else stop."""
         if not self._auth_page(page):
             return False
         if ctx.mode != "submit" and not ctx.accounts_in_dry_run:
@@ -742,12 +744,48 @@ class Workday(Adapter):
             if self._NEEDS_VERIFY.search(page.locator("body").inner_text()[:4000]):
                 self._verify_via_email(page, ctx)  # account made earlier, never activated
                 return True
-            if self._visible(page, "createAccountLink"):
+            if not (link := self._visible(page, "createAccountLink")):
+                return True  # still loading, perhaps: the next pass tries again, a few times at most
+            if ctx.workday_account_created:
+                raise Blocked("The new Workday account was made, but signing in to it failed; sign in by hand, then run this job again")
+            if not ctx.create_accounts:
                 raise Blocked(self.NO_ACCOUNT)
-            return True  # still loading, perhaps: the next pass tries again, a few times at most
+            link.click()
+            settle(page, 1500)
         if self._visible(page, "createAccountSubmitButton"):
-            raise Blocked(self.NO_ACCOUNT)
+            if not ctx.create_accounts or ctx.workday_account_created:
+                raise Blocked(self.NO_ACCOUNT)
+            self._create_account(page, ctx, fill, press)
         return True
+
+    def _create_account(self, page: Page, ctx, fill, press) -> None:
+        """Once per job. Whatever the site answers other than a new account stops the job: no other password is tried."""
+        email_addr, password = ctx.credentials
+        fill("email", email_addr)
+        fill("password", password)
+        fill("verifyPassword", password)
+        box = page.locator('[data-automation-id="createAccountCheckbox"]').first   # the account's own terms, nothing else
+        if box.count() and not box.is_checked():
+            self._on_workday(page)
+            box.check(force=True)
+        ctx.workday_account_created = True
+        press("createAccountSubmitButton")
+        for _ in range(8):   # some sites sign the new account straight in, a few seconds later
+            if not self._auth_page(page):
+                break
+            text = page.locator("body").inner_text()[:4000]
+            if self._EXISTS.search(text):
+                raise Blocked("This Workday site already has an account for your email, with another password: sign in by "
+                              "hand and change it, then run this job again")
+            if verify := self._NEEDS_VERIFY.search(text):
+                self._verify_via_email(page, ctx)
+            if verify or not self._visible(page, "createAccountSubmitButton"):
+                break   # back on the sign-in form: the next pass signs in
+            page.wait_for_timeout(1000)
+        else:
+            raise Blocked("Workday didn't accept the new account; the password may not meet this company's rules. Create the "
+                          "account by hand, then run this job again")
+        log.info("   Created a Workday account at %s", urlsplit(page.url).netloc)
 
     def _verify_via_email(self, page: Page, ctx) -> None:
         """Open the /activate/ link Workday emailed for this site, then come back to the sign-in page."""

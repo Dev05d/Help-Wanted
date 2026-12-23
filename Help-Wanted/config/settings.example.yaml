@@ -69,7 +69,7 @@ applying:
   max_failures: 3      # a job that failed this many times in applications.csv is not tried again
   headless: true       # false: show the browser windows
   timezone: America/Chicago     # the browser's time zone (IANA name)
-  accounts_in_dry_run: false    # may a dry run sign in on Workday (submit runs may, with credentials.txt); accounts are never created
+  accounts_in_dry_run: false    # may a dry run sign in on Workday (submit runs may, with credentials.txt); Workday then saves each step with the employer
   # Sites that need an account / emailed code, or refuse automation: listed for manual applying, no browser opened.
   unsupported: [oracle, icims, tiktok, amazon, google, smartrecruiters, successfactors]
   # Companies you applied to outside the agent (not in applications.csv): their new postings are listed for you to

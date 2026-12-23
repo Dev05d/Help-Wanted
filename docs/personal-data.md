@@ -9,7 +9,7 @@ Paths are from the top of the project.
 | Path | What it contains | How it gets there |
 |---|---|---|
 | `Help-Wanted/.env` | Gmail address and app password | You type it |
-| `Help-Wanted/credentials.txt` | Email and password for Workday sites | You type it |
+| `Help-Wanted/credentials.txt` | The one email and password for all Workday sites, as plain text | `jobagent setup --workday`; typing is hidden |
 | `Help-Wanted/config/profile.yaml` | Name, address, phone, email, links, schools, degrees, dates, GPA, work authorization, citizenship, clearance, self-identification, standard answers | `jobagent setup` |
 | `Help-Wanted/config/answers.yaml` | Your saved answers to common questions, legal ones included | `jobagent setup` |
 | `Help-Wanted/config/settings.yaml` | Your time zone, resume types and blocked companies | You, from the example file |

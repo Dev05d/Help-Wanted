@@ -15,7 +15,8 @@ stopping is always better than guessing.
 - Submit an application, or run `jobagent daily`, `apply --submit` or `run --apply` in submit mode, without the owner's OK in
   this conversation for that run. `jobagent handover` opens a real application: only the owner starts it.
 - Add a site to `sites.py`, a model provider to `llm.py`, or a way around either, unless the owner asks for that exact change.
-- Create accounts, accept terms or send email for the owner. One exception the owner made on 2026-12-22: privacy, data, GDPR, arbitration,
+- Create accounts, accept terms or send email for the owner. Two exceptions. The owner, 2026-12-23: the program may create Workday accounts, and
+  accept their account terms, with the password the owner typed in `jobagent setup --workday` and only if the owner said yes there. The owner, 2026-12-22: privacy, data, GDPR, arbitration,
   NDA and similar policy boxes on application forms are agreed to (`applying.accept_policies`).
 
 ## Private data

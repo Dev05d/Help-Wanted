@@ -110,13 +110,15 @@ class ApplyContext:
     profile: dict
     mode: str                                  # dry_run | submit | hand_over
     mailbox: Mailbox | None
-    credentials: tuple[str, str] | None
+    credentials: tuple[str, str] | None = field(repr=False)   # never in a log or an error
     shots_dir: Path
     accounts_in_dry_run: bool = False          # allow Workday sign-in / sign-up during dry runs
     headed: bool = False                       # a person can see the window
     workday_auth_attempts: int = 0
     workday_signin_tried: bool = False
     workday_verified: bool = False
+    workday_account_created: bool = False
+    create_accounts: bool = False              # the applicant allowed new Workday accounts in setup
     row: object = None                         # the job being worked on (one context per worker thread)
     answer_cache: dict = field(default_factory=dict)   # this job's LLM answers, reused when a page is re-filled
     corrections: dict = field(default_factory=dict)    # fixes from the pre-submit check: (label, nth) → value
@@ -143,6 +145,11 @@ def read_credentials(path: Path) -> tuple[str, str] | None:
     e = re.search(r"(?im)^\s*(?:email|e-mail)\s*[:=]\s*(\S+)", text)
     p = re.search(r"(?im)^\s*password\s*[:=]\s*(\S+)", text)
     return (e.group(1), p.group(1)) if e and p else None
+
+
+def may_create_accounts(path: Path) -> bool:
+    """`jobagent setup --workday` writes this line once the applicant agreed; anything but a plain yes means no."""
+    return path.exists() and bool(re.search(r"(?im)^[ \t]*create accounts[ \t]*:[ \t]*yes[ \t]*$", path.read_text(encoding="utf-8")))
 
 
 def resolve_file(profile: dict, row, what: str, accept: str) -> Path | None:
@@ -697,7 +704,7 @@ def _attempt(session: BrowserSession, row, ctx: ApplyContext, qa: list, shots: l
     adapter = adapter_for(row["ats"])
     page = session.new_page()
     ctx.workday_auth_attempts, ctx.row = 0, row
-    ctx.workday_signin_tried = ctx.workday_verified = False
+    ctx.workday_signin_tried = ctx.workday_verified = ctx.workday_account_created = False
     ctx.answer_cache, ctx.corrections, ctx.audit_rounds, ctx.seen, ctx.field_options = {}, {}, 0, [], {}
     ctx.audit_settled, ctx.nav_before, ctx.sent_unexpectedly = {}, None, False
     ctx.opened, ctx.handed_over = None, False
@@ -1129,6 +1136,7 @@ def _run_apply(db: DB, mode: str, target: int | None, ids: list[str] | None, hea
 
     def worker(i: int) -> None:
         ctx = ApplyContext(llm=llm, profile=profile, mode=mode, mailbox=mailbox, credentials=credentials,
+                           create_accounts=may_create_accounts(config.ROOT / "credentials.txt"),
                            shots_dir=shots_dir, headed=not headless, db_path=db.path, budget=budget,
                            accounts_in_dry_run=allow_accounts or bool(cfg.get("accounts_in_dry_run", False)))
         profile_dir = config.DATA_DIR / ("browser-profile" if i == 0 else f"browser-profile-{i}")

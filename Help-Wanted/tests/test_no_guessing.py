@@ -193,12 +193,13 @@ def _workday(page, html):
     page.route("**/*", lambda route: route.fulfill(body=html, content_type="text/html"))
     page.goto("https://acme.wd5.myworkdayjobs.com/login")
     ctx = SimpleNamespace(mode="submit", accounts_in_dry_run=False, credentials=("alex@example.com", "test-password"),
-                          workday_auth_attempts=0, workday_signin_tried=False, mailbox=None)
+                          workday_auth_attempts=0, workday_signin_tried=False, mailbox=None, create_accounts=False,
+                          workday_account_created=False)
     with pytest.raises(adapters.Blocked, match="needs an account"):
         adapters.ADAPTERS["workday"].handle_auth(page, None, ctx)
 
 
-def test_workday_never_creates_an_account(page):
+def test_workday_creates_no_account_without_permission(page):
     _workday(page, """<input data-automation-id="email"><input type="password" data-automation-id="password">
       <input type="checkbox" data-automation-id="createAccountCheckbox">
       <button data-automation-id="createAccountSubmitButton" onclick="document.title='created'">Create Account</button>""")

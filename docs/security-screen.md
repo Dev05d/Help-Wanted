@@ -31,7 +31,7 @@ Date: 2026-12-21. Spec: `docs/superpowers/specs/2026-12-21-help-wanted-design.md
 | A15 | A dry run presses only a plain Next or Back button. **It still uploads the resume and types answers into the employer's page.** | `test_runner_safety.py`; undone |
 | A16 | Legal questions are answered only when the wording is one the code knows. Negated, combined or unknown ones wait for the owner. | `test_legal.py`; undone |
 | A18 | At most 10 Submit clicks a day (`applying.max_per_day`), confirmed or not. 0 means none. | `test_runner_safety.py`, `test_modes.py`; undone |
-| A19 | Codes are taken only from the site's own mail domains. No account is ever created. | `test_records.py`, `test_no_guessing.py` |
+| A19 | Codes are taken only from the site's own mail domains. A Workday account is created only if the applicant allowed it in setup (changed 2026-12-23, section 11). | `test_records.py`, `test_no_guessing.py` |
 | A20 | Inbox scanning is off unless turned on, and runs only on the local model. Saved scan data is deleted once an application is confirmed as submitted (2026-12-22); the Markdown reports keep their copy. | `test_modes.py`, `test_records.py`, `test_inbox_deletion.py` |
 | A21, A28 | Postings are fetched under an honest name, over https, from public addresses only, checked at every redirect. | `test_jd.py` |
 | A23, A26, A29, A30 | Schedule runs the locked version. Reports and the CSV are escaped. A mail date without a time zone is read as UTC. | `test_records.py`, `test_runner_safety.py` |
@@ -277,3 +277,13 @@ The review page is a private artifact, so its contents are stored on claude.ai. 
 `meaning.py` can fill a legal question in wording nobody has approved, so it is off by default. It fills only work authorization, sponsorship, the 18-or-older question, location, relocation, on-site work, enrollment and how the job was found, from the applicant's setup, plus earlier non-legal answers. Tested in `test_meaning.py` against 59 traps such as "without sponsorship", "not authorized", other countries and conditions.
 
 **Fixed 2026-12-22: Ashby saves answers before Submit.** Ashby's page sends each answer to its server as it is typed (`ApiSetFormValue`), seen on 2026-12-21. A dry run there submits nothing, but the employer's system may hold an unfinished draft. Our first dry runs did this. `nosend.py` now stops every request that carries form data in a dry run (tested in `test_nosend.py`, and on real Ashby pages). City and school lookups still go out. Real submission runs are not restricted.
+
+## 11. Workday accounts with one password (2026-12-23)
+
+The applicant chose one email and password for every Workday site. `jobagent setup --workday` asks for it without showing it, and saves it as plain text in `credentials.txt` (readable only by the applicant, ignored by git). It also asks whether the program may create accounts and accept Workday's account terms. Without a plain "yes" there, nothing is created.
+
+- The password is typed only on a Workday address, checked right before each time.
+- It signs in first. An account is created at most once per job. A refused password or an existing account stops the job, and no other password is tried.
+- Only the account's own terms box is ticked.
+
+Tested in `test_workday_account.py` on a made-up page. **Not yet tried on a real Workday site.** Known risks: one leaked password opens every account, and the file is plain text (A22). In a dry run, Workday sign-in stays off unless `--allow-accounts` is given, because Workday saves each step with the employer.
