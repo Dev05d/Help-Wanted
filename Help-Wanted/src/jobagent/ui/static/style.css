@@ -66,7 +66,7 @@ header nav a[aria-current="page"] { font-weight: bold; border-bottom-color: var(
 .announce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
 
 main { padding: 0 24px 64px; max-width: 1360px; }
-main:focus { outline: none; }
+main:focus, h1:focus, h2:focus { outline: none; }   /* focus is moved here for screen readers; nothing to press */
 h1, h2, h3 { font-family: var(--cond); text-transform: uppercase; letter-spacing: 0.02em; line-height: 1.15; }
 h1 { font-size: 30px; margin: 22px 0 14px; padding-bottom: 6px; border-bottom: 4px double var(--heavy); }
 h2 { font-size: 21px; margin: 32px 0 8px; padding-bottom: 3px; border-bottom: 2px solid var(--heavy); }
@@ -145,6 +145,8 @@ button:disabled { background: var(--wash); color: var(--soft); border-color: var
 .links { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 8px 0; padding: 0; list-style: none; }
 
 @media (min-width: 861px) {
+  .stack .lead { width: 24%; min-width: 13em; }
+  .stack .c-company { min-width: 8.5em; }
   .jobs-table .c-company { width: 12%; }
   .jobs-table .c-title { width: 26%; }
   .jobs-table .c-status { width: 11%; }

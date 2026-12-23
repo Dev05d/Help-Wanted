@@ -124,6 +124,7 @@ uv run jobagent apply --submit          # really submit in a visible window (als
 uv run jobagent apply --id <ID> --headed   # one job, with the browser window visible
 uv run jobagent handover --id <ID>      # REAL: fills the form in Chrome, you check it and click Submit
 uv run jobagent daily                   # the full daily job, as a dry run (--submit for real; --max 0 applies to nothing)
+uv run jobagent ui                      # open the front end in your browser
 uv run jobagent review                  # answer the new questions waiting for you
 uv run jobagent dashboard               # confirm and save the answers given on the dashboard page
 
@@ -139,7 +140,8 @@ A dry run never clicks Submit, but it does open the employer's page, upload your
 **Real submission needs two keys:** `applying.mode: submit` in `config/settings.yaml` *and* `--submit` on the command. Either one alone submits nothing. There is no daily limit unless you set `applying.max_per_day`.
 
 - **Batches.** `apply --submit` keeps going until it has submitted `applying.batch_size` applications. It runs `applying.workers` browsers in parallel and never applies to two jobs at the same company at the same time. A failed job is skipped and the next one is tried. When the queue runs dry, it screens more postings. Adjust a single run with `--target N` and `--workers N`.
-- **New questions.** They wait in `jobagent review`; the model only suggests. The job stays queued and is tried again once its questions are answered.
+- **Front end.** `jobagent ui` opens a page that only this computer can reach. It shows every job with its link, what is held and why, what was sent automatically, your resumes, essay questions, tests and progress. You can answer questions, start a dry run of one job, and change the Gmail and Workday email and passwords there. It never shows a saved password and can't submit an application.
+- **New questions.** They wait in the front end or in `jobagent review`; the model only suggests. The job stays queued and is tried again once its questions are answered.
 - **Legal answers** (work authorization, sponsorship, citizenship, clearance, convictions, self-identification and the like) come only from you, never from the model.
 - **Unconfirmed submissions.** If Submit was clicked and no success page appeared, the job is blocked and never retried. Check your inbox first.
 - **Applying by hand.** After you apply to a job yourself, run `jobagent mark <ID> applied`.

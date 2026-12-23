@@ -287,3 +287,14 @@ The applicant chose one email and password for every Workday site. `jobagent set
 - Only the account's own terms box is ticked.
 
 Tested in `test_workday_account.py` on a made-up page. **Not yet tried on a real Workday site.** Known risks: one leaked password opens every account, and the file is plain text (A22). In a dry run, Workday sign-in stays off unless `--allow-accounts` is given, because Workday saves each step with the employer.
+
+## 12. The front end (2026-12-23)
+
+`jobagent ui` serves a page with everything on it: jobs, answers, screenshots, resumes, and a form for the Gmail and Workday passwords. The rules are in `docs/superpowers/specs/2026-12-23-front-end-design.md`, under Security. In short:
+
+- It listens on this computer only, and every request needs a random key made at each start. Requests that come from other websites are refused.
+- A saved password is never sent to the page. It only says whether one is saved.
+- Nothing on it can submit an application or change the submit setting. The strongest action is a dry run of one job.
+- Text from job pages is shown as plain text and can't run as code.
+
+Tested in `test_ui_server.py`, `test_ui_data.py` and `test_ui_pages.py`. Known risk: any program running under your own account can already read the same files, and the front end doesn't change that. The passwords are still plain text on disk (A22).

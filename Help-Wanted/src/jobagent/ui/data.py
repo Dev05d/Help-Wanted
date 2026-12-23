@@ -96,7 +96,8 @@ def _clean(reason: str | None) -> str:
     for sep, clause in zip(parts[1::2], parts[2::2]):
         if not re.search(r"`[^`]*jobagent [^`]*`", clause):
             kept += sep + clause
-    return kept.replace(" ;; ", "; ").strip()
+    kept = kept.replace(" ;; ", "; ").strip()
+    return kept[:1].upper() + kept[1:]
 
 
 def _locations(job) -> list[str]:

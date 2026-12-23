@@ -292,7 +292,7 @@ async function viewOverview(page) {
       section("Needs you", needsYou.length ? needsYou : empty("Nothing needs you right now."))),
     section("Latest activity", list(data.recent).length ? table([
       { head: "When", cls: "nowrap", cell: (r) => when(r.at) },
-      { head: "Company", cell: (r) => (r.job ? r.job.company : "") },
+      { head: "Company", cls: "c-company", cell: (r) => (r.job ? r.job.company : "") },
       { head: "Job", lead: true, cell: (r) => jobLink(r.job) },
       { head: "Run", cls: "nowrap", cell: (r) => modeName(r.mode) },
       { head: "Result", cls: "nowrap", cell: (r) => resultName(r.status) },
@@ -374,7 +374,7 @@ function jobColumns() {
     { head: "Posting", cls: "nowrap", cell: (j) => outside(j.url, "Posting", `Posting for ${j.title} at ${j.company}, opens in a new tab`) },
     { head: "System", cls: "nowrap", cell: (j) => j.system },
     { head: "Location", cell: (j) => places(j.locations) },
-    { head: "Posted", cell: (j) => when(j.posted) },
+    { head: "Posted", cls: "nowrap", cell: (j) => when(j.posted) },
     { head: "Resume", cell: (j) => j.resume },
     { head: "Fit", cls: "num", cell: (j) => (j.fit === null || j.fit === undefined ? "" : j.fit) },
     { head: "Status", cls: "c-status", cell: statusText },
@@ -530,12 +530,12 @@ async function viewHeld(page) {
       el("p", { text: group.explain }),
       group.kind === "questions" ? el("p", null, el("a", { href: "#/questions" }, "Answer the questions")) : null,
       table([
-        { head: "Company", cell: (j) => j.company },
+        { head: "Company", cls: "c-company", cell: (j) => j.company },
         { head: "Title", lead: true, cell: (j) => jobLink(j) },
         { head: "Posting", cls: "nowrap", cell: (j) => outside(j.url, "Posting", `Posting for ${j.title} at ${j.company}, opens in a new tab`) },
         { head: "Status", cell: statusText },
         { head: "Reason", cell: (j) => j.reason },
-        { head: "Posted", cell: (j) => when(j.posted) },
+        { head: "Posted", cls: "nowrap", cell: (j) => when(j.posted) },
       ], group.jobs)) };
   });
   page.draw(sections.map((s) => s.node));
@@ -555,7 +555,7 @@ async function viewSubmitted(page) {
     explain ? el("p", { text: explain }) : null,
     list(items).length ? table([
       { head: "Time", cls: "nowrap", cell: (i) => when(i.at) },
-      { head: "Company", cell: (i) => i.job.company },
+      { head: "Company", cls: "c-company", cell: (i) => i.job.company },
       { head: "Title", lead: true, cell: (i) => jobLink(i.job) },
       { head: "Posting", cls: "nowrap", cell: (i) => outside(i.job.url, "Posting", `Posting for ${i.job.title} at ${i.job.company}, opens in a new tab`) },
       { head: "System", cls: "nowrap", cell: (i) => i.job.system },
@@ -790,7 +790,7 @@ async function viewTests(page) {
       totals.length ? el("p", { text: `Latest results: ${totals.map(([status, n]) => `${count(n)} ${resultName(status).toLowerCase()}`).join(", ")}.` }) : null,
       rows.length ? table([
         { head: "When", cls: "nowrap", cell: (r) => when(r.at) },
-        { head: "Company", cell: (r) => r.job.company },
+        { head: "Company", cls: "c-company", cell: (r) => r.job.company },
         { head: "Job", lead: true, cell: (r) => jobLink(r.job) },
         { head: "Result", cls: "nowrap", cell: (r) => resultName(r.status) },
         { head: "Reason", cell: (r) => r.reason },

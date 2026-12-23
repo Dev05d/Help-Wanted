@@ -8,18 +8,19 @@ Paths are from the top of the project.
 
 | Path | What it contains | How it gets there |
 |---|---|---|
-| `Help-Wanted/.env` | Gmail address and app password | You type it |
-| `Help-Wanted/credentials.txt` | The one email and password for all Workday sites, as plain text | `jobagent setup --workday`; typing is hidden |
+| `Help-Wanted/.env` | Gmail address and app password | You type it, in the file or in `jobagent ui` |
+| `Help-Wanted/credentials.txt` | The one email and password for all Workday sites, as plain text | `jobagent setup --workday` or `jobagent ui`; typing is hidden |
 | `Help-Wanted/config/profile.yaml` | Name, address, phone, email, links, schools, degrees, dates, GPA, work authorization, citizenship, clearance, self-identification, standard answers | `jobagent setup` |
 | `Help-Wanted/config/answers.yaml` | Your saved answers to common questions, legal ones included | `jobagent setup` |
 | `Help-Wanted/config/settings.yaml` | Your time zone, resume types and blocked companies | You, from the example file |
 | `Help-Wanted/config/resumes/` | Your resumes as structured text: jobs, clubs, projects, schools | `jobagent` reads your PDFs |
 | `Help-Wanted/materials/` | Resume and transcript files | You |
 | `Help-Wanted/data/jobagent.db` | Jobs found, where you applied, the answers given on each form, and details from scanned emails until they are deleted | Every run |
-| `Help-Wanted/data/approved.json` | Answers you approved, with the company | `jobagent review` or `dashboard` |
+| `Help-Wanted/data/approved.json` | Answers you approved, with the company | `jobagent ui`, `review` or `dashboard` |
 | `Help-Wanted/data/pending.json` | Questions waiting for you, with suggested answers | Every run |
 | `Help-Wanted/data/dashboard/` | Questions prepared for the review page | `jobagent dashboard` |
 | `Help-Wanted/data/dashboard-answers.json` | Answers you gave on the review page | The review page |
+| `Help-Wanted/data/ui/` | Output of runs started in the front end: companies and questions | `jobagent ui` |
 | `Help-Wanted/data/screenshots/` | Pictures of filled forms, with everything on them | Every form |
 | `Help-Wanted/data/browser-profile/` | Cookies and sign-ins of the program's browser, also in `browser-profile-1` and so on | The browser |
 | `Help-Wanted/data/launchd.log` | Output of scheduled runs on a Mac: companies and questions | The schedule |

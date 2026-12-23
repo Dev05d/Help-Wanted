@@ -92,7 +92,7 @@ def test_reasons_lose_codes_and_commands():
         == "Needs an account: create it by hand, then retry"
     assert data._clean("it may have been submitted: run `uv run jobagent brief` or check your inbox first; if it did not "
                        "go through, queue it again (jobagent mark <ID> apply)") \
-        == "it may have been submitted: check your inbox first; if it did not go through, queue it again"
+        == "It may have been submitted: check your inbox first; if it did not go through, queue it again"
 
 
 def test_automatic_and_by_hand():

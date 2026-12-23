@@ -7,6 +7,7 @@
   jobagent fetch               pull both lists and apply hard rules
   jobagent resume parse|show   parse each resume once into config/resumes/<KIND>.yaml (used to fill experience fields);
                                --id JOB parses materials/tailored/<JOB>.pdf
+  jobagent ui                  open the front end in your browser: see everything, answer questions, change passwords
   jobagent review              answer new questions waiting for your approval
   jobagent inbox [done ID]     scan Gmail for assessments / interviews / tasks; list what's open, or mark one done
   jobagent brief               today's briefing: applications counted from confirmation emails + open tasks
@@ -134,6 +135,9 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="jobagent", description="Internship application agent")
     ap.add_argument("-v", "--verbose", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    ui = sub.add_parser("ui", help="open the front end: jobs, questions, resumes, tests, progress and settings, on this computer only")
+    ui.add_argument("--port", type=_count, default=8765)
+    ui.add_argument("--no-browser", action="store_true", help="only print the address")
     sub.add_parser("init", help="create config/*.yaml, .env and credentials.txt from the examples")
     st = sub.add_parser("setup", help="answer the setup questions in the terminal; stop and continue at any time")
     st.add_argument("--workday", action="store_true", help="only set the one email and password used for Workday sites")
@@ -218,6 +222,9 @@ def main(argv: list[str] | None = None) -> None:
         return
     if args.cmd == "resume":
         return _resume(args)
+    if args.cmd == "ui":
+        from .ui import server
+        return server.serve(args.port, open_browser=not args.no_browser)
 
     mode = "dry_run"
     if args.cmd == "run" and args.submit and not args.apply:
