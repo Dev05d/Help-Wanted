@@ -203,6 +203,110 @@ def _setup() -> tuple[tuple[str, str], ...]:
                  and not re.search(r"(?i)differs per job|if a form", str(e["ask"])))
 
 
+# ---- setup answers used as they are (owner, 2026-12-23: "it has a saved answer so just use this") -------------------------
+@lru_cache
+def _saved() -> tuple[tuple[str, str, str], ...]:
+    """(pattern, question in plain words, answer) from answers.yaml, without those that differ from job to job."""
+    path = config.CONFIG_DIR / "answers.yaml"
+    entries = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else []
+    known = dict(_setup())
+    return tuple((str(e["match"]), str(e["ask"]), str(e["answer"])) for e in entries or [] if isinstance(e, dict) and e.get("match")
+                 and str(e.get("ask") or "") in known)
+
+
+_TURNS = re.compile(r"\b(not|no|never|none|without|unless|except|other than|outside|unable|cannot|can t|don t|isn t|aren t|haven t|neither|nor|if|"
+                    r"explain|describe|which|what|who|why|how)\b")
+_ASKS = re.compile(r"^(?:please (?:confirm|indicate|answer) )?(?:are|do|does|did|have|has|is|were|was|can|will|would) (?:you|your|any)\b")
+_SANCTIONED = {"cuba", "iran", "north korea", "syria", "crimea", "crimea region of ukraine", "donetsk", "luhansk", "russia", "belarus", "sudan"}
+_LIST_ASK = "Are you a citizen of any country on a list the form shows?"
+_PAST_ASKS = ("Have you worked for this company before?", "Have you ever been employed by this company?")
+_COUNTRY_WORDS = set("""is your most recent country of 1 citizenship or 2 permanent residency residence resident citizen citizens national one any
+the following these listed countries are you currently a an and in region""".split())
+_PAST_WORDS = set("""have you ever previously been worked work working employed employee intern interned consultant for at by with this company our
+us here or and in any capacity including as a an the contractor contract contingent worker temporary former current currently are before past one of
+other its subsidiaries subsidiary affiliates affiliate group partner""".split())
+_DENIES = {"i", "am", "do", "have", "never", "not", "a", "an", "at", "for", "by", "or", "the", "been", "worked", "employed", "don", "t"}
+# capitalized, but no company's name
+_NOT_NAMES = {"I", "Yes", "No", "US", "USA", "U.S", "United", "States", "Government", "Federal", "State", "Military", "Army", "Navy"}
+
+
+def _stem(word: str) -> str:
+    return re.sub(r"(?<=[a-z]{3})s$", "", word)
+
+
+def _entry_words(pattern: str, ask: str) -> set[str]:
+    plain = re.sub(r"\\\\?[a-z]", " ", pattern.lower())
+    return {_stem(w) for w in re.findall(r"[a-z0-9]+", f"{plain} {norm(ask)}")}
+
+
+def names_in(label: str) -> list[str]:
+    """Runs of capitalized words after the first word: the companies a question about past work names."""
+    first = re.match(r"\W*\w+", label or "")
+    rest = label[first.end():] if first else ""
+    runs = re.findall(r"\b[A-Z][\w&.]*(?: [A-Z][\w&.]*)*", rest)
+    return [r for r in runs if not set(r.split()) & _NOT_NAMES]
+
+
+def _deny(options: list[str], text: str) -> str | None:
+    """The one "No", when all it adds is the question said again."""
+    hits = [o for o in options if norm(o).split(" ")[:1] == ["no"]]
+    if len(hits) != 1:
+        return None
+    tail = set(norm(hits[0]).split(" ")[1:])
+    said = set(text.split()) | _DENIES | {new for old, new in (("currently", "current"), ("contract", "contractor")) if old in text.split()}
+    return hits[0] if tail <= said and (not tail or tail & {"not", "never", "don"}) else None
+
+
+def saved(field: dict, profile: dict, company: str = ""):
+    """(the setup question, its answer) when the form asks just that: every word has to come from the setup question, its
+    pattern, plain filler or the company's name. One word more and the applicant is asked."""
+    label, options, kind = str(field.get("label") or ""), list(field.get("options") or []), field.get("kind")
+    text = norm(label)
+    if kind not in ("radio", "buttons", "select", "combobox") or not options or label.count("?") != 1 or not label.strip().endswith("?") \
+            or len(label) > 320 or _TURNS.search(text) or not _ASKS.match(text) or legal.HOLD(label, options) \
+            or legal.categories(label, options) & {"consent", "secret", "identity", "address"} or any(c.isalpha() and not c.isascii() for c in label):
+        return None
+    plain = f" {text} "
+    for word in _company_words(company):
+        plain = plain.replace(f" {word} ", " ")
+    found = {ask: norm(a) for _, ask, a in _saved()}
+    # a list of countries: only sanctioned ones, and never one the applicant has named as their own
+    ours = {norm(c) for c in _citizen_of(profile)}
+    if (said := next((a for ask, a in found.items() if ask.startswith(_LIST_ASK)), "")) == "no" and re.search(r"\b(countries|country)\b", text):
+        rest, seen = plain, set()
+        for name in sorted(_SANCTIONED, key=len, reverse=True):
+            if f" {name} " in rest:
+                rest, seen = rest.replace(f" {name} ", "  "), seen | {name}
+        if seen and ours and not ours & seen and set(rest.split()) <= _COUNTRY_WORDS and (pick := _deny(options, text)):
+            return _LIST_ASK, pick
+        return None
+    # "No" to having worked at this company, for every company; answers.py checks the names against the resumes
+    if all(found.get(ask) == "no" for ask in _PAST_ASKS) and re.search(r"\b(worked|employed|employee|contractor|contingent worker)\b", text) \
+            and re.match(r"(?:have you (?:ever |previously )|are you (?:currently |a former |a current ))", text):
+        names = {w for run in names_in(label) for w in norm(run).split()}
+        if set(plain.split()) <= _PAST_WORDS | names and (company and plain != f" {text} " or names or re.search(r"\b(us|here|this company|our)\b", text)) \
+                and (pick := _deny(options, text)):
+            return _PAST_ASKS[1], pick
+        return None
+    hits = [(ask, norm(a)) for pattern, ask, a in _saved() if re.search(pattern, label, re.IGNORECASE)]
+    if not hits or len({a for _, a in hits}) != 1 or hits[0][1] not in ("yes", "no"):
+        return None
+    words = {_stem(w) for w in plain.split() if w not in _FILLER | {"you", "your", "any", "ever", "been", "has"}}
+    for pattern, ask, _ in _saved():
+        if (ask, hits[0][1]) not in hits or not words <= _entry_words(pattern, ask):
+            continue
+        if hits[0][1] == "yes" and " or " in ask:
+            return None   # yes to one of two things doesn't say which
+        if (value := legal._boolean(hits[0][1] == "yes", field, text)) is not None:
+            return ask, value
+    return None
+
+
+def _citizen_of(profile: dict) -> list[str]:
+    listed = (profile.get("work_authorization") or {}).get("citizenship") or []
+    return [x for c in ([listed] if isinstance(listed, str) else listed) for x in str(c).split(",") if norm(x)]
+
+
 def _setup_yes_no(profile: dict, key: str) -> bool | None:
     """A yes/no the applicant gave in setup; None when it isn't a plain yes or no."""
     if key == "relocate":
@@ -476,6 +580,10 @@ def _on(name: str) -> bool:
     return (config.settings().get("applying") or {}).get(name) is True
 
 
+def _is_past(ask: str) -> bool:
+    return ask in _PAST_ASKS
+
+
 def enabled() -> bool:
     return _on("match_meaning")
 
@@ -489,6 +597,8 @@ def answer(field: dict, profile: dict, row):
     if (hit := from_facts(field, profile, row, get("company"))) is not None:
         return (f"setup answer: {hit[0]}", hit[1]) if (enabled() if hit[0] in _LEGAL_FACTS else simple) else None
     label, options = field.get("label") or "", field.get("options") or []
+    if (hit := saved(field, profile, get("company"))) is not None and (enabled() if legal.categories(label, options) or _is_past(hit[0]) else simple):
+        return f"setup answer: {hit[0]}", hit[1]
     if not simple or legal.categories(label, options) or legal.HOLD(label, options):
         return None
     if (hit := everyday(field, profile, row, get("company"))) is not None:

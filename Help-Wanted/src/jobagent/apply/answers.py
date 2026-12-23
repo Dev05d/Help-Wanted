@@ -726,9 +726,18 @@ def _approved(out: Plan, f: dict, value, row, profile: dict) -> None:
     _add(out, f, value, "approved")
 
 
+def _names_an_employer(f: dict, hit: tuple, profile: dict, row) -> bool:
+    """A saved "never worked there" for a question that names a company some resume or other_employers lists."""
+    if not hit[0].endswith(meaning._PAST_ASKS):
+        return False
+    names = [_job(row)[0], *meaning.names_in(f.get("label") or "")]
+    resumes = [structured_resume(kind) for kind in resume_keys()]
+    return not resumes or any(data is None or _worked_there({"company": n}, profile, True, data) for n in names for data in resumes)
+
+
 def _by_meaning(out: Plan, f: dict, profile: dict, row) -> bool:
     """Fill a question that is another wording of one already answered (see meaning.py; off by default)."""
-    if (hit := meaning.answer(f, profile, row)) is None:
+    if (hit := meaning.answer(f, profile, row)) is None or _names_an_employer(f, hit, profile, row):
         return False
     log.info("   Same meaning: %s -> %s", (f.get("label") or "")[:100], hit[0])
     _add(out, f, hit[1], "meaning")
@@ -773,7 +782,7 @@ def _known(f: dict, profile: dict, row) -> bool:
     value = approvals.find(f, company, job)
     if value is None and legal.category(label, opts) is not None:
         value = legal_answer(f, profile, row)
-    if value is None and (hit := meaning.answer(f, profile, row)) is not None:
+    if value is None and (hit := meaning.answer(f, profile, row)) is not None and not _names_an_employer(f, hit, profile, row):
         value = hit[1]
     if value is None and legal.category(label, opts) is not None and (tick := _privacy_tick(f, company)) is not None:
         value = tick.value

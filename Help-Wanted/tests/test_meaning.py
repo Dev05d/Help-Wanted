@@ -1,8 +1,10 @@
 """Questions matched by what they ask: many wordings of one fact, and traps that must be left to the applicant."""
 import copy
 import json
+from pathlib import Path
 
 import pytest
+import yaml
 
 from jobagent import approvals, config
 from jobagent.apply import answers, meaning
@@ -372,3 +374,80 @@ def test_a_question_for_an_unknown_job_keeps_waiting(tmp_path):
     db = _waits(tmp_path)
     approvals.propose(f("How did you hear about us?", kind="text", options=[]), "Gone Co", "Intern", "nojob", "", "none")
     assert answers.drop_answered(db) == 0 and len(approvals.pending()) == 1
+
+
+# ---- saved setup answers, used as they are (owner, 2026-12-23) ----
+COUNTRIES = ("Is your most recent country of (1) citizenship or (2) permanent residency one of the following countries: "
+             "North Korea; Syria; Iran; or Cuba?")
+EVER = ("Have you ever worked for RV Tech and/or Example, in any capacity, including as a contractor/contingent worker, or as an RV Tech "
+        "VW Group Partner?")
+EVER_CHOICES = ["Yes - I am a previous intern", "Yes - I am a previous full-time employee", "No - I have never worked at RV Tech, Example, or as a VW Group Partner"]
+CONTRACT = "Are you currently working as a contract or contingent worker at RV Tech?"
+CONTRACT_CHOICES = ["Yes - I am a current contractor or contingent worker", "No - I am not a current contractor or contingent worker"]
+LIST_ASK = "Are you a citizen of any country on a list the form shows? (say which countries you are a citizen of)"
+CRIME, NON_COMPETE = "Have you ever been convicted of a crime?", "Are you bound by a non-compete or similar agreement?"
+HERE, EMPLOYED = "Have you worked for this company before?", "Have you ever been employed by this company?"
+
+
+@pytest.fixture
+def said(monkeypatch):
+    """Saved setup answers: {question in plain words: answer}, with the shipped patterns."""
+    entries = yaml.safe_load((Path(__file__).parents[1] / "config/answers.example.yaml").read_text(encoding="utf-8"))
+    patterns = {e["ask"]: e["match"] for e in entries}
+
+    def use(**extra):
+        saved = {LIST_ASK: "No", CRIME: "No", NON_COMPETE: "No", HERE: "No", EMPLOYED: "No", "Do you have a valid driver's license?": "Yes",
+                 "Do you have relatives working at the company? (used for every company)": "No", **extra}
+        rows = tuple((patterns[q], q, a) for q, a in saved.items() if a is not None)
+        monkeypatch.setattr(meaning, "_saved", lambda: rows)
+        monkeypatch.setattr(answers, "extra_answers", lambda: tuple((m, a) for m, _, a in rows))
+    use()
+    return use
+
+
+def filled(label, options=YN, kind="radio", company="Example Robotics"):
+    class Model:
+        def json_chat(self, system, user, max_tokens):
+            return {"answers": {}}
+    row = {**ROW, "company": company}
+    plan = answers.plan([f(label, kind, options)], Model(), config.profile(), row, config.ROOT / "materials/SWE.pdf")
+    return plan.items[0].value if plan.items and not plan.ask else None
+
+
+@pytest.mark.parametrize("label, options, want", [
+    (COUNTRIES, YN, "No"), (EVER, EVER_CHOICES, EVER_CHOICES[2]), (CONTRACT, CONTRACT_CHOICES, CONTRACT_CHOICES[1]),
+    ("Have you ever worked for Example Robotics?", YN, "No"), ("Have you previously been employed at Example Robotics or one of our other subsidiaries?", YN, "No"),
+    ("Have you ever been convicted of a crime?", YN, "No"), ("Are you bound by a non-compete agreement?", YN, "No"),
+    ("Do you have a valid driver's license?", YN, "Yes"), ("Do you have any relatives working at Example Robotics?", YN, "No")])
+def test_a_saved_answer_is_used_without_asking(said, label, options, want):
+    assert filled(label, options) == want
+
+
+@pytest.mark.parametrize("label, options", [
+    (COUNTRIES.replace("Cuba?", "China?"), YN),                       # the made-up applicant's own country
+    (COUNTRIES.replace("Cuba?", "Ruritania?"), YN), (COUNTRIES.replace("one of", "not one of"), YN),
+    ("Which of the following countries are you a citizen of?", ["Iran", "Cuba", "None"]),
+    ("Have you ever been convicted of a crime or had a driving violation?", YN), ("Have you never been convicted of a crime?", YN),
+    ("Have you ever been convicted of a crime? Please explain.", YN), ("Has a family member ever been convicted of a crime?", YN),
+    ("Are you free of any non-compete agreement?", YN), ("Are you bound by a non-compete or a non-solicitation agreement?", YN),
+    ("Are you willing to sign a non-compete agreement?", YN), ("I am bound by a non-compete agreement", YN),
+    ("Have you ever worked for a competitor of Example Robotics?", YN), ("Have you ever worked for a government?", YN),
+    ("Have you ever worked for Example Robotics or applied before?", YN), ("If you have ever worked for us, did you leave in good standing?", YN),
+    ("Have you ever worked for Acme Cloud?", YN), (EVER.replace("RV Tech and/or Example", "Acme Cloud"), EVER_CHOICES),   # an employer on the resume
+    (EVER, [*EVER_CHOICES[:2], "No - and I have no family there"]), (EVER, [*EVER_CHOICES, "No"]), (EVER, EVER_CHOICES[:2]),
+    (CONTRACT.replace("RV Tech", "your current job"), CONTRACT_CHOICES),
+    ("Do you have a valid driver's license and your own car?", YN), ("Are you a U.S. person?", YN)])
+def test_a_question_that_asks_more_than_was_saved_still_stops(said, label, options):
+    assert filled(label, options) is None
+
+
+def test_a_saved_yes_to_past_work_or_none_at_all_still_asks(said):
+    said(**{HERE: "Yes", EMPLOYED: "Yes"})
+    assert filled(EVER, EVER_CHOICES) is None and filled(CONTRACT, CONTRACT_CHOICES) is None
+    said(**{HERE: None, EMPLOYED: None, CRIME: None, LIST_ASK: "Canada"})
+    assert filled(EVER, EVER_CHOICES) is None and filled(CRIME) is None and filled(COUNTRIES) is None
+
+
+def test_saved_legal_answers_follow_the_switch(said, monkeypatch):
+    monkeypatch.setattr(meaning, "_on", lambda name: name == "simple_answers")
+    assert filled(COUNTRIES) is None and filled(EVER, EVER_CHOICES) is None
