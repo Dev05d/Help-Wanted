@@ -115,11 +115,12 @@ def find(field: dict, company: str, job_id: str = ""):
     with _locked():
         items = _read("approved.json")
     allowed = _scopes(field)
-    hits = [a for a in items if a["key"] == key and a["scope"] in allowed and (
+    here_too = lambda a: a["scope"] in allowed and (  # noqa: E731
         a["scope"] == "general" or a["scope"] == "company" and co and _co(a["company"]) == co
-        or a["scope"] == "job" and job and a["job_id"] == job)]
+        or a["scope"] == "job" and job and a["job_id"] == job)
+    hits = [a for a in items if a["key"] == key and here_too(a)]
     if not hits:
-        return None
+        return _still_shown(field, [a for a in items if a["key"][:2] == key[:2] and here_too(a)])
     value = copy.deepcopy(max(hits, key=lambda a: _ORDER[a["scope"]])["value"])
     # hand back the options as this page writes them
     here = {_squash(o).casefold(): o for o in field.get("options") or []}
@@ -128,6 +129,17 @@ def find(field: dict, company: str, job_id: str = ""):
             return [here[_squash(v).casefold()] for v in value]
         return here[_squash(value).casefold()]
     return value
+
+
+def _still_shown(field: dict, same_wording: list[dict]) -> str | None:
+    """A draft's dropdown whose list wasn't opened, so its options are unknown: what it shows is kept when the applicant
+    approved exactly that for these words. It never fills or changes anything."""
+    shown = field.get("value")
+    if field.get("kind") != "combobox" or field.get("options") or not isinstance(shown, str) or not shown.strip() or not same_wording:
+        return None
+    top = max(_ORDER[a["scope"]] for a in same_wording)
+    said = {_squash(a["value"]).casefold() if isinstance(a["value"], str) else None for a in same_wording if _ORDER[a["scope"]] == top}
+    return shown if said == {_squash(shown).casefold()} else None
 
 
 def usable(company: str, job_id: str = "") -> list[dict]:

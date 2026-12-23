@@ -442,7 +442,7 @@ def _matches(f: dict, want, value: str) -> bool:
         return True
     if f["kind"] == "checkbox":  # the page lists the ticked boxes in its own order
         return bool(norm(want)) and Counter(norm(want).split()) == Counter(norm(value).split())
-    if f["kind"] == "tel" or re.search(r"\bphone\b|\bmobile\b", label):
+    if f["kind"] == "tel" or re.search(r"\bphone\b|\bmobile\b", label) and not answers._COUNTRY.search(label):
         return bool(re.search(r"\d", want)) and _agrees(want, value)
     a, b = _date(want), _date(value)
     if a and b:
@@ -522,7 +522,7 @@ def _not_on_review(text: str, ctx, qa: list[dict], items: list[dict] = ()) -> li
         if value in ("", "unchecked"):
             continue
         wanted = ["yes", "checked"] if value == "checked" else [norm(value)]
-        if q.get("kind") == "tel":
+        if q.get("kind") == "tel" or _PHONE.search(label) and len(re.sub(r"\D", "", value)) >= 7:
             found = re.sub(r"\D", "", value) in digits
         elif value != "checked" and len(wanted[0]) > 3:
             found = f" {wanted[0]} " in page

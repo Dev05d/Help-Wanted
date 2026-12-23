@@ -516,3 +516,17 @@ def test_a_draft_that_already_shows_the_answer_is_kept(said, label, shows, kept)
 def test_the_saved_pay_expectation_is_used(said, label, saved_as, kind, want):
     said(**{"What pay do you expect?": saved_as})
     assert filled(label, [], kind) == want
+
+
+def test_a_draft_that_shows_an_approved_answer_is_not_asked_about_again():
+    label, choices = "How many years of experience do you have?", ["Select One", "Less than 1 Year", "2-4 Years", "5+ Years"]
+    _approve(label, "2-4 Years", "combobox", choices)
+
+    def find(shows, **kw):
+        return approvals.find(f(label, "combobox", [], value=shows, **kw), "Acme", "1")
+    assert find("2-4 Years") == "2-4 Years"
+    assert find("5+ Years") is None and find("") is None                                  # shows something else, or nothing
+    assert approvals.find(f("Years of experience", "combobox", [], value="2-4 Years"), "Acme", "1") is None
+    assert approvals.find(f(label, "combobox", ["2-4 Years", "9 Years"], value="2-4 Years"), "Acme", "1") is None   # the list changed
+    _approve(label, "5+ Years", "combobox", choices, scope="company")
+    assert approvals.find(f(label, "combobox", [], value="2-4 Years"), "Acme", "1") is None      # the narrower answer wins

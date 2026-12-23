@@ -798,3 +798,21 @@ def test_the_model_cannot_overrule_an_answer_worked_out_from_setup(shown, stops,
     monkeypatch.setattr(audit.meaning, "answer", lambda f, profile, row: ("setup answer: graduation", "Yes") if f["label"] == label else None)
     qa = [{"label": label, "kind": "combobox", "value": shown, "nth": 0}]
     assert bool(audit.judge(Judge(), config.profile(), ROW, items, "", qa)) is stops
+
+
+@pytest.mark.parametrize("want, value, same", [
+    ("United States", "United States of America (+1)", True), ("United States", "United States +1", True), ("United States", "+1", True),
+    ("United States", "Canada (+1)", False), ("United States", "United States Minor Outlying Islands (+1)", False),
+    ("United States", "China (+86)", False)])
+def test_a_phone_country_is_compared_as_a_country(want, value, same):
+    assert audit._matches({"kind": "combobox", "label": "Country Phone Code", "options": []}, want, value) is same
+
+
+@pytest.mark.parametrize("shows, missing", [
+    ("Phone Number (555) 010-0199", False), ("Phone Number +1 (555) 010-0199 (Mobile)", False), ("Phone Number (555) 010-0198", True),
+    ("Phone Number", True)])
+def test_a_phone_number_in_a_plain_text_box_is_found_on_the_review_page(shows, missing):
+    """Workday's phone box is an ordinary text box, and its review page writes the number its own way."""
+    qa = [{"label": "Phone Number", "kind": "text", "nth": 0, "value": "5550100199", "error": None}]
+    ctx = SimpleNamespace(corrections={}, seen=[])
+    assert [p.field for p in audit._not_on_review(shows, ctx, qa)] == (["Phone Number"] if missing else [])

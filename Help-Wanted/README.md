@@ -46,7 +46,7 @@ It answers from facts you give it, every run is a dry run unless you ask otherwi
 |---|---|
 | Greenhouse | Fills and submits. It may ask for an emailed code to confirm you are a person. **If Gmail is set up in `.env`, `apply --submit` reads that code from your inbox and types it for you.** If not, the window waits 15 minutes for you to type it. With `handover`, you always type it yourself. |
 | Ashby | Fills and submits. |
-| Workday | Fills and submits. Signs in with the one email and password you set with `jobagent setup --workday`. If you allowed it there, it also creates the account at each company and accepts Workday's account terms. Not yet proven on a real site. |
+| Workday | Fills and submits. Signs in with the one email and password you set with `jobagent setup --workday`. If you allowed it there, it also creates the account at each company and accepts Workday's account terms. Tried on one real site: it made the account and filled every page up to Submit. Not yet submitted for real. |
 | Everything else, including Lever, Oracle and iCIMS | Never opened or filled. Listed for manual applying. |
 
 The exact addresses are in `src/jobagent/sites.py`. The browser stops if a page redirects anywhere else.
