@@ -36,6 +36,9 @@
   };
 
   // Button captions that sit next to upload inputs; never the question itself.
+  // Workday names its resume box only "Upload a file (5MB max)"; its own id for the box says what it is for
+  const fileLabel = (el, label) => /resume|\bcv\b/i.test(label) || !/^(upload|attach|select|choose)\b[^?]*$/i.test(label)
+    || !el.closest('[data-fkit-id^="resumeAttachments"]') ? label : 'Resume/CV — ' + label;
   const WIDGET_TEXT = /^(attach|upload|upload file|upload a file|dropbox|google drive|enter manually|or drag and drop here|drag and drop|choose file|browse|select file)$/i;
 
   // Question text: nearest label-like text that comes before the control inside its ancestors.
@@ -224,7 +227,7 @@
       const own = ownLabel(el);
       const q = containerLabel(el);
       const label = clean(`${q} ${own && own !== q && !WIDGET_TEXT.test(own) ? own : ''}`) || clean(el.name || el.id);
-      fields.push({ id: tagId(el), kind: 'file', label: stripMarks(label), required: isRequired(el, label, null), value: el.files && el.files.length ? el.files[0].name : '', accept: el.accept || '' });
+      fields.push({ id: tagId(el), kind: 'file', label: fileLabel(el, stripMarks(label)), required: isRequired(el, label, null), value: el.files && el.files.length ? el.files[0].name : '', accept: el.accept || '' });
       continue;
     }
 

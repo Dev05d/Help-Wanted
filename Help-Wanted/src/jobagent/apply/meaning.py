@@ -222,7 +222,7 @@ _LIST_ASK = "Are you a citizen of any country on a list the form shows?"
 _PAST_ASKS = ("Have you worked for this company before?", "Have you ever been employed by this company?")
 _COUNTRY_WORDS = set("""is your most recent country of 1 citizenship or 2 permanent residency residence resident citizen citizens national one any
 the following these listed countries are you currently a an and in region""".split())
-_PAST_WORDS = set("""have you ever previously been worked work working employed employee intern interned consultant for at by with this company our
+_PAST_WORDS = set("""have you ever previously formerly been worked work working employed employee intern interned consultant for at by with this company our
 us here or and in any capacity including as a an the contractor contract contingent worker temporary former current currently are before past one of
 other its subsidiaries subsidiary affiliates affiliate group partner""".split())
 _DENIES = {"i", "am", "do", "have", "never", "not", "a", "an", "at", "for", "by", "or", "the", "been", "worked", "employed", "don", "t"}
@@ -282,7 +282,7 @@ def saved(field: dict, profile: dict, company: str = ""):
         return None
     # "No" to having worked at this company, for every company; answers.py checks the names against the resumes
     if all(found.get(ask) == "no" for ask in _PAST_ASKS) and re.search(r"\b(worked|employed|employee|contractor|contingent worker)\b", text) \
-            and re.match(r"(?:have you (?:ever |previously )|are you (?:currently |a former |a current ))", text):
+            and re.match(r"(?:have you (?:ever |previously |been )|are you (?:currently |a former |a current ))", text):
         names = {w for run in names_in(label) for w in norm(run).split()}
         if set(plain.split()) <= _PAST_WORDS | names and (company and plain != f" {text} " or names or re.search(r"\b(us|here|this company|our)\b", text)) \
                 and (pick := _deny(options, text)):
@@ -300,6 +300,45 @@ def saved(field: dict, profile: dict, company: str = ""):
         if (value := legal._boolean(hits[0][1] == "yes", field, text)) is not None:
             return ask, value
     return None
+
+
+_PHONE_ASK = "What type of phone number is yours?"
+_PHONE_TYPE = re.compile(r"phone (?:number |device )?type|type of phone(?: number| device)?")
+
+
+def _phone_type(field: dict) -> str | None:
+    """The saved phone type for a box labelled just that. A list that wasn't read yet is checked when it is opened:
+    the value has to be one of its options, or the job stops."""
+    from .forms import best_option
+    label, options = norm(field.get("label") or ""), [o for o in field.get("options") or [] if o]
+    said = {a.strip() for _, ask, a in _saved() if ask.startswith(_PHONE_ASK)}
+    if not _PHONE_TYPE.fullmatch(label) or len(said) != 1 or not re.fullmatch(r"\w+(?: \w+)?", value := said.pop()):
+        return None
+    if options:
+        return best_option(value, options)
+    return value if field.get("kind") in ("combobox", "text") else None
+
+
+_PAY_ASK = "What pay do you expect?"
+_PAY = r"(?:salary|pay(?: rate)?|compensation|wages?|(?:hourly|annual|yearly) (?:salary|pay|rate|wage|compensation))"
+_PAY_LABEL = re.compile(rf"(?:(?:what (?:is|are)|please (?:tell us|provide|enter|state|share|list|indicate)) )?(?:your )?(?:(?:desired|expected) {_PAY}"
+                        rf"(?: expectations?)?|{_PAY} expectations?)(?: for this (?:role|position|job|internship))?|what (?:salary|pay|compensation) do you expect")
+
+
+def _pay(field: dict) -> str | None:
+    """The saved pay expectation, word for word, for a box that asks just that. A bare number that is plainly by the hour
+    doesn't answer a question about a year, nor the other way round."""
+    label = norm(field.get("label") or "")
+    said = {str(a).strip() for _, ask, a in _saved() if ask.startswith(_PAY_ASK)}
+    if field.get("kind") not in ("text", "textarea", "number") or not _PAY_LABEL.fullmatch(label) or len(said) != 1 or len(value := said.pop()) > 60:
+        return None
+    if (number := re.fullmatch(r"\$?([\d,]+)(?:\.\d+)?", value)):
+        amount = int(number.group(1).replace(",", "") or 0)
+        if re.search(r"\b(annual|yearly)\b", label) and amount < 1000 or "hourly" in label and amount >= 1000:
+            return None
+    elif field.get("kind") == "number":
+        return None
+    return value
 
 
 def _citizen_of(profile: dict) -> list[str]:
@@ -565,7 +604,7 @@ def everyday(field: dict, profile: dict, row, company: str = ""):
 
 def _heard_option(options: list[str], said: str) -> str | None:
     """The applicant's own answer, or the plainest true one: these jobs are found on public job lists."""
-    for pattern in (re.escape(norm(said)) if said else r"(?!)", r"(?:\w+ )?(?:career|careers|company) (?:web ?)?(?:site|page|website)",
+    for pattern in (re.escape(norm(said)) if said else r"(?!)", r"(?:\w+ )?(?:career|careers|company|corporate) (?:web ?)?(?:site|page|website)",
                     r"(?:other )?(?:online )?job (?:site|board)s?|other job (?:site|board)", r"other"):
         hits = [o for o in options if re.fullmatch(pattern, norm(o))]
         if hits:
@@ -590,6 +629,12 @@ def enabled() -> bool:
 
 def answer(field: dict, profile: dict, row):
     """(why, value) for this question by its meaning, else None. Always None until the applicant turns this on."""
+    if (hit := _answer(field, profile, row)) is None and (shown := legal.as_shown(field)) is not None:
+        hit = _answer(shown, profile, row)
+    return hit
+
+
+def _answer(field: dict, profile: dict, row):
     simple = _on("simple_answers")
     if row is None or not (simple or enabled()):
         return None
@@ -601,6 +646,10 @@ def answer(field: dict, profile: dict, row):
         return f"setup answer: {hit[0]}", hit[1]
     if not simple or legal.categories(label, options) or legal.HOLD(label, options):
         return None
+    if (value := _phone_type(field)) is not None:
+        return "setup answer: phone type", value
+    if (value := _pay(field)) is not None:
+        return "setup answer: pay", value
     if (hit := everyday(field, profile, row, get("company"))) is not None:
         return f"setup answer: {hit[0]}", hit[1]
     if (hit := from_approved(field, get("company"), get("id"))) is not None:

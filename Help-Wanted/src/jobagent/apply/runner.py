@@ -261,7 +261,7 @@ def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: App
             qa.append({"label": f["label"], "kind": f["kind"], "value": _show(it.value), "basis": it.basis, "error": err,
                        "nth": f.get("nth", 0)})
             if f["kind"] == "combobox":
-                page.keyboard.press("Escape")  # never leave a dropdown open over the next fields
+                forms.close_list(page)  # never leave a dropdown open over the next fields
             if err and f.get("required"):
                 retry.append((it, len(qa) - 1))
             if f["kind"] == "file" and not err:

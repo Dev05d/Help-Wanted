@@ -452,6 +452,29 @@ def test_a_question_that_asks_more_than_was_saved_still_stops(said, label, optio
     assert filled(label, options) is None
 
 
+@pytest.mark.parametrize("label, want", [
+    ("Have you been previously employed with us?", "No"), ("Have you been employed by us before?", "No"),
+    ("Have you been formerly employed by Example Robotics?", "No"), ("Have you been employed by a competitor?", None),
+    ("Have you been previously employed with us or a government?", None), ("Have you been previously employed with Acme Cloud?", None),
+    ("Have you been previously interviewed with us?", None), ("Have you not been previously employed with us?", None)])
+def test_workdays_wording_of_past_work(said, label, want):
+    assert filled(label) == want
+
+
+PHONE = "What type of phone number is yours? (for example Mobile)"
+
+
+@pytest.mark.parametrize("label, saved_as, options, want", [
+    ("Phone Device Type", "Mobile", [], "Mobile"),                      # Workday reads its list only when it is opened
+    ("Phone Type", "Mobile", ["Home", "Mobile"], "Mobile"), ("Type of phone number", "Mobile", ["Landline", "Mobile"], "Mobile"),
+    ("Phone Device Type", "Mobile", ["Home", "Work"], None), ("Phone Device Type", None, [], None),
+    ("Phone Device Type", "Say mobile unless it is a landline", [], None), ("Emergency contact phone type", "Mobile", [], None),
+    ("What type of phone do you prefer to develop for?", "Mobile", [], None)])
+def test_the_saved_phone_type_is_used(said, label, saved_as, options, want):
+    said(**{PHONE: saved_as})
+    assert filled(label, options, "combobox") == want
+
+
 def test_a_saved_yes_to_past_work_or_none_at_all_still_asks(said):
     said(**{HERE: "Yes", EMPLOYED: "Yes"})
     assert filled(EVER, EVER_CHOICES) is None and filled(CONTRACT, CONTRACT_CHOICES) is None
@@ -462,3 +485,34 @@ def test_a_saved_yes_to_past_work_or_none_at_all_still_asks(said):
 def test_saved_legal_answers_follow_the_switch(said, monkeypatch):
     monkeypatch.setattr(meaning, "_on", lambda name: name == "simple_answers")
     assert filled(COUNTRIES) is None and filled(EVER, EVER_CHOICES) is None
+
+
+def test_a_corporate_website_is_the_company_website():
+    top = ["AI Search", "Campus", "Corporate Website", "Job Board", "Networking", "Recruiting Event", "Social Media"]
+    assert meaning._heard_option(top, "Career website or company website") == "Corporate Website"
+
+
+@pytest.mark.parametrize("label, shows, kept", [
+    ("State", "Michigan", True), ("State", "Ohio", False), ("How Did You Hear About Us?", "Corporate Website", True),
+    ("How Did You Hear About Us?", "Campus", False), ("Have you ever been employed by Example Robotics?", "No", True),
+    ("Have you ever been employed by Example Robotics?", "Yes", False)])
+def test_a_draft_that_already_shows_the_answer_is_kept(said, label, shows, kept):
+    """A second Workday run: the draft was filled, its lists weren't opened, and the applicant was asked again."""
+    class Model:
+        def json_chat(self, *a, **kw):
+            return {"answers": {}}
+    profile = copy.deepcopy(config.profile())
+    profile["defaults"]["how_did_you_hear"] = "Career website or company website"
+    plan = answers.plan([f(label, "combobox", [], value=shows)], Model(), profile, ROW, config.ROOT / "materials/SWE.pdf")
+    assert not plan.items and bool(plan.ask) != kept     # kept: nothing to refill, nothing to ask
+
+
+@pytest.mark.parametrize("label, saved_as, kind, want", [
+    ("What is your desired salary?", "31", "textarea", "31"), ("Salary expectations", "31", "text", "31"), ("Desired Compensation", "$31/hour", "text", "$31/hour"),
+    ("What are your salary expectations for this role?", "31", "number", "31"), ("Expected hourly rate", "31", "text", "31"),
+    ("Expected annual salary", "31", "text", None), ("Expected hourly rate", "65000", "text", None), ("Desired salary", "Open to discuss", "number", None),
+    ("What is your current salary?", "31", "text", None), ("What is your minimum desired salary?", "31", "text", None),
+    ("What is your desired salary and why?", "31", "textarea", None), ("What is your desired salary?", None, "textarea", None)])
+def test_the_saved_pay_expectation_is_used(said, label, saved_as, kind, want):
+    said(**{"What pay do you expect?": saved_as})
+    assert filled(label, [], kind) == want

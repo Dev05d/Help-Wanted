@@ -353,6 +353,9 @@ def click_option(page: Page, index: int) -> None:
 _RELOAD = re.compile(r"(?i)\bdegree\b|(visa|immigration) (status|type)")
 
 
+_BROWSE = re.compile(r"(?i)^(all|partial list( \([^)]*\))?|search results?( \(\d+\))?)$")
+
+
 def load_dropdown_options(page: Page, fields: list[dict], limit: int = 1000) -> None:
     """Open each empty custom dropdown once to read its options. Type-ahead ones (no list until typing) stay empty."""
     for f in fields:
@@ -374,6 +377,8 @@ def load_dropdown_options(page: Page, fields: list[dict], limit: int = 1000) -> 
                 # lists that don't scroll as a container: walk them by keyboard, to the end (J&J / Regeneron list
                 # hundreds of international degrees before the bachelor's ones; it stops once nothing new shows)
                 texts += _arrow_scan(page, texts, batches=150)
+            if f.get("prompt") and texts and all(_BROWSE.match(t) for t in texts):
+                texts = []   # headings to browse by, not answers: the value is searched for instead
             f["options"], f["option_count"] = texts[:limit], len(texts)
         except PlaywrightError:
             pass
@@ -438,6 +443,8 @@ _BROADER_MAJOR = [
     (re.compile(r"(?i)artificial intelligence|machine learning|\bai\b"),
      ["Computer Science", "Computer Engineering", "Computer and Information Science", "Engineering"]),
     (re.compile(r"(?i)data science|analytics"), ["Data Science", "Statistics", "Computer Science", "Mathematics"]),
+    # some Workday lists have only the wider name; "Computer Science and ..." is another major
+    (re.compile(r"(?i)^(?:.* in )?computer science$"), ["Computer and Information Science", "Computer and Information Sciences"]),
 ]
 
 
@@ -452,7 +459,7 @@ def _fill_combobox(page: Page, f: dict, value: str) -> str | None:
     school = bool(_SCHOOL_LABEL.search(label))
     seen: list[str] = []
     err = _fill_combobox_once(page, f, value, school, seen)
-    if not err or not reasons.has(err, reasons.NO_OPTION) or _resembles(value, seen):
+    if not err or not reasons.has(err, reasons.NO_OPTION) or _resembles(value, seen, label):
         return err  # something like it is listed (two campuses): "not listed" would be false
     if school and norm(value) not in {norm(u) for u in UNLISTED_SCHOOL}:
         for fallback in UNLISTED_SCHOOL:
@@ -471,8 +478,12 @@ def _fill_combobox(page: Page, f: dict, value: str) -> str | None:
 _SCHOOL_LABEL = re.compile(r"(?i)school|university|institution|college")
 
 
-def _resembles(value: str, seen: list[str]) -> bool:
-    """A listed option holds every word of the value, or is part of it: the value may well be in the list."""
+def _resembles(value: str, seen: list[str], label: str = "") -> bool:
+    """A listed option holds every word of the value, or is part of it: the value may well be in the list. The known
+    broader field of a major is no such look-alike."""
+    if _MAJOR_LABEL.search(label):
+        wider = {norm(m) for m in broader_majors(value)}
+        seen = [t for t in seen if norm(t) not in wider]
     return any((words := set(_key(name).split())) <= (theirs := set(_key(t).split()))
                or (len(theirs) >= 2 and theirs <= words) for name in school_names(value) for t in seen)
 
@@ -578,6 +589,28 @@ def _fill_combobox_once(page: Page, f: dict, value: str, school: bool, seen: lis
     return f"{reasons.NO_OPTION}: {value!r} is not in the dropdown (options seen: {shown})"
 
 
+def close_list(page: Page) -> None:
+    """Close whatever dropdown is open. In a two-level menu one Escape only goes back to the first list, and an open list
+    covers the fields below it."""
+    for _ in range(4):
+        page.keyboard.press("Escape")
+        if not visible_option_texts(page):
+            return
+        page.wait_for_timeout(250)
+
+
+_HEARD_LABEL = re.compile(r"(?i)\bhow did you (first |initially )?(hear|learn|find)\b")
+
+
+def _under_heading(label: str, value: str, texts: list[str]) -> str | None:
+    """The second list of a "How did you hear" menu, once its heading was the applicant's answer: a choice that says the
+    same, else the only one there is. Several others are not guessed between."""
+    if not _HEARD_LABEL.search(label):
+        return None
+    from .meaning import _heard_option
+    return _heard_option(texts, value) or (texts[0] if len(texts) == 1 else None)
+
+
 def _restore(loc, before: str | None) -> None:
     """Put a text box back as it was."""
     if before is None:
@@ -617,7 +650,7 @@ def _fill_prompt(page: Page, f: dict, value: str, strict: bool = False) -> str |
         _clear_wrong_pills(page, f, value)
     seen: list[str] = []
     err = _fill_prompt_once(page, f, value, strict, school, seen)
-    if not err or strict or _resembles(value, seen):
+    if not err or strict or _resembles(value, seen, label):
         return err
     if school and norm(value) not in {norm(u) for u in UNLISTED_SCHOOL}:
         for fallback in UNLISTED_SCHOOL:
@@ -730,6 +763,8 @@ def _fill_prompt_once(page: Page, f: dict, value: str, strict: bool, school: boo
         texts = [t for t in visible_option_texts(page) if not _NO_OPTIONS.match(t)]
         seen.extend(texts)
         opt = match(texts)
+        if opt is None and depth and clicked and clicked not in texts and not strict:
+            opt = _under_heading(f.get("label") or "", value, texts)
         if opt is None and depth == 0:  # not in the first list: search for it
             for term in _search_terms(value):
                 loc.fill(term[:40])
@@ -757,7 +792,7 @@ def _fill_prompt_once(page: Page, f: dict, value: str, strict: bool, school: boo
         loc.fill("", timeout=3000)
     except PlaywrightError:
         pass
-    page.keyboard.press("Escape")
+    close_list(page)
     return f"{reasons.NO_OPTION}: could not pick {value!r} (options seen: {', '.join(texts[:6]) or 'none'})"
 
 

@@ -1,4 +1,5 @@
 """Nothing is guessed, accepted or clicked on the applicant's behalf (findings A6, A12, A14, A15, A19). Inline pages only."""
+import json
 from types import SimpleNamespace
 
 import fake_site
@@ -294,3 +295,68 @@ def test_the_greenhouse_location_type_ahead(browser):
     assert forms.fill_field(page, f, "Ann Arbor, Michigan", lambda v: None) is None
     assert page.locator("#candidate-location").get_attribute("data-value") == AA
     context.close()
+
+
+TWO_LEVELS = """<div data-automation-id="multiSelectContainer"><input data-ja-id="p"><div id="pills"></div></div>
+  <div id="list" style="position:absolute;top:0;left:0;right:0;height:300px;background:#fff" hidden></div><button id="below">Below</button>
+  <script>const menu = MENU, list = document.getElementById('list'), box = document.querySelector('input'); let level = 0;
+    const show = (names, deep) => { list.hidden = false; list.style.top = '30px'; level = deep; list.replaceChildren(...names.map((n) => {
+      const o = document.createElement('div'); o.setAttribute('role', 'option'); o.textContent = n;
+      o.onclick = () => deep === 1 ? show(menu[n], 2) : pick(n); return o; })); };
+    const pick = (n) => { const pill = document.createElement('div'); pill.dataset.automationId = 'selectedItem'; pill.textContent = n;
+      document.getElementById('pills').append(pill); list.hidden = true; level = 0; };
+    box.onclick = () => show(Object.keys(menu), 1);
+    document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return;
+      if (level === 2) show(Object.keys(menu), 1); else { list.hidden = true; level = 0; } });</script>"""
+
+
+@pytest.mark.parametrize("under, picked", [
+    (["Corporate Website"], "Corporate Website"), (["Our careers page"], "Our careers page"),        # the only choice under a true heading
+    (["Example.com", "Careers Website"], "Careers Website"), (["Example.com", "Example app"], None)])   # two others: not guessed
+def test_a_two_level_how_did_you_hear_menu(page, under, picked):
+    page.set_content(TWO_LEVELS.replace("MENU", json.dumps({"Job Board": ["Indeed", "LinkedIn"], "Corporate Website": under})))
+    f = {"id": "p", "kind": "combobox", "prompt": True, "label": "How Did You Hear About Us?", "value": "", "options": []}
+    err = forms.fill_field(page, f, "Corporate Website", lambda v: None)
+    forms.close_list(page)
+    pills = page.locator('[data-automation-id="selectedItem"]').all_inner_texts()
+    assert (pills, bool(err)) == ([picked] if picked else [], not picked)
+    assert not forms.visible_option_texts(page)          # an open list would cover the next fields
+    page.locator("#below").click(timeout=1500)
+
+
+def test_the_only_choice_of_another_menu_is_not_picked(page):
+    page.set_content(TWO_LEVELS.replace("MENU", json.dumps({"United States": ["Puerto Rico"]})))
+    f = {"id": "p", "kind": "combobox", "prompt": True, "label": "Country", "value": "", "options": []}
+    assert forms.fill_field(page, f, "United States", lambda v: None)
+    assert page.locator('[data-automation-id="selectedItem"]').count() == 0
+
+
+def test_workdays_unnamed_upload_box_is_the_resume_only_in_its_resume_section(page):
+    box = '<div data-fkit-id="{0}"><div data-automation-id="formField-"><label id="l{0}">{1}</label>' \
+          '<div aria-labelledby="l{0}"><input type="file" aria-labelledby="l{0}"></div></div></div>'
+    page.set_content(box.format("resumeAttachments--attachments", "Upload a file (5MB max)") + box.format("other--files", "Upload a file (5MB max)")
+                     + box.format("resumeAttachments--x", "Transcript"))
+    labels = [f["label"] for f in forms.snapshot(page).fields]
+    assert labels == ["Resume/CV — Upload a file (5MB max)", "Upload a file (5MB max)", "Transcript"]
+
+
+@pytest.mark.parametrize("menu, prompt, read", [
+    ({"Partial List (First 500 Entries)": ["Art"], "All": ["Art"]}, True, []),
+    ({"Partial List (First 500 Entries)": ["Art"], "All": ["Art"]}, False, ["Partial List (First 500 Entries)", "All"]),
+    ({"Allergy Science": [], "All": []}, True, ["Allergy Science", "All"])])
+def test_browse_headings_are_not_answers(page, menu, prompt, read):
+    page.set_content(TWO_LEVELS.replace("MENU", json.dumps(menu)))
+    f = {"id": "p", "kind": "combobox", "prompt": prompt, "label": "Field of Study", "value": "", "options": []}
+    forms.load_dropdown_options(page, [f])
+    assert f["options"] == read
+
+
+@pytest.mark.parametrize("major, listed, picked", [
+    ("Computer Science", ["Computer and Information Science", "Computer and Information Sciences", "Other"], "Computer and Information Science"),
+    ("Computer Science", ["Computer and Information Science", "Computer Science"], "Computer Science"),
+    ("Computer Science", ["Computer Science and Nursing", "Other"], None), ("Computer Science", ["Other"], None),
+    ("Mechanical Engineering", ["Mechanical and Aerospace Engineering", "Other"], None)])
+def test_a_major_takes_only_its_known_broader_field(page, major, listed, picked):
+    f = _combo(page, listed, "Field of Study")
+    err = forms.fill_field(page, f, major, lambda v: None)
+    assert (page.locator("input").input_value(), bool(err)) == (picked or "", not picked)

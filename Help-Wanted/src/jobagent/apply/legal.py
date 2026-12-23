@@ -528,6 +528,15 @@ def _state_names(state: str) -> tuple[str, str]:
     return str(state).strip(), code
 
 
+def as_shown(field: dict) -> dict | None:
+    """A filled dropdown whose list wasn't opened (a draft from an earlier run), with what it shows as its only choice: it
+    is kept when that is the applicant's answer. Anything else shown is no answer."""
+    have = field.get("value")
+    if field.get("kind") != "combobox" or [o for o in field.get("options") or [] if o] or not isinstance(have, str) or not have.strip():
+        return None
+    return {**field, "options": [have.strip()]}
+
+
 def _address(field: dict, profile: dict, text: str) -> str | None:
     key = next((k for k, pat in _ADDRESS_LABEL if pat.fullmatch(text)), None)
     if not key:

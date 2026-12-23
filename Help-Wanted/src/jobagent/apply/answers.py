@@ -621,6 +621,8 @@ def legal_answer(f: dict, profile: dict, row, fields: list[dict] | None = None):
     """legal.answer, except a "No" to "have you worked here?" that the resume speaks against. With the page's `fields`,
     also a box for the whole address."""
     value = legal.answer(f, profile, _job(row)[0])
+    if value is None and (shown := legal.as_shown(f)) is not None:
+        value = legal.answer(shown, profile, _job(row)[0])
     if value is None and fields is not None:
         value = legal.whole_address(f, profile, [other for other in fields if other is not f])
     if _denies_a_past_job(f, value) and _worked_there(row, profile, legal.names_group(f.get("label", ""))):
