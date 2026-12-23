@@ -72,6 +72,9 @@ _IDENTITY = [
     (r"^(your |personal )?(website|portfolio)( (or |and )?(website|portfolio))?( url| link| address)?$",
      lambda p: p["links"].get("website") or p["links"].get("github") or ""),
 ]
+# ... but never into a box about somebody else (owner, 2026-12-23: a relative's or referrer's name stays blank)
+_SOMEONE_ELSE = re.compile(r"\b(referr\w+|references?|relatives?|family members?|parents?|guardians?|spouse|partner|emergency|supervisors?|"
+                           r"(hiring )?managers?|recruiters?|professors?|advis[eo]rs?|colleagues?|friends?|employee (who|that|you))\b")
 _TEXTUAL = {"text", "email", "tel", "url"}
 _SITE = re.compile(r"\b(websites?|web ?site|portfolio|home ?page|blog|personal (site|page|link|url))\b|^(other|additional) (links?|urls?)\b")
 _SITE_WORDS = set("""a an the your personal other additional professional own any website websites web site portfolio homepage home page link links url
@@ -362,7 +365,7 @@ def _deterministic(f: dict, profile: dict, row) -> Item | None:
     if f["kind"] in _TEXTUAL and re.search(r"^middle (name|initial)", label) and not profile["name"].get("middle"):
         # no middle name; Workday's parser once put the first name here
         return Item(f, "", "clear" if f.get("value") else "default")
-    if f["kind"] in _TEXTUAL:
+    if f["kind"] in _TEXTUAL and not _SOMEONE_ELSE.search(label):
         for pattern, get in _IDENTITY:
             if re.search(pattern, label):
                 return Item(f, get(profile), "fact")
@@ -370,7 +373,8 @@ def _deterministic(f: dict, profile: dict, row) -> Item | None:
             return Item(f, site, "fact")
     opts = [o for o in f.get("options") or [] if o]
     if f["kind"] in CHOICE_KINDS and row is not None and _APPLIED_BEFORE.search(label) \
-            and not re.search(r"\bif (yes|so)\b|\bwhen\b|\bwhich\b", label):
+            and not re.search(r"\bif (yes|so)\b|\bwhen\b|\bwhich\b", label) \
+            and not legal.categories(label, opts) - {"history"}:   # applying for a clearance or a visa isn't applying here
         # GlobalFoundries asked "Have you applied … within the past 6 months?" two weeks after the agent applied there:
         # the history answers "Yes". It can't prove "No" (not every application is listed), so that is asked.
         if applied_before(row["company"], label, profile):

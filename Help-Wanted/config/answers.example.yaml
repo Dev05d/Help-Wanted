@@ -209,6 +209,9 @@
 - match: "security clearance|clearance level|active clearance"
   ask: "Do you hold a U.S. security clearance? (say which, or No)"
   answer: FILL_IN
+- match: "(previously )?applied for.*clearance"
+  ask: "Have you ever applied for a U.S. security clearance before?"
+  answer: FILL_IN
 - match: "(obtain|eligible for|able to (get|obtain)).*clearance"
   ask: "Could you obtain a U.S. security clearance? (skip if you aren't sure)"
   answer: FILL_IN

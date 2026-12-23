@@ -461,6 +461,55 @@ def test_workdays_wording_of_past_work(said, label, want):
     assert filled(label) == want
 
 
+CLEARED = "Have you ever applied for a U.S. security clearance before?"
+
+
+def _applied_here(monkeypatch, tmp_path):
+    """The applicant has applied to this company before, which used to answer any question about applying with Yes."""
+    from jobagent import history
+    monkeypatch.setattr(config, "APPLICATIONS_CSV", tmp_path / "applications.csv")
+    history.append(config.APPLICATIONS_CSV, [{"applied_at": history.now_str(), "company": "Example Robotics", "title": "A", "status": "submitted"}])
+
+
+@pytest.mark.parametrize("label", ["Have you applied for a security clearance before?", "Have you ever applied for a security clearance?",
+                                   "Have you previously applied for a U.S. security clearance?"])
+def test_a_past_clearance_application_gets_the_saved_answer(said, label, tmp_path, monkeypatch):
+    _applied_here(monkeypatch, tmp_path)
+    said(**{CLEARED: "No"})
+    assert filled(label) == "No"
+    said(**{CLEARED: "Yes, in 2020"})
+    assert filled(label) is None                                      # more than yes or no: the applicant is asked
+
+
+@pytest.mark.parametrize("label", ["Will you apply for a security clearance prior to your start date?", "Will you apply for a visa before your start date?",
+                                   "Did you apply for OPT before graduating?", "Were you ever denied after you applied for a security clearance before?"])
+def test_applying_for_something_else_is_not_applying_here(said, label, tmp_path, monkeypatch):
+    _applied_here(monkeypatch, tmp_path)
+    said(**{CLEARED: "No"})
+    assert filled(label) is None
+    assert filled("Have you applied to Example Robotics before?") == "Yes"
+
+
+@pytest.mark.parametrize("label", [
+    "First name of the employee who referred you", "Last name of your relative who works here", "Last name of your reference",
+    "First name of emergency contact", "Preferred name of your most recent supervisor", "Family name of parent or guardian",
+    "Link to your supervisor's LinkedIn", "GitHub username of your referrer", "University email of your referrer"])
+def test_a_box_about_another_person_stays_blank(label):
+    """the owner, 2026-12-23: leave a relative's or referrer's name blank. These boxes got the applicant's own name."""
+    class Model:
+        def json_chat(self, system, user, max_tokens):
+            return {"answers": {}}
+    for required in (False, True):
+        plan = answers.plan([f(label, "text", [], required=required)], Model(), config.profile(), ROW, config.ROOT / "materials/SWE.pdf")
+        assert (plan.items, plan.ask) == ([], [label] if required else [])   # a required box can't stay blank: ask
+
+
+@pytest.mark.parametrize("label", ["First Name", "Legal first name", "First name (as on your ID)", "Last name", "Family name", "Surname", "Preferred name",
+                                   "Your email", "School email", "LinkedIn profile", "GitHub URL"])
+def test_the_applicants_own_boxes_are_still_filled(label):
+    assert answers._deterministic(f(label, "text", []), config.profile(), ROW).value
+
+
 PHONE = "What type of phone number is yours? (for example Mobile)"
 
 

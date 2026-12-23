@@ -298,3 +298,12 @@ Tested in `test_workday_account.py` on a made-up page. **Not yet tried on a real
 - Text from job pages is shown as plain text and can't run as code.
 
 Tested in `test_ui_server.py`, `test_ui_data.py` and `test_ui_pages.py`. Known risk: any program running under your own account can already read the same files, and the front end doesn't change that. The passwords are still plain text on disk (A22).
+
+## 13. Audit of a clone (2026-12-23)
+
+**Fixed.** Tested in `test_meaning.py`; each test failed before the fix.
+
+- A box about another person, such as "First name of the employee who referred you", got the applicant's own name, email or link. It now stays blank, and a required one is asked.
+- After an earlier application to the same company, "Have you applied for a security clearance before?" got "Yes". Applying for a clearance, a visa or OPT no longer counts as applying to the company. The clearance question uses its own setup answer.
+
+**Open.** With `applying.accept_policies` on, a checkbox that joins a policy with a statement of fact ("I acknowledge the privacy policy and that I am a U.S. citizen") is ticked without comparing the fact with setup (`legal.policy_agreement`). The check before Submit doesn't catch it.
