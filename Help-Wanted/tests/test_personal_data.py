@@ -24,7 +24,8 @@ def test_every_listed_place_is_ignored():
 
 
 @pytest.mark.parametrize("path", ["resume.pdf", "Help-Wanted/Resume.pdf", "docs/cover.docx", "Help-Wanted/config/profile.yaml.bak",
-                                  "Help-Wanted/config/answers-old.yaml", "jobs.db", "Help-Wanted/data/new-file.json", ".env.local"])
+                                  "Help-Wanted/config/answers-old.yaml", "jobs.db", "Help-Wanted/data/new-file.json", ".env.local",
+                                  "Help-Wanted/credentials.txt.tmp", "Help-Wanted/.env.tmp"])
 def test_a_personal_file_in_the_wrong_place_is_ignored(path):
     assert ignored(path)
 

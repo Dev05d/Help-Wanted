@@ -1,6 +1,7 @@
 # Secrets and accounts: never in git
 .env
 credentials.txt
+credentials.txt.*
 
 # Your own config (templates: config/*.example.yaml)
 config/profile.yaml
