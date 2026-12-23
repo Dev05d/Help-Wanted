@@ -97,10 +97,11 @@ class _ClickBudget:
             return self._left <= 0
 
 
-def _daily_limit(cfg: dict) -> int:
-    value = cfg.get("max_per_day", 10)
-    if type(value) is not int or value < 0:
-        raise SystemExit(f"settings.yaml: applying.max_per_day must be a whole number, 0 or more, not {value!r}")
+def _daily_limit(cfg: dict) -> int | None:
+    """None: no limit (owner, 2026-12-23)."""
+    value = cfg.get("max_per_day")
+    if value is not None and (type(value) is not int or value < 0):
+        raise SystemExit(f"settings.yaml: applying.max_per_day must be a whole number, 0 or more, or empty for no limit, not {value!r}")
     return value
 
 
@@ -130,7 +131,7 @@ class ApplyContext:
     submit_clicked: bool = False                       # this job's submit button was (maybe) clicked
     resume_path: Path | None = None                    # the one file this job may send
     resume_sha256: str = ""                            # its contents when the job started
-    budget: _ClickBudget | None = None                 # the daily limit on Submit clicks (submit mode)
+    budget: _ClickBudget | None = None                 # the daily limit on Submit clicks (submit mode), if there is one
     nav_before: object = None                          # the page before the last Next / Back click
     ask: Callable[[str], str] = input                  # a question for the applicant in the terminal (hand_over)
     opened: object = None                              # the page as it was first shown (hand_over)

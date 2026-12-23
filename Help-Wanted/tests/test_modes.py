@@ -3,6 +3,7 @@ and the inbox is read with the model only when asked (A20). Runner and daily are
 from pathlib import Path
 from types import SimpleNamespace
 
+import sys
 import pytest
 
 from jobagent import cli, config, daily, inbox, llm, pipeline, report
@@ -184,7 +185,7 @@ def _daily(**kw) -> str:
 
 def test_daily_defaults_to_a_dry_run_without_reading_the_inbox(real_daily):
     text = _daily()
-    assert real_daily["runs"] == [("dry_run", 40)] and real_daily["scans"] == 0
+    assert real_daily["runs"] == [("dry_run", sys.maxsize)] and real_daily["scans"] == 0
     assert "Inbox scanning is off" in text and "Dry run: nothing was submitted" in text
 
 
@@ -211,6 +212,12 @@ def test_daily_zero_limit_applies_to_nothing(real_daily, kw, cfg):
     real_daily["daily"] = cfg
     assert "daily limit is 0" in _daily(**kw)
     assert real_daily["runs"] == []
+
+
+def test_daily_without_a_limit_goes_on_until_the_queue_is_empty(real_daily):
+    real_daily["daily"] = {"max_submissions": None}
+    _daily()
+    assert len(real_daily["runs"]) == 1 and real_daily["runs"][0][1] == sys.maxsize
 
 
 def test_schedule_never_claims_to_submit():

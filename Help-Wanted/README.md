@@ -136,7 +136,7 @@ uv run jobagent inbox list | done <ID>  # assessments, interviews and tasks from
 
 A dry run never clicks Submit, but it does open the employer's page, upload your resume and type your answers there.
 
-**Real submission needs two keys:** `applying.mode: submit` in `config/settings.yaml` *and* `--submit` on the command. Either one alone submits nothing. At most 10 applications are submitted a day (`applying.max_per_day`).
+**Real submission needs two keys:** `applying.mode: submit` in `config/settings.yaml` *and* `--submit` on the command. Either one alone submits nothing. There is no daily limit unless you set `applying.max_per_day`.
 
 - **Batches.** `apply --submit` keeps going until it has submitted `applying.batch_size` applications. It runs `applying.workers` browsers in parallel and never applies to two jobs at the same company at the same time. A failed job is skipped and the next one is tried. When the queue runs dry, it screens more postings. Adjust a single run with `--target N` and `--workers N`.
 - **New questions.** They wait in `jobagent review`; the model only suggests. The job stays queued and is tried again once its questions are answered.
@@ -161,7 +161,7 @@ To leave a form, close its tab and answer `no`. Any other answer counts as "may 
 
 1. Fetches new postings.
 2. Screens the last 24 hours first.
-3. Applies (at most `daily.max_submissions`) while older postings are screened in the background.
+3. Applies (at most `daily.max_submissions`, if you set it) while older postings are screened in the background.
 4. Writes `daily_reports/YYYY-MM-DD.md`.
 
 With `daily.scan_inbox: true` it also scans your inbox before and after, and the report starts with the inbox briefing.

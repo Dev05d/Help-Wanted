@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -59,7 +60,9 @@ def run_daily(db: DB, max_submissions: int | None = None, workers: int | None = 
 
     from .apply import runner
     note, results, review = "", [], None
-    most = max_submissions if max_submissions is not None else cfg.get("max_submissions", 40)
+    most = max_submissions if max_submissions is not None else cfg.get("max_submissions")
+    if most is None:
+        most = sys.maxsize  # no daily limit: go on until the queue is empty
     if most <= 0:
         note = "The daily limit is 0, so nothing was applied to."  # the runner would read 0 as "use the default"
     else:

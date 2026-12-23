@@ -40,7 +40,7 @@ llm:
 
 daily:
   # `jobagent daily`: fetch new postings → rules → LLM screen → apply → daily_reports/YYYY-MM-DD.md
-  max_submissions: 20  # most real submissions per day
+  max_submissions:     # most real submissions per run (empty: no limit)
   screen_limit: 200    # most JDs the LLM reads per day (last 24 hours first, the rest in the background while applying)
   workers: 3           # parallel browsers
   stats_since: ""     # cumulative report stats start here (YYYY-MM-DD; empty: first record)
@@ -63,7 +63,7 @@ applying:
   simple_answers: false  # true: fill everyday facts from setup in any wording (degree, enrollment, availability, relocation...)
   match_meaning: false # true: the same for work authorization, sponsorship, 18 or older and your location
                        # (apply/meaning.py). Essays, preferences and export-control questions are always asked
-  max_per_day: 10      # hard limit on Submit clicks a day, confirmed or not (0: none)
+  max_per_day:         # hard limit on Submit clicks a day, confirmed or not (empty: no limit; 0: submit nothing)
   max_attempts_per_batch: 100   # most jobs tried per batch, so a run of failures can't go on forever
   max_refills: 6       # when the queue runs dry, screen this many more rounds (screening.per_run each)
   max_failures: 3      # a job that failed this many times in applications.csv is not tried again

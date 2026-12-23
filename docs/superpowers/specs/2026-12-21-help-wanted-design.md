@@ -153,7 +153,7 @@ The templates hold no answers, only `FILL_IN`. The program refuses to run while 
 - Recheck that the posting is open right before filling.
 
 ### Safety limits [call]
-- 10 submissions a day for the first two weeks, then the owner decides.
+- No daily limit **[Owner, 2026-12-23]**. (Was 10 a day, a proposal.)
 - One form at a time on each station, never two at the same company at once.
 - Two failures in a row pause that station. One wrong submitted answer pauses everything.
 - `submit` mode is off by default and can only be turned on by the owner.

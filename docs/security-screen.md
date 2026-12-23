@@ -30,7 +30,7 @@ Date: 2026-12-21. Spec: `docs/superpowers/specs/2026-12-21-help-wanted-design.md
 | A14 | Only new wording about the application, after the click, counts as a confirmation. | `test_runner_safety.py`, `test_no_guessing.py`; undone |
 | A15 | A dry run presses only a plain Next or Back button. **It still uploads the resume and types answers into the employer's page.** | `test_runner_safety.py`; undone |
 | A16 | Legal questions are answered only when the wording is one the code knows. Negated, combined or unknown ones wait for the owner. | `test_legal.py`; undone |
-| A18 | At most 10 Submit clicks a day (`applying.max_per_day`), confirmed or not. 0 means none. | `test_runner_safety.py`, `test_modes.py`; undone |
+| A18 | A limit on Submit clicks a day can be set (`applying.max_per_day`), confirmed or not; 0 submits nothing. The owner removed the default of 10 on 2026-12-23, so there is none unless it is set. | `test_runner_safety.py`, `test_modes.py`; undone |
 | A19 | Codes are taken only from the site's own mail domains. A Workday account is created only if the applicant allowed it in setup (changed 2026-12-23, section 11). | `test_records.py`, `test_no_guessing.py` |
 | A20 | Inbox scanning is off unless turned on, and runs only on the local model. Saved scan data is deleted once an application is confirmed as submitted (2026-12-22); the Markdown reports keep their copy. | `test_modes.py`, `test_records.py`, `test_inbox_deletion.py` |
 | A21, A28 | Postings are fetched under an honest name, over https, from public addresses only, checked at every redirect. | `test_jd.py` |

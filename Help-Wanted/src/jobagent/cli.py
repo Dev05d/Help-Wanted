@@ -48,8 +48,9 @@ def submit_mode(args) -> str:
     return "submit"
 
 
-def _announce(mode: str, limit: int) -> None:
-    print(f"REAL submission: this run clicks Submit, for up to {limit} application(s)." if mode == "submit"
+def _announce(mode: str, limit: int | None) -> None:
+    up_to = "every ready job" if limit is None else f"up to {limit} application(s)"
+    print(f"REAL submission: this run clicks Submit, for {up_to}." if mode == "submit"
           else DRY_RUN_NOTICE, flush=True)
 
 
@@ -144,7 +145,7 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--apply", action="store_true", help="also fill applications (a dry run unless --submit)")
     run.add_argument("--submit", action="store_true", help="with --apply: really submit (needs applying.mode: submit too)")
     daily = sub.add_parser("daily", help="fetch + screen + fill applications (dry run) + write today's report")
-    daily.add_argument("--max", type=_count, help="most submissions today (default daily.max_submissions)")
+    daily.add_argument("--max", type=_count, help="most submissions today (default daily.max_submissions; no limit when that is empty)")
     daily.add_argument("--workers", type=_workers, help="parallel browsers (default daily.workers)")
     mode = daily.add_mutually_exclusive_group()
     mode.add_argument("--submit", action="store_true", help="really submit (needs applying.mode: submit too)")
@@ -232,7 +233,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.cmd == "daily":
             from .daily import run_daily
             _announce(mode, args.max if args.max is not None
-                      else (config.settings().get("daily") or {}).get("max_submissions", 40))
+                      else (config.settings().get("daily") or {}).get("max_submissions"))
             path = run_daily(db, args.max, args.workers, mode)
             print(f"\n===== Daily report: {path} =====\n")
             print(path.read_text(encoding="utf-8"))

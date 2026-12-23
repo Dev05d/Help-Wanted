@@ -245,7 +245,7 @@ def test_target_zero_means_zero_and_negative_is_refused(home, world):
         _run(db, target=-1)
 
 
-@pytest.mark.parametrize("bad", [-1, "5", True, None, 1.5])
+@pytest.mark.parametrize("bad", [-1, "5", True, 1.5])
 def test_a_bad_daily_limit_stops_the_program(home, world, monkeypatch, bad):
     _limit(monkeypatch, max_per_day=bad)
     with pytest.raises(SystemExit, match="max_per_day"):
@@ -253,8 +253,14 @@ def test_a_bad_daily_limit_stops_the_program(home, world, monkeypatch, bad):
     assert world.opened == 0
 
 
-def test_the_daily_limit_is_ten_when_missing_and_zero_means_none(home, world, monkeypatch):
-    assert runner._daily_limit({}) == 10
+def test_there_is_no_daily_limit_unless_one_is_set(home, world, monkeypatch):
+    assert runner._daily_limit({}) is None and runner._daily_limit({"max_per_day": None}) is None
+    _limit(monkeypatch, max_per_day=None)
+    db = _db(home, *(f"Company {n}" for n in range(12)))
+    assert len(_run(db, target=12)) == 12 and len(world.clicks) == 12
+
+
+def test_a_daily_limit_of_zero_submits_nothing(home, world, monkeypatch):
     _limit(monkeypatch, max_per_day=0)
     assert _run(_db(home, "Acme")) == [] and world.opened == 0
 
