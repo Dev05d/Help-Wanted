@@ -59,7 +59,8 @@ applying:
   batch_size: 20       # `jobagent apply --submit` stops after this many submissions
   workers: 1           # parallel browsers; 1 fills one form at a time
   essays: draft         # by_hand: a form with an essay question is left to you (manual_apply.md); draft: the model drafts it for approval
-  accept_policies: false # true: agree to privacy, data, GDPR, arbitration and NDA notices on every form without asking
+  accept_policies: false # true: agree to privacy, data, GDPR, arbitration and NDA notices on every form without asking,
+                       # say yes to "my answers are true" and "consider me for other jobs", and no to recruiting texts
   simple_answers: false  # true: fill everyday facts from setup in any wording (degree, enrollment, availability, relocation...)
   match_meaning: false # true: the same for work authorization, sponsorship, 18 or older and your location
                        # (apply/meaning.py). Essays, preferences and export-control questions are always asked

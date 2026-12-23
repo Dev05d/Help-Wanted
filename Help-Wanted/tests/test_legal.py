@@ -471,3 +471,44 @@ def test_policies_are_agreed_to(label, kind, options, want):
     ("Data Consent", "radio", ["I do not agree"]), ("Signature: I accept the arbitration agreement", "text", [])])
 def test_what_is_more_than_a_policy_is_not(label, kind, options):
     assert legal.policy_agreement({"label": label, "kind": kind, "options": options}) is None
+
+
+TEXTS = ("Check Yes or No to indicate your agreement to receive text message updates from Acme regarding your job application. Message and data "
+         "rates may apply. Reply STOP to opt out of future messaging. View our privacy policy here: Privacy Policy and our terms and conditions here:")
+TEXT_CHOICE = ["Yes - I consent to receiving text messages", "No - I do not consent to receiving text messages"]
+TRUE = ("I certify the information provided in this application is true and correct to the best of my knowledge. I understand any false statements "
+        "or omissions may result in disqualification from employment consideration or, if employed, termination. — Yes")
+OTHER_JOBS = "I authorize the Acme Talent Acquisition team to consider me for other job opportunities within Acme in addition to the specific job I am applying for."
+
+
+@pytest.mark.parametrize("label, kind, options, want", [
+    (TEXTS, "radio", TEXT_CHOICE, TEXT_CHOICE[1]), ("Do you consent to receive SMS updates?", "buttons", ["Yes", "No"], "No"),
+    (TRUE, "checkbox_single", [], True), (TRUE, "radio", ["Yes", "No"], "Yes"),
+    ("I certify that the information I have provided to Acme on this application is correct to the best of my knowledge and I understand that any "
+     "falsifications, misrepresentations, and/or omissions may result in my disqualification", "checkbox", ["Yes"], ["Yes"]),
+    ("Do you certify that your answers are accurate and complete?", "radio", ["I certify", "I do not certify"], "I certify"),
+    (OTHER_JOBS, "radio", ["Yes", "No"], "Yes"), ("I agree to be considered for future openings", "checkbox_single", [], True)])
+def test_everyday_consents_are_answered(label, kind, options, want):
+    assert legal.consent_answer({"label": label, "kind": kind, "options": options}, "Acme") == want
+
+
+@pytest.mark.parametrize("label, kind, options", [
+    # another statement or promise rides along
+    (TRUE + " I have never been convicted of a felony.", "checkbox_single", []), (TRUE + " I am a U.S. citizen.", "checkbox_single", []),
+    (TRUE + " I am authorized to work in the US.", "checkbox_single", []), (TRUE + " I am not bound by a non-compete.", "checkbox_single", []),
+    (TRUE + " I authorize a background check.", "checkbox_single", []), (TRUE + " I agree to a drug test.", "checkbox_single", []),
+    (TRUE + " Employment is at will.", "checkbox_single", []), (TRUE + " I am willing to relocate.", "checkbox_single", []),
+    (TRUE + " I have not worked for Acme before.", "checkbox_single", []), (TRUE + " I have a security clearance.", "checkbox_single", []),
+    (TRUE + " I agree to receive text messages.", "checkbox_single", []), (TRUE + " I wrote my answers without AI.", "checkbox_single", []),
+    (TRUE + " I meet the minimum GPA.", "checkbox_single", []), (TRUE + " I will work weekends.", "checkbox_single", []),
+    (TRUE + " I have a PhD.", "checkbox_single", []), (TRUE.replace("application is", "application, and that I have a PhD, is"), "checkbox_single", []),
+    (TRUE.replace("application is", "application to Contoso is"), "checkbox_single", []),
+    (TRUE, "text", []), ("Signature: I certify that the above is true and correct", "text", []),
+    ("I certify the information is not true and correct", "checkbox_single", []), ("I certify that I have a valid driver license", "checkbox_single", []),
+    (TRUE, "radio", ["Yes, and I consent to a credit check", "No"]), (TRUE, "radio", ["No"]),
+    (TEXTS, "checkbox_single", []), (TEXTS, "radio", ["Yes"]), (TEXTS, "radio", ["No, but email me", "No, thanks"]),
+    (OTHER_JOBS + " This includes jobs that need a clearance.", "radio", ["Yes", "No"]), (OTHER_JOBS + " My salary is negotiable.", "radio", ["Yes", "No"]),
+    ("I authorize Acme to contact my current employer", "radio", ["Yes", "No"]), ("I consent to a background check", "radio", ["Yes", "No"]),
+    ("I agree to receive marketing about other job opportunities", "checkbox_single", [])])
+def test_a_consent_that_says_more_still_stops(label, kind, options):
+    assert legal.consent_answer({"label": label, "kind": kind, "options": options}, "Acme") is None

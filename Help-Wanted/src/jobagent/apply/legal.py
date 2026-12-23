@@ -192,6 +192,76 @@ def policy_agreement(field: dict):
     return [yes[0]] if kind == "checkbox" else yes[0]
 
 
+# ---- the other consents on nearly every form (same switch) -------------------------------------------------------------
+# The owner, 2026-12-23: these are answered too. Each has to be the only thing asked: one word about anything else and it stops.
+_TEXTS = re.compile(r"\b(text messag\w+|sms)\b")
+_TRUE = re.compile(r"\b(certif\w+|attest\w*|declare|confirm|acknowledge|affirm)\b.*\b(information|answers?|responses|statements|application|above)\b"
+                   r".*\b(true|accurate|correct|truthful|complete)\b|"
+                   r"\b(certif\w+|attest\w*|declare|confirm|affirm)\b.*\b(true|accurate|correct|truthful)\b.*\b(information|answers|responses|statements)\b")
+_OTHER_JOBS = re.compile(r"\b(consider\w*|keep|retain)\b.*\b(other|future|additional|similar)( \w+)? (opportunit\w+|openings?|roles?|positions?|jobs?)\b")
+_EVERY_TRUE = set("""i hereby certify attest declare confirm acknowledge affirm agree understand and or that the this my a an any all of to in on
+for by with is are be may will can could if as well such it have has provided given submitted supplied entered made contained herein above
+information answers answer responses statements statement application materials resume form true accurate correct truthful complete completed
+best knowledge belief ability false misleading falsified inaccurate incomplete falsification falsifications misrepresentation misrepresentations
+misstatement misstatements omission omissions fact facts material result lead cause grounds disqualification disqualify disqualified me from
+employment consideration considered further employed hired termination terminated dismissal discharge rejection rejected refusal withdrawal
+withdrawn offer job hire hiring company immediate when discovered regardless time at which do you your checking box yes no not certification
+required please select review reviewed read""".split())
+_EVERY_JOB = set("""i hereby authorize authorise agree consent acknowledge accept would like want do you your to be the a an and or for of in on
+this that my me team talent acquisition recruiting recruitment recruiters hiring people consider considered consideration keep retain application resume
+information profile file other future additional similar job jobs opportunity opportunities opening openings role roles position positions within at
+with addition specific one am applying applied may match matches fit skills experience company s yes no not is are by checking box please select
+required""".split())
+
+
+def _said(field: dict, allowed: set[str], company: str, names_too: bool = False) -> bool:
+    """Nothing in the label but the allowed words and the company's name. `names_too`: other capitalized names as well, for
+    a company that calls itself something else ("the RV Tech team"); never for a statement about the applicant."""
+    label = str(field.get("label") or "")
+    text = f" {norm(label)} "
+    for name in filter(None, (norm(company), norm(company).split(" ")[0])):
+        text = text.replace(f" {name} ", " ")
+    names = {w for word in re.findall(r"(?<![.?!:] )(?<!^)\b[A-Z][\w&.]*", label) for w in norm(word).split()} if names_too else set()
+    return set(text.split()) <= allowed | names - _LOUD
+
+
+# a capital letter must not hide a word that changes the question
+_LOUD = set("""us u s usa gpa ai nda sms ead cpt opt dhs itar ear citizen citizenship visa felony clearance background drug credit weekends non
+compete arbitration never convicted signature sponsorship government military relocate relocation salary not no""".split())
+
+
+def _pick(field: dict, agree: bool):
+    """The one choice that plainly agrees (or refuses); a required single box can only be ticked."""
+    options, kind = list(field.get("options") or []), field.get("kind")
+    if kind == "checkbox_single":
+        return True if agree else None
+    if kind not in _CHOICE:
+        return None
+    no = [o for o in options if re.fullmatch(r"no|(?:no )?i (?:do not|don t) (?:agree|consent|certify|wish|want)(?: to (?:receiv\w+|get)"
+                                             r"(?: sms| text)?(?: messages| updates| texts)?)?", norm(o))]
+    yes = [o for o in options if re.fullmatch(r"(?:yes )?i (?:agree|consent|certify|accept|acknowledge|confirm|authori[sz]e)|yes", norm(o))]
+    hits = yes if agree else no
+    if len(hits) != 1:
+        return None
+    return hits if kind == "checkbox" else hits[0]
+
+
+def consent_answer(field: dict, company: str = ""):
+    """The usual answer to an everyday consent: yes to "my answers are true" and to being considered for other jobs, no to
+    text messages. None for anything that says more."""
+    label, options = field.get("label"), list(field.get("options") or [])
+    text, kinds = norm(label or ""), categories(label, options)
+    if kinds != {"consent"} or HOLD(label, options) or any(re.search(r"\b(background|credit|drug)\b", norm(o)) for o in options):
+        return None
+    if _TEXTS.search(text):
+        return None if _TRUE.search(text) or _OTHER_JOBS.search(text) else _pick(field, False)
+    if re.search(r"\bnot (true|accurate|correct|complete|truthful)\b|\bdo not (certify|agree|consent)\b", text):
+        return None
+    if _TRUE.search(text) and _said(field, _EVERY_TRUE, company) or _OTHER_JOBS.search(text) and _said(field, _EVERY_JOB, company, names_too=True):
+        return _pick(field, True)
+    return None
+
+
 # ---- answers (strict: the whole label, or nothing) -------------------------------------------------------------------
 # the company's group, as "have you worked here or at a subsidiary?" names it
 _GROUP_WORDS = ("subsidiary", "subsidiaries", "affiliate", "affiliates", "affiliated")

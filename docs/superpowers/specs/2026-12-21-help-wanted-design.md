@@ -128,7 +128,7 @@ The templates hold no answers, only `FILL_IN`. The program refuses to run while 
 
 `jobagent setup` asks these in the owner's own terminal, saves each answer as it goes and shows the full list to confirm at the end. The queue page stores no saved answers, so there was nothing to import.
 
-**Policies [Owner, 2026-12-22]:** agree to privacy, data, GDPR, arbitration and NDA notices on every form (`applying.accept_policies`). Still held: background checks, recruiting texts, marketing, and statements that the answers are true.
+**Policies [Owner, 2026-12-22]:** agree to privacy, data, GDPR, arbitration and NDA notices on every form (`applying.accept_policies`). **[Owner, 2026-12-23]** The same setting answers the everyday consents a form requires: yes to "my answers are true" and to being considered for other jobs, no to recruiting texts. A box that says anything more stops (`legal.consent_answer`). Still held: background, credit and drug checks, signatures, marketing.
 
 ### Resumes [Owner]
 - Types are defined in settings, not code. Start with SWE, Cyber and Generic, plus a per-job tailored file.

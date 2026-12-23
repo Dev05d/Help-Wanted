@@ -17,7 +17,8 @@ stopping is always better than guessing.
 - Add a site to `sites.py`, a model provider to `llm.py`, or a way around either, unless the owner asks for that exact change.
 - Create accounts, accept terms or send email for the owner. Two exceptions. The owner, 2026-12-23: the program may create Workday accounts, and
   accept their account terms, with the password the owner typed in `jobagent setup --workday` and only if the owner said yes there. The owner, 2026-12-22: privacy, data, GDPR, arbitration,
-  NDA and similar policy boxes on application forms are agreed to (`applying.accept_policies`).
+  NDA and similar policy boxes on application forms are agreed to (`applying.accept_policies`). The owner, 2026-12-23: everyday consents too: "my
+  answers are true" and "consider me for other jobs" get yes, recruiting texts get no.
 
 ## Private data
 - Real facts live only in the git-ignored files: `config/profile.yaml`, `config/answers.yaml`, `config/resumes/`,

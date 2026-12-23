@@ -615,13 +615,16 @@ def legal_answer(f: dict, profile: dict, row, fields: list[dict] | None = None):
     return value
 
 
-def _privacy_tick(f: dict) -> Item | None:
-    """Agree to a policy or notice: any of them with applying.accept_policies, else only a plain privacy notice, and only
-    when the setup answers clearly say to."""
+def _privacy_tick(f: dict, company: str = "") -> Item | None:
+    """Agree to a policy or notice: any of them with applying.accept_policies, which also answers the everyday consents a
+    form requires (legal.consent_answer). Without it only a plain privacy notice, when the setup answers clearly say to."""
     label, opts = f.get("label") or "", f.get("options") or []
-    if (config.settings().get("applying") or {}).get("accept_policies") is True \
-            and (agree := legal.policy_agreement(f)) is not None:
-        return Item(f, agree, "privacy")
+    if (config.settings().get("applying") or {}).get("accept_policies") is True:
+        agree = legal.policy_agreement(f)
+        if agree is None and f.get("required"):
+            agree = legal.consent_answer(f, company)
+        if agree is not None:
+            return Item(f, agree, "privacy")
     if legal.HOLD(label, opts) or not legal.privacy_notice(label, opts) \
             or norm(legal.suggestion(f, extra_answers())) not in _CLEAR_YES:
         return None
@@ -746,7 +749,7 @@ def _plan_legal(out: Plan, f: dict, category: str, profile: dict, row, repeated:
         return
     if not repeated and _by_meaning(out, f, profile, row):
         return
-    if (tick := _privacy_tick(f)) is not None:
+    if (tick := _privacy_tick(f, company)) is not None:
         _add(out, f, tick.value, tick.basis)
         return
     contradicted = category == "history" and legal.answer(f, profile, company) is not None  # see legal_answer
@@ -772,7 +775,7 @@ def _known(f: dict, profile: dict, row) -> bool:
         value = legal_answer(f, profile, row)
     if value is None and (hit := meaning.answer(f, profile, row)) is not None:
         value = hit[1]
-    if value is None and legal.category(label, opts) is not None and (tick := _privacy_tick(f)) is not None:
+    if value is None and legal.category(label, opts) is not None and (tick := _privacy_tick(f, company)) is not None:
         value = tick.value
     return value not in (None, "", []) and not _sensitive_conflict(f, value, profile)
 

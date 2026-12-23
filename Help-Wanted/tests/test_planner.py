@@ -430,6 +430,17 @@ def test_policies_are_agreed_to_only_when_the_applicant_said_so(on, monkeypatch)
     assert (_values(plan), plan.ask) == (({"a": f["options"][0]}, []) if on else ({}, [f["label"]]))
 
 
+@pytest.mark.parametrize("on", [True, False])
+def test_everyday_consents_follow_the_same_switch(on, monkeypatch):
+    settings = {**config.settings(), "applying": {**config.settings()["applying"], "accept_policies": on}}
+    monkeypatch.setattr(config, "settings", lambda: settings)
+    texts = _f("t", "radio", "Do you consent to receive text messages about your application?", options=["Yes", "No"])
+    true = _f("c", "checkbox_single", "I certify that my answers are true and complete.", options=[])
+    optional = _f("o", "radio", "I agree to be considered for future openings", options=["Yes", "No"], required=False)
+    plan = _plan([texts, true, optional])
+    assert (_values(plan), plan.ask) == (({"t": "No", "c": True}, []) if on else ({}, [texts["label"], true["label"]]))   # an optional one stays blank
+
+
 WHY = "What are you most proud of building? Feel free to share a link or demo."
 
 
