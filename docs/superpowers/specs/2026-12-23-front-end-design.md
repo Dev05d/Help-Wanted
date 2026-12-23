@@ -44,7 +44,7 @@ src/jobagent/ui/static/        index.html, style.css, app.js (no libraries, no b
 ```
 `group` comes from the stage and the latest attempt:
 - submitted: stage `applied`. `how` is "automatic" if an attempt has mode `submit` and status `submitted`, else "by_hand"
-- held: stage `manual`, `unsure`, `blocked`, `failed`; stage `skip` with an ESSAY, ESSAY_NO_AI or COVER_LETTER reason; stage `eligible` where the latest attempt is an essay skip, or `needs_approval` with a question still waiting
+- held: stage `manual`, `unsure`, `blocked`, `failed`; stage `skip` with an ESSAY, ESSAY_NO_AI or COVER_LETTER reason; stage `eligible` where the latest attempt is an essay or cover letter skip, or `needs_approval` with a question still waiting
 - ready: any other `eligible` job that is still active
 - unscreened: `new`, `pending`, `error`
 - dropped: everything else
