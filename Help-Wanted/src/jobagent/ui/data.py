@@ -4,6 +4,7 @@ LookupError means something unknown was asked for, ValueError that the input is 
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 from contextlib import contextmanager
@@ -14,6 +15,8 @@ from .. import approvals, config, dashboard, history, pipeline, reasons, report,
 from ..apply import legal
 from ..db import DB
 from ..rules import canonical_key, coop_title, is_us_location
+
+log = logging.getLogger("jobagent")
 
 PAGE = 100
 GROUPS = ("ready", "held", "submitted", "unscreened", "dropped")
@@ -351,8 +354,24 @@ def answer_question(id: str, action: str, value=None, scope: str = "") -> None:
         raise LookupError("no such pending question")
     if action == "approve":
         approvals.approve(id, value, scope)
+        drop_answered()   # one answer can settle the same question in other words
     else:
         approvals.skip(id)
+
+
+def drop_answered() -> int:
+    """Take waiting questions off the list that setup or an earlier answer covers by now. If that fails they simply stay."""
+    from ..apply import answers   # loads the browser library, which reading the pages doesn't need
+    if not config.DB_PATH.exists() or not approvals.pending():
+        return 0
+    db = DB(config.DB_PATH)
+    try:
+        return answers.drop_answered(db)
+    except Exception:
+        log.exception("The waiting questions could not be checked again")
+        return 0
+    finally:
+        db.close()
 
 
 def mark(id: str, decision: str) -> None:

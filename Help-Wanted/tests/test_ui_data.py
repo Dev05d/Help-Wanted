@@ -248,8 +248,16 @@ def test_questions_approve_and_skip():
         data.answer_question("nope", "skip", None, "")
     data.answer_question(relocate, "approve", "Yes", "general")
     data.answer_question(box, "skip", None, "")
-    assert {q["id"] for q in data.questions()["questions"]} == {legal_one, tick}
+    assert {q["id"] for q in data.questions()["questions"]} == {tick}   # setup answers the legal one, so it isn't asked
     assert [a["value"] for a in approvals._read("approved.json")] == ["Yes"]
+
+
+def test_an_answer_stays_saved_when_the_list_cannot_be_checked_again(monkeypatch):
+    from jobagent.apply import answers
+    team = ask(add("Acme"), "Which team?", options=["A", "B"])
+    monkeypatch.setattr(answers, "drop_answered", lambda db: 1 / 0)
+    data.answer_question(team, "approve", "A", "general")
+    assert [a["value"] for a in approvals._read("approved.json")] == ["A"] and approvals.pending() == []
 
 
 def test_mark(home):

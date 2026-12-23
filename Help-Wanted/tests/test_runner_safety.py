@@ -397,7 +397,7 @@ def _plan(monkeypatch, world, **parts):
 def test_a_job_waiting_for_approval_stays_queued_and_comes_back(home, world, monkeypatch):
     db = _db(home, "Acme")
     _plan(monkeypatch, world, ask=[f"Question {i}" for i in range(6)])
-    waiting = [{"jobs": [{"job_id": _id("Acme"), "title": "SWE Intern"}]}]
+    waiting = [{"id": "q0", "label": "Question 0", "kind": "text", "options": [], "jobs": [{"job_id": _id("Acme"), "title": "SWE Intern"}]}]
     monkeypatch.setattr(approvals, "pending", lambda: waiting)
     [(_, out)] = _run(db, target=5)  # once: not retried within the run
     assert out.status == "blocked" and out.reason.startswith(f"{reasons.NEEDS_APPROVAL}: 6 new question(s)")

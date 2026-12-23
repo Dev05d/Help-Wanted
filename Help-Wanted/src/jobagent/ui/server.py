@@ -300,6 +300,7 @@ def serve(port: int = 8765, open_browser: bool = True) -> None:
     if threading.current_thread() is threading.main_thread():  # a closed terminal must stop the runs too
         signal.signal(signal.SIGTERM, _interrupt)
         signal.signal(signal.SIGHUP, _interrupt)
+    _data().drop_answered()   # asked before the program knew the wording
     print(f"Help Wanted is at {server.url}\nPress Ctrl+C to stop.", flush=True)
     try:
         if open_browser:

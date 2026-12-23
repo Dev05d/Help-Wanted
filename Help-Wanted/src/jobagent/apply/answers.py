@@ -762,6 +762,35 @@ def _plan_legal(out: Plan, f: dict, category: str, profile: dict, row, repeated:
     _ask(out, f, row, _suggested(f, legal.suggestion(f, extra_answers()), profile), "setup answers")
 
 
+def _known(f: dict, profile: dict, row) -> bool:
+    """Code would fill this question now, by the same steps as `plan` and without a model."""
+    label, opts, company, job = f["label"], f["options"], str(row["company"]), str(row["id"])
+    if (item := _deterministic(f, profile, row)) is not None:
+        return item.value != ""
+    value = approvals.find(f, company, job)
+    if value is None and legal.category(label, opts) is not None:
+        value = legal_answer(f, profile, row)
+    if value is None and (hit := meaning.answer(f, profile, row)) is not None:
+        value = hit[1]
+    if value is None and legal.category(label, opts) is not None and (tick := _privacy_tick(f)) is not None:
+        value = tick.value
+    return value not in (None, "", []) and not _sensitive_conflict(f, value, profile)
+
+
+def drop_answered(db) -> int:
+    """Take questions off the waiting list that code can answer by now: they were asked before it knew the wording, and
+    their jobs would wait for nothing. Approves nothing; the next run reads the real form and decides again."""
+    profile, dropped = config.profile(), 0
+    for e in approvals.pending():
+        f = {"id": e["id"], "label": e["label"], "kind": e["kind"], "options": list(e["options"]), "value": "", "required": True, "nth": 0}
+        rows = [db.get(j["job_id"]) for j in e["jobs"]]
+        if rows and all(r is not None and _known(f, profile, r) for r in rows):
+            approvals.skip(e["id"])
+            log.info("   No longer asked, setup answers it: %s", approvals._line(e["label"])[:100])
+            dropped += 1
+    return dropped
+
+
 def is_essay(f: dict) -> bool:
     """A required question that wants the applicant's own writing, not a fact."""
     label = norm(f.get("label"))

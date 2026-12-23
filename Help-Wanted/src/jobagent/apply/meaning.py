@@ -86,7 +86,7 @@ _DAYS = re.compile(r"\b(?:monday (?:to |through |thru )?friday|(?:up to )?(?:[1-
                    r"full time)\b")
 _EXAMPLES = re.compile(r"(?i)\(\s*(?:i\.?\s*e\.?|e\.?\s*g\.?|for example|such as|including)[,:]?\s*[^()]{0,120}\)")
 _EXAMPLE_WORDS = set("""e g i for example such as including etc or and the a an visa visas status student transfer transferring to
-from h1b h 1 b h1 b1 tn e3 o1 l1 sponsorship employment work based""".split())
+from h1b h 1b 1 b h1 b1 tn e3 o1 l1 sponsorship employment work based""".split())
 
 
 def _plain_examples(raw: str) -> str:
@@ -222,12 +222,30 @@ def _status_option(options, work: dict) -> str | None:
     return named[0] if true and len(named) == 1 else None
 
 
+def _authorized_status(field: dict, options, work: dict, company: str) -> str | None:
+    """"Are you authorized to work for any employer in the U.S.?" with the status in the choices: the one "Yes" that
+    covers a citizen and a permanent resident alike, when setup says one of them is true and no sponsor is needed."""
+    got = read(field.get("label"), company)
+    if got is None or got[1] or got[0] not in ({"AUTH", "US"}, {"AUTH", "NOW", "US"}):
+        return None
+    if re.search(r"\b(require|need)\b", norm(field.get("label"))):
+        return None
+    named = [o for o in options if re.match(r"yes\b", norm(o)) and re.search(
+        r"\b(?:as an?|i am an?) (?:(?:u s|us) )?citizen or (?:an? )?(?:u s|us) (?:lawful )?permanent resident\b", norm(o))
+             and not re.search(r"\b(not|neither|nor)\b", norm(o))]
+    true = work.get("us_citizen_or_permanent_resident") is True and work.get("requires_sponsorship_now_or_future") is False \
+        and work.get("authorized_to_work_in_us") is True
+    return named[0] if true and len(named) == 1 else None
+
+
 def from_facts(field: dict, profile: dict, row, company: str = ""):
     """(fact, answer) for a question that asks for one setup fact in any wording, else None."""
     options, kind = list(field.get("options") or []), field.get("kind")
     work = profile.get("work_authorization") or {}
     if options and legal.category(field.get("label")) == "authorization" and "SPONSOR" in (_loose(field.get("label"), company)) \
             and (pick := _status_option(options, work)) and _in_us(row):
+        return "status", [pick] if kind == "checkbox" else pick
+    if options and (pick := _authorized_status(field, options, work, company)):
         return "status", [pick] if kind == "checkbox" else pick
     if (what := fact(field, row, company)) is None:
         return None
@@ -397,6 +415,11 @@ def everyday(field: dict, profile: dict, row, company: str = ""):
                     r"available dates|dates of availability)(?: for this (?:internship|position|role))?", text):
         said = str(profile.get("availability") or "").strip()
         return ("availability", said) if kind in ("text", "textarea") and said and not options else None
+    if re.fullmatch(r"(?:what|which) (?:school|college|university|college or university|school or university) "
+                    r"(?:are you (?:currently )?(?:attending|enrolled (?:in|at))|do you (?:currently )?attend)", text):
+        now = [e for e in profile.get("education") or [] if e.get("expected")]
+        said = str(now[0].get("school") or "").strip() if len(now) == 1 else ""
+        return ("school", said) if kind == "text" and said and not options else None
     if "week" in text and "available" in text and (value := yes_no(_weeks_ok(label, profile))):
         return "availability", value
     if level in _LEVELS and re.search(r"\bpursuing\b|\bworking (on|towards?)\b", text) and "degree" in text:

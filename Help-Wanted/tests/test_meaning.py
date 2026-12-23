@@ -40,7 +40,8 @@ def fact(label, row=ROW, **kw):
                  "Do you require any type of visa sponsorship for employment in the future (i.e. student visa transfer to H1B, etc)?",
                  "Will you now or in the future require employer sponsorship or other employer assistance to obtain, extend, or "
                  "maintain authorization to work in the country in which you are applying for a position?",
-                 "Do you now, or will you in the future, need sponsorship?"]),
+                 "Do you now, or will you in the future, need sponsorship?",
+                 "Will you now, or in the future, require employer immigration sponsorship (e.g., H-1B)?"]),
     ("sponsor_now", ["Do you currently require any type of visa sponsorship for employment?", "Do you require US visa sponsorship?"]),
     ("adult", ["Are you over the age of 18?", "Are you at least 18 years of age?", "Are you 18 years or older?"]),
     ("heard", ["How did you hear about this job?", "How did you first hear about us?", "How did you find this position?",
@@ -286,7 +287,9 @@ def daily(label, **kw):
     (REFERRED, {"kind": "text", "options": []}, "N/A"),
     ("How did you first hear about us before applying for this position?", {"options": ["LinkedIn", "Other - Job Site", "Other - Event"]}, "Other - Job Site"),
     ("How did you hear about this job?", {"options": ["LinkedIn", "Careers Page", "Other"]}, "Careers Page"),
-    ("How did you hear about this job?", {"options": ["LinkedIn", "Indeed"]}, None)])
+    ("How did you hear about this job?", {"options": ["LinkedIn", "Indeed"]}, None),
+    ("What school are you currently attending?", {"kind": "text", "options": []}, STUDENT["education"][0]["school"]),
+    ("Which university do you currently attend?", {"kind": "text", "options": []}, STUDENT["education"][0]["school"])])
 def test_everyday_facts(label, kw, want):
     assert daily(label, **kw) == want
 
@@ -309,7 +312,63 @@ def test_the_major_can_come_from_setup(monkeypatch):
     ("This role is only for graduates. Are you currently enrolled in a graduate program?", {}),
     ("Please provide your date of availability for an interview.", {"kind": "text", "options": []}),
     ("Please provide the name of the employee who referred you", {"kind": "text", "options": []}), (REFERRED, {"kind": "textarea", "options": []}),
+    ("What school are you currently attending?", {"options": ["Example University", "Other"]}),
+    ("What school did you last attend?", {"kind": "text", "options": []}), ("What high school are you currently attending?", {"kind": "text", "options": []}),
+    ("What school are you attending after graduation?", {"kind": "text", "options": []}),
     ("What type of engineering are you primarily interested in?", {"options": ["Backend", "Security"]}),
     ("What is your preferred office location?", {"options": ["Seattle", "Remote"]})])
 def test_everyday_traps(label, kw):
     assert daily(label, **kw) is None
+
+
+ANY_EMPLOYER = "Are you currently authorized to work for any employer in the United States?"
+STATUSES = ["Yes - I have US work authorization as a Citizen or US Permanent Resident / Green Card Holder",
+            "Yes - I have US work authorization via a non-immigrant visa (e.g. F-1, H-1B)", "No - I am not currently authorized to work in the US"]
+CITIZEN = {"us_citizen_or_permanent_resident": True, "requires_sponsorship_now_or_future": False, "authorized_to_work_in_us": True}
+
+
+def test_work_authorization_with_the_status_in_the_choice():
+    assert value(ANY_EMPLOYER, _profile(**CITIZEN), options=STATUSES) == STATUSES[0]
+
+
+@pytest.mark.parametrize("label, options, work", [
+    (ANY_EMPLOYER, STATUSES, {"us_citizen_or_permanent_resident": False}),
+    (ANY_EMPLOYER, STATUSES, {"requires_sponsorship_now_or_future": True}),
+    (ANY_EMPLOYER, STATUSES, {"authorized_to_work_in_us": False}),
+    (ANY_EMPLOYER, STATUSES, {"us_citizen_or_permanent_resident": None}),
+    (ANY_EMPLOYER, [o.replace("a Citizen", "a Canadian citizen") for o in STATUSES], {}),
+    (ANY_EMPLOYER, ["No - only as a Citizen or US Permanent Resident", *STATUSES[1:]], {}),
+    (ANY_EMPLOYER, [STATUSES[0], STATUSES[0] + " (renewed)", STATUSES[2]], {}),
+    (ANY_EMPLOYER.replace("currently", "not currently"), STATUSES, {}),
+    (ANY_EMPLOYER.replace("the United States", "Canada"), STATUSES, {}),
+    (ANY_EMPLOYER.replace("for any employer", "without restriction for any employer"), STATUSES, {})])
+def test_a_status_that_may_not_be_true_is_left_to_the_applicant(label, options, work):
+    assert value(label, _profile(**{**CITIZEN, **work}), options=options) is None
+
+
+def _waits(tmp_path, *questions):
+    from jobagent.db import DB
+    from jobagent.models import Posting
+    from jobagent.rules import job_id
+    db, url = DB(tmp_path / "jobs.db"), "https://jobs.ashbyhq.com/x/1"
+    db.upsert(Posting(source="Simplify", company="Example Robotics", title="Intern", url=url, locations=["Austin, TX"], category="Software",
+                      date_posted=1, active=True, sponsorship="", degrees=[], terms=[]))
+    for q in questions:
+        approvals.propose(q, "Example Robotics", "Intern", job_id(url), "", "none")
+    return db
+
+
+def test_a_waiting_question_that_can_be_answered_by_now_leaves_the_list(tmp_path):
+    heard = f("How did you learn about Example Robotics Inc.? Select all that apply.", kind="checkbox", options=["LinkedIn", "Company Website", "Other"])
+    office, person = f("Which team do you prefer?", options=["A", "B"]), f("Are you a U.S. person?")
+    db = _waits(tmp_path, heard, office, person)
+    assert answers.drop_answered(db) == 1
+    assert {p["label"] for p in approvals.pending()} == {office["label"], person["label"]}
+    assert approvals._read("approved.json") == []   # taken off the list, nothing approved: the form decides again
+    assert answers.drop_answered(db) == 0
+
+
+def test_a_question_for_an_unknown_job_keeps_waiting(tmp_path):
+    db = _waits(tmp_path)
+    approvals.propose(f("How did you hear about us?", kind="text", options=[]), "Gone Co", "Intern", "nojob", "", "none")
+    assert answers.drop_answered(db) == 0 and len(approvals.pending()) == 1

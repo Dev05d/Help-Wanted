@@ -935,6 +935,7 @@ def candidates(db: DB, ids: list[str] | None, mode: str = "submit") -> list:
         hist = history.load(config.APPLICATIONS_CSV)
         max_failures = config.settings()["applying"]["max_failures"]
         max_age, now, pins = config.settings().get("max_age_days"), time.time(), pipeline.pinned(db)
+        answers.drop_answered(db)   # a question code has learned to answer must not hold its job
         waiting = _awaiting_approval(db)
         rows = [r for r in db.rows("stage = 'eligible' AND active = 1")
                 if r["id"] not in waiting and not hist.blocking_status(r["url"], r["company"], r["title"], max_failures)
