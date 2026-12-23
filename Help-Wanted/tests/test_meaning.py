@@ -530,3 +530,17 @@ def test_a_draft_that_shows_an_approved_answer_is_not_asked_about_again():
     assert approvals.find(f(label, "combobox", ["2-4 Years", "9 Years"], value="2-4 Years"), "Acme", "1") is None   # the list changed
     _approve(label, "5+ Years", "combobox", choices, scope="company")
     assert approvals.find(f(label, "combobox", [], value="2-4 Years"), "Acme", "1") is None      # the narrower answer wins
+
+
+NOTE = "Have you previously been employed by Example Robotics? "
+
+
+@pytest.mark.parametrize("label, want", [
+    (NOTE + "CURRENT EMPLOYEES: Please apply via your internal Workday account instead.", "No"),
+    (NOTE + "If you are a current employee, please apply through the internal career site.", "No"),
+    (NOTE + "(Current employees, please log in to Workday to apply)", "No"),
+    (NOTE + "If you are a former contractor, answer Yes.", None), (NOTE + "Current employees: please answer Yes.", None),
+    (NOTE + "Please apply for a badge.", None), (NOTE + "Current employees: please apply internally. Contractors count as employees.", None),
+    ("Have you previously been employed by Acme Cloud? Current employees: please apply internally.", None)])
+def test_a_note_for_current_employees_does_not_change_the_question(said, label, want):
+    assert filled(label) == want

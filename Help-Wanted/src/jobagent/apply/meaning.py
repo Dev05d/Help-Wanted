@@ -257,10 +257,16 @@ def _deny(options: list[str], text: str) -> str | None:
     return hits[0] if tail <= said and (not tail or tail & {"not", "never", "don"}) else None
 
 
+# after "have you worked here?": where people who work there now should apply. It asks nothing and changes no answer.
+_INSIDERS = re.compile(r"(?i)\?\s*\(?(?:note: ?)?(?:current employees|if you are (?:a )?current(?:ly)? (?:an )?employee[sd]?(?: here)?)\s*[:,-]?\s*"
+                       r"(?:please |should |must )*(?:apply|log ?in|sign in)\b(?:(?!\b(?:yes|no|answer|select)\b)[^.?!])*[.)]*$")
+
+
 def saved(field: dict, profile: dict, company: str = ""):
     """(the setup question, its answer) when the form asks just that: every word has to come from the setup question, its
     pattern, plain filler or the company's name. One word more and the applicant is asked."""
-    label, options, kind = str(field.get("label") or ""), list(field.get("options") or []), field.get("kind")
+    label, options, kind = str(field.get("label") or "").strip(), list(field.get("options") or []), field.get("kind")
+    label = _INSIDERS.sub("?", label)
     text = norm(label)
     if kind not in ("radio", "buttons", "select", "combobox") or not options or label.count("?") != 1 or not label.strip().endswith("?") \
             or len(label) > 320 or _TURNS.search(text) or not _ASKS.match(text) or legal.HOLD(label, options) \
