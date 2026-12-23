@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "[ -z \"$CLAUDE_ENV_FILE\" ] || printf 'export PATH=\"%s/.tools/bin:$PATH\"\\n' \"$CLAUDE_PROJECT_DIR\" >> \"$CLAUDE_ENV_FILE\""}]}
+    ],
+    "PreToolUse": [
+      {"matcher": "Read|Grep|Bash", "hooks": [{"type": "command", "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/.claude/project-hooks/private_files.py"}]}
+    ]
+  }
+}

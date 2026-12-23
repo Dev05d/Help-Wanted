@@ -1,0 +1,80 @@
+# Applicant facts. Every form answer comes from this file, config/answers.yaml and your resume, nothing else.
+# `uv run jobagent init` copies this file to config/profile.yaml (git-ignored). `uv run jobagent setup`
+# asks for them one by one.
+# Nothing runs while a FILL_IN is left. Fields that show "" may stay empty.
+
+name:
+  first: FILL_IN          # legal first name
+  last: FILL_IN           # legal last name
+  middle: FILL_IN              # leave empty if none; "" if none
+  preferred: FILL_IN      # preferred name (may be the same as first)
+
+contact:
+  email: FILL_IN
+  phone: FILL_IN
+  school_email: FILL_IN   # used when a form asks for a university / .edu email
+  address:
+    street: FILL_IN
+    line2: FILL_IN             # apartment / suite, if any; "" if none
+    city: FILL_IN
+    county: FILL_IN
+    state: FILL_IN
+    zip: FILL_IN          # in quotes, so a leading 0 is kept: "01234"
+    country: FILL_IN
+
+links:
+  linkedin: FILL_IN
+  github: FILL_IN
+  website: FILL_IN             # "" if none: the GitHub address goes in "website / portfolio" boxes
+
+# Most recent first. The first entry is the degree you are studying for now: it decides which postings are open to you
+# (master: skip undergrad-only and PhD-only roles; bachelor: skip graduate-only roles; phd: skip undergrad/Master's-only).
+# Add one entry per school. A finished degree gets `expected: false`.
+education:
+  - school: FILL_IN                         # write it the way forms should show it, without a leading "The"
+    aliases: []                             # other names, so roles for your school only aren't filtered out
+    degree: FILL_IN                         # exactly as on your diploma or transcript
+    level: FILL_IN                          # master | bachelor | phd | associate
+    start: FILL_IN                          # "YYYY-MM"
+    end: FILL_IN                            # "YYYY-MM"; expected graduation if still enrolled
+    expected: FILL_IN                       # true: still studying here; false: finished
+    gpa: FILL_IN                            # "3.50/4.00", or null: GPA boxes for this school stay blank
+    honors: FILL_IN                         # "" if none
+
+availability: FILL_IN
+
+work_authorization:                         # the first four must be true or false
+  authorized_to_work_in_us: FILL_IN
+  requires_sponsorship_now_or_future: FILL_IN   # true: postings that say "no sponsorship" are skipped
+  us_citizen_or_permanent_resident: FILL_IN     # false: roles requiring citizenship / clearance are skipped
+  permanent_or_indefinite: FILL_IN              # "authorized to work permanently / indefinitely?"
+  visa_status: FILL_IN                          # "none" if you have no visa
+  green_card: FILL_IN
+  citizenship: FILL_IN                          # one country or a list; "is your country on this list?" questions
+  notes: ""                                     # anything else the form filler must know about sponsorship questions
+
+# Voluntary self-identification. "Decline to answer" is always a valid choice.
+eeo:
+  gender: FILL_IN
+  race: FILL_IN
+  hispanic_or_latino: FILL_IN
+  disability: FILL_IN
+  veteran: FILL_IN
+  sexual_orientation: FILL_IN
+  other_voluntary: FILL_IN
+
+defaults:
+  how_did_you_hear: FILL_IN
+  willing_to_relocate: FILL_IN
+  previously_worked_here: FILL_IN
+  salary_expectation: FILL_IN                # every salary / pay expectation question gets this
+  cover_letter: skip_job_if_required         # jobs that require a cover letter are skipped
+  open_ended_required: skip_job
+  transcript: upload_only_if_required
+  gpa_if_required: ""                        # required GPA box, school has gpa: null: e.g. "N/A"; "" = manual list
+
+# Resume files are listed by type in settings.yaml.
+transcript: materials/Transcript.pdf         # uploaded only when a form requires it
+
+# Employers that aren't on your resumes. "Have you worked here before?" is asked, never answered "No", at these.
+other_employers: []

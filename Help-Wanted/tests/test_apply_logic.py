@@ -1,0 +1,894 @@
+from jobagent.apply.answers import _deterministic, _sensitive_conflict
+from jobagent.apply.forms import _search_terms, best_option, missing_required
+from jobagent.apply.runner import read_credentials
+
+PROFILE = {
+    "name": {"first": "Alex", "last": "Rivera", "preferred": "Al"},
+    "contact": {"email": "a@b.com", "phone": "(555) 010-0199", "address": {"country": "United States"}},
+    "links": {"linkedin": "https://linkedin.com/in/x", "github": "https://github.com/x"},
+}
+
+
+def test_best_option():
+    assert best_option("Yes", ["Yes", "No"]) == "Yes"
+    assert best_option("No", ["Yes", "No, I do not require sponsorship"]) is None  # a bare "No" says nothing about it
+    assert best_option("No", ["I am not a protected veteran", "Decline"]) is None  # "no" is not "not"
+    assert best_option("United States", ["United States Minor Outlying Islands", "United States +1", "Canada +1"]) == "United States +1"
+    assert best_option("Chicago", ["Chicago Heights, Illinois, United States", "Chicago, Illinois, United States"]) is None
+    assert best_option("Chicago, Illinois", ["Chicago Heights, Illinois, United States", "Chicago, Illinois, United States"]) == \
+        "Chicago, Illinois, United States"
+    assert best_option("The University of Michigan", ["University of Michigan", "Michigan State University"]) == "University of Michigan"
+    assert best_option("Master's", ["Bachelor's Degree", "Master's Degree", "Doctorate"]) == "Master's Degree"
+    assert best_option("Asian", ["Asian (Not Hispanic or Latino)", "White"]) == "Asian (Not Hispanic or Latino)"
+    assert best_option("", ["Yes"]) is None
+
+
+def test_search_terms():
+    assert _search_terms("The University of Michigan") == ["The University of Michigan", "University of Michigan"]
+    assert _search_terms("Chicago") == ["Chicago"]
+
+
+def test_sensitive_conflict():
+    f = lambda label: {"label": label}  # noqa: E731
+    assert _sensitive_conflict(f("Will you now or in the future require sponsorship?"), "No") is None
+    assert _sensitive_conflict(f("Will you now or in the future require sponsorship?"), "Yes") is not None
+    assert _sensitive_conflict(f("Are you legally authorized to work in the United States?"), "No") is not None
+    assert _sensitive_conflict(f("Are you a U.S. citizen?"), "Yes") is not None
+    assert _sensitive_conflict(f("Are you a U.S. citizen?"), "No") is None
+    # compound / negated questions are left to the planner
+    assert _sensitive_conflict(f("Are you authorized to work and will you not require sponsorship?"), "Yes") is None
+
+
+def test_deterministic_identity_and_files():
+    row = {"resume": "SWE"}
+    mk = lambda kind, label, **kw: {"id": "x", "kind": kind, "label": label, **kw}  # noqa: E731
+    assert _deterministic(mk("text", "First Name"), PROFILE, row).value == "Alex"
+    assert _deterministic(mk("text", "Legal Last Name"), PROFILE, row).value == "Rivera"
+    assert _deterministic(mk("text", "Name"), PROFILE, row).value == "Alex Rivera"
+    assert _deterministic(mk("email", "Email"), PROFILE, row).value == "a@b.com"
+    assert _deterministic(mk("text", "LinkedIn Profile"), PROFILE, row).value == "https://linkedin.com/in/x"
+    assert _deterministic(mk("file", "Resume/CV"), PROFILE, row).value == "resume"
+    assert _deterministic(mk("file", "Cover Letter"), PROFILE, row).value == ""
+    assert _deterministic(mk("file", "Transcript", required=False), PROFILE, row).value == ""
+    assert _deterministic(mk("file", "Transcript", required=True), PROFILE, row).value == "transcript"
+    assert _deterministic(mk("text", "Why do you want to work here?"), PROFILE, row) is None
+
+
+def test_phone_country_is_united_states():
+    # seen once: the LLM picked "China +86" for the phone's country code from the citizenship
+    row = {"resume": "SWE"}
+    dial = ["China +86", "United States Minor Outlying Islands +1", "Canada +1", "United States +1"]
+    assert _deterministic({"id": "x", "kind": "select", "label": "Country", "options": dial}, PROFILE, row).value == \
+        "United States +1"
+    assert _deterministic({"id": "x", "kind": "combobox", "label": "Phone Country Code", "options": ["+86 China", "+1 United States"]},
+                          PROFILE, row).value == "+1 United States"
+    assert _deterministic({"id": "x", "kind": "select", "label": "Country", "options": ["China", "United States", "Canada"]},
+                          PROFILE, row).value == "United States"
+    assert _deterministic({"id": "x", "kind": "combobox", "label": "Country"}, PROFILE, row).value == "United States"
+    assert _deterministic({"id": "x", "kind": "select", "label": "Country of citizenship", "options": ["China"]}, PROFILE, row) is None
+
+
+def test_missing_required():
+    fields = [
+        {"id": "a", "label": "First", "required": True, "value": "Alex"},
+        {"id": "b", "label": "Auth", "required": True, "value": []},
+        {"id": "c", "label": "Optional", "required": False, "value": ""},
+    ]
+    assert missing_required(fields) == ["Auth"]
+
+
+def test_read_credentials(tmp_path):
+    p = tmp_path / "c.txt"
+    p.write_text("Job site account\nemail: me@x.com\npassword: s3cret!\n", encoding="utf-8")
+    assert read_credentials(p) == ("me@x.com", "s3cret!")
+    assert read_credentials(tmp_path / "missing.txt") is None
+
+
+def test_greenhouse_code_regex():
+    import re
+    pat = re.compile(r"(?i)(?:application|code)\s*:\s*([A-Za-z0-9]{8})\b")
+    body = ("Security code for your application. Copy and paste this code into the security code field on your "
+            "application: Ab3dE9xZ After you enter the code, resubmit your application.")
+    assert pat.search(body).group(1) == "Ab3dE9xZ"
+
+
+def test_workday_field_rules():
+    row = {"resume": "SWE"}
+    mk = lambda kind, label: {"id": "x", "kind": kind, "label": label}  # noqa: E731
+    assert _deterministic(mk("text", "Phone Number"), PROFILE, row).value == "(555) 010-0199"
+    assert _deterministic(mk("text", "Phone Extension"), PROFILE, row) is None
+    assert _deterministic(mk("checkbox_single", "I have a preferred name"), PROFILE, row).value is False
+
+
+def test_dispatcher_never_overshoots_and_keeps_companies_apart():
+    from jobagent.apply.runner import _Dispatcher
+    rows = [{"company": c, "id": str(i)} for i, c in enumerate(["A", "A", "B", "C", "D"])]
+    d = _Dispatcher(rows, target=2, max_attempts=10, low_water=1)
+    first, second = d.take(), d.take()
+    assert {first["company"], second["company"]} == {"A", "B"}   # the second "A" waits while A is busy
+    d.done(first, success=False)                                  # a failure frees a slot...
+    third = d.take()
+    assert third["company"] in {"A", "C"}
+    d.done(second, success=True)
+    d.done(third, success=True)                                   # ...and two successes reach the target
+    assert d.take() is None and d.succeeded == 2
+
+
+def test_dispatcher_stops_when_exhausted():
+    from jobagent.apply.runner import _Dispatcher
+    d = _Dispatcher([{"company": "A", "id": "1"}], target=5, max_attempts=10, low_water=1)
+    r = d.take()
+    d.done(r, success=False)
+    d.no_more()
+    assert d.take() is None
+
+
+def test_dispatcher_requeues_transient_failures():
+    from jobagent.apply.runner import _Dispatcher
+    d = _Dispatcher([{"company": "A", "id": "1"}], target=1, max_attempts=1, low_water=1)
+    d.no_more()
+    r = d.take()
+    assert d.may_retry(r)
+    d.done(r, success=False, requeue=True)     # rate-limited: goes back, attempt not used up
+    again = d.take()
+    assert again is not None and again["id"] == "1"
+    d.done(again, success=True)
+    assert d.take() is None
+
+
+def test_runner_tops_up_from_background_screening(tmp_path, monkeypatch):
+    """While older jobs are screened in the background, jobs it passes join the queue after today's."""
+    import threading
+    import time
+    from collections import Counter
+    from contextlib import nullcontext
+    from jobagent import config, pipeline
+    from jobagent.apply import runner
+    from jobagent.db import DB
+    from jobagent.models import Posting
+    from jobagent.rules import job_id
+    monkeypatch.setattr(config, "APPLICATIONS_CSV", tmp_path / "applications.csv")
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(runner, "SCREEN_POLL_SECONDS", 0)
+    monkeypatch.setattr(runner, "BrowserSession", lambda *a, **k: nullcontext(object()))
+    monkeypatch.setattr(runner, "read_credentials", lambda path: {})
+    monkeypatch.setattr(runner.Mailbox, "from_env", staticmethod(lambda email: None))
+    monkeypatch.setattr(runner, "_record", lambda db, row, out, mode: None)
+    monkeypatch.setattr(pipeline, "score_fit", lambda db, llm=None: 0)
+    monkeypatch.setattr(pipeline, "screen_pending", lambda db, *a, **k: pipeline.ScreenStats())
+    applied = []
+    monkeypatch.setattr(runner, "apply_job", lambda session, row, ctx: applied.append(row["company"])
+                        or runner.Outcome("dry_run", "ok"))
+    path = tmp_path / "jobs.db"
+    db = DB(path)
+    now = int(time.time())
+    for name in ("Today", "Older"):
+        db.upsert(Posting("Simplify", name, "SWE Intern", f"https://jobs.ashbyhq.com/acme/{name}", ["Chicago, IL"], "Software", now))
+    db.update(job_id("https://jobs.ashbyhq.com/acme/Today"), stage="eligible")
+    db.commit()
+
+    def screen_older():  # the background screen passes "Older" a moment after applying has started
+        time.sleep(0.5)
+        other = DB(path)
+        other.update(job_id("https://jobs.ashbyhq.com/acme/Older"), stage="eligible")
+        other.commit()
+        other.close()
+        time.sleep(0.5)
+    screening = threading.Thread(target=screen_older)
+    screening.start()
+    llm = type("FakeLLM", (), {"usage": Counter()})()
+    results = runner._run_apply(db, "dry_run", 5, None, True, False, 1, llm, screening)
+    assert applied == ["Today", "Older"]
+    assert [o.status for _, o in results] == ["dry_run", "dry_run"]
+
+
+def test_workday_activation_link_pattern():
+    import re
+    host = "zillow.wd5.myworkdayjobs.com"
+    pat = re.compile(rf"(https://{re.escape(host)}/[^\s\"'<>]*?/activate/[^\s\"'<>]+)")
+    body = ("Click this link https://zillow.wd5.myworkdayjobs.com/Zillow_Group_External/activate/abc123/?redirect=%2Fapply "
+            "or visit https://other.wd1.myworkdayjobs.com/x/activate/zzz/")
+    assert pat.search(body).group(1).startswith("https://zillow.wd5.myworkdayjobs.com/Zillow_Group_External/activate/abc123/")
+
+
+def test_date_parts():
+    from jobagent.apply.forms import date_parts
+    assert date_parts("07/2026", "MM/YYYY") == ["07", "2026"]
+    assert date_parts("Jul 2026", "MM/YYYY") == ["07", "2026"]
+    assert date_parts("10/28/2026", "MM/DD/YYYY") == ["10", "28", "2026"]
+    assert date_parts("2026-07-15", "MM/DD/YYYY") == ["07", "15", "2026"]
+    assert date_parts("Sep 2022", "YYYY") == ["2022"]
+    assert date_parts("Present", "MM/YYYY") is None
+    assert date_parts("13/2025", "MM/YYYY") is None
+
+
+def _planner(tmp_path, monkeypatch, replies):
+    """(plan, the calls the model got) with approvals in tmp_path. `replies`: field id → value the model returns."""
+    from jobagent import config
+    from jobagent.apply import answers
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    calls = []
+
+    def json_chat(system, user, max_tokens):
+        calls.append((system, user))
+        return {"answers": {k: {"value": v} for k, v in replies.items()}}
+
+    def plan(fields, profile=None, row=None, cache=None):
+        return answers.plan(fields, type("L", (), {"json_chat": staticmethod(json_chat)})(), profile or config.profile(),
+                            row or {"id": "j1", "company": "X", "title": "Intern", "resume": "SWE"},
+                            config.ROOT / "materials/SWE.pdf", cache)
+    return plan, calls
+
+
+def test_job_cache_reuses_suggestions_when_a_page_is_drawn_again(tmp_path, monkeypatch):
+    plan, calls = _planner(tmp_path, monkeypatch, {"a1": "Engineer", "a2": "Analyst"})
+    a = {"id": "a1", "kind": "text", "label": "Desired role", "required": True, "value": "", "nth": 0}
+    b = dict(a, id="a2", label="Second desired role")
+    cache: dict = {}
+    first = plan([a, b], cache=cache)
+    assert len(calls) == 1 and first.items == [] and first.ask == ["Desired role", "Second desired role"]
+    again = plan([dict(a, id="b1"), dict(b, id="b2")], cache=cache)   # same page drawn again: new ids
+    assert len(calls) == 1 and again.items == []
+
+
+def test_sensitive_conflict_ignores_other_countries():
+    f = {"label": "Do you hold Legal Permanent Resident Status in a country outside the US?"}
+    assert _sensitive_conflict(f, "Yes") is None
+    assert _sensitive_conflict({"label": "Are you a U.S. permanent resident?"}, "Yes") is not None
+
+
+def test_no_answer_is_shared_between_jobs_without_approval(tmp_path, monkeypatch):
+    plan, calls = _planner(tmp_path, monkeypatch, {"q": "Yes"})
+    f = {"id": "q", "kind": "select", "label": "Do you like robots?", "required": True, "options": ["Yes", "No"],
+         "value": "", "nth": 0}
+    for company in ("A", "B"):
+        p = plan([f], row={"id": company, "company": company, "title": "x", "resume": "SWE"})
+        assert p.items == [] and p.ask == [f["label"]]
+    assert len(calls) == 2 and not (tmp_path / "answer_cache.json").exists()
+
+
+def test_other_followup_and_how_did_you_hear_are_asked_not_guessed(tmp_path, monkeypatch):
+    from jobagent import approvals
+    from jobagent.apply import answers
+    plan, _ = _planner(tmp_path, monkeypatch, {"x": "__UNKNOWN__", "h": "__UNKNOWN__"})
+    monkeypatch.setattr(answers, "extra_answers", lambda: ())
+    other = {"id": "x", "kind": "text", "label": "If you selected Other, please specify below:", "required": True,
+             "value": "", "nth": 0}
+    heard = {"id": "h", "kind": "combobox", "label": "How Did You Hear About Us?", "required": True, "value": "", "nth": 0,
+             "options": ["Select One", "Agency / Search Firm", "Current Employee"]}
+    p = plan([other, heard])
+    assert p.items == [] and p.ask == [other["label"], heard["label"]]
+    assert [(e["value"], e["source"]) for e in approvals.pending()] == [("", "none"), ("", "none")]
+
+
+def test_required_gpa_box_without_a_gpa_only_suggests_the_placeholder(tmp_path, monkeypatch):
+    # GlobalFoundries' Workday made "Education 1 — Overall Result (GPA)" required for a school with no GPA yet
+    import copy
+    from jobagent import approvals, config
+    plan, _ = _planner(tmp_path, monkeypatch, {"g": "", "o": ""})
+    profile = copy.deepcopy(config.profile())
+    profile["defaults"]["gpa_if_required"] = "N/A"
+    req = {"id": "g", "kind": "text", "label": "Overall GPA of your first school", "required": True, "value": "", "nth": 0}
+    p = plan([req, dict(req, id="o", label="GPA (optional)", required=False)], profile=profile)
+    assert p.items == [] and p.ask == [req["label"]]                # the optional one stays blank
+    assert [(e["value"], e["source"]) for e in approvals.pending()] == [("N/A", "setup answers")]
+
+
+def test_applied_before_comes_from_the_history(tmp_path, monkeypatch):
+    # GlobalFoundries: "Have you applied … within the past 6 months?" got "No" two weeks after the agent applied there
+    from datetime import datetime, timedelta
+    from jobagent import config, history
+    from jobagent.apply import answers
+    csv_path = tmp_path / "applications.csv"
+    monkeypatch.setattr(config, "APPLICATIONS_CSV", csv_path)
+    recent, old = datetime.now() - timedelta(days=13), datetime.now() - timedelta(days=400)
+    history.append(csv_path, [
+        {"applied_at": recent.strftime("%Y-%m-%d %H:%M"), "company": "Example Foundries", "title": "A", "status": "submitted"},
+        {"applied_at": old.strftime("%Y-%m-%d %H:%M"), "company": "Old Corp", "title": "B", "status": "submitted"},
+        {"applied_at": recent.strftime("%Y-%m-%d %H:%M"), "company": "Failed Inc", "title": "C", "status": "failed"}])
+    profile = config.profile()
+    yn = lambda label, company: answers._deterministic(  # noqa: E731
+        {"id": "q", "kind": "radio", "label": label, "options": ["Yes", "No"], "value": [], "nth": 0},
+        profile, {"company": company, "title": "Intern", "resume": "SWE"})
+    assert yn("Have you applied to EXAMPLE FOUNDRIES within the past 6 months?", "Example Foundries").value == "Yes"
+    assert yn("Have you ever applied with Old Corp previously?", "Old Corp").value == "Yes"
+    # the history can't prove a "No": outside the window, or only a failed attempt, is the applicant's to say
+    assert yn("Have you applied to Old Corp within the past 6 months?", "Old Corp") is None
+    assert yn("Have you applied for a job with us before?", "Failed Inc") is None
+    assert yn("At the time of applying, are you 18 years of age or older?", "Example Foundries") is None
+    prefilled = {"id": "q", "kind": "select", "label": "Have you applied to us within the past 6 months?", "options": [],
+                 "value": "No", "nth": 0}   # a pre-filled Workday dropdown: no options read
+    assert answers._deterministic(prefilled, profile, {"company": "Example Foundries", "title": "x"}).value == "Yes"
+
+
+def test_unknown_in_a_box_list_is_a_question_and_an_unlisted_school_suggests_other(tmp_path, monkeypatch):
+    # PTC: "on-site, hybrid and/or remote?" boxes came back ["__UNKNOWN__"] and were "ticked" (a failure, not a
+    # question); Palantir's Lever school list lacks the school and says to pick "Other (School Not Listed)"
+    from jobagent import approvals
+    from jobagent.apply import answers
+    plan, _ = _planner(tmp_path, monkeypatch, {"w": ["__UNKNOWN__"], "s": "The University of Michigan"})
+    monkeypatch.setattr(answers, "extra_answers", lambda: ())
+    work = {"id": "w", "kind": "checkbox", "label": "Would you prefer to work on-site, hybrid and/or remote only?",
+            "required": True, "options": ["On-site", "Hybrid", "Remote only"], "value": [], "nth": 0}
+    school = {"id": "s", "kind": "select", "label": "Which university are you currently attending?", "required": True,
+              "options": ["Harvard University", "Other (School Not Listed)"], "value": "", "nth": 0}
+    p = plan([work, school])
+    assert p.items == [] and p.ask == [work["label"], school["label"]]
+    assert [e["value"] for e in approvals.pending()] == ["", "Other (School Not Listed)"]
+
+
+def test_veteran_claims_are_conflicts():
+    f = {"label": "Please select the veteran status which most accurately describes how you identify yourself"}
+    assert _sensitive_conflict(f, "I identify as a veteran, just not a protected veteran")
+    assert _sensitive_conflict(f, "I identify as one or more of the classifications of protected veteran")
+    assert _sensitive_conflict(f, "I am not a veteran") is None
+    assert _sensitive_conflict(f, "I am not a protected veteran") is None
+
+
+def test_already_applied_detection():
+    from jobagent.apply.adapters import Adapter
+    from jobagent.apply.forms import Snapshot
+    snap = lambda t: Snapshot([], [], [], False, "", "", t, [])   # noqa: E731
+    a = Adapter()
+    assert a.already_applied(snap("Summer 2027 Intern You applied for this job on October 27, 2026. View Application")) == "October 27, 2026"
+    assert a.already_applied(snap("Innovation Intern You've already applied for this job. View My Applications")) == ""
+    assert a.already_applied(snap("Apply now to join our team")) is None
+    assert a.already_applied(snap("If you have already applied for this position during the current recruitment season "
+                                  "and were not selected, you may reapply")) is None   # IMC job description
+
+
+def test_permanent_authorization_expects_no():
+    f = {"label": "Are you legally authorized to work permanently in the United States?"}
+    assert _sensitive_conflict(f, "No") is None
+    assert _sensitive_conflict(f, "Yes") is not None
+    assert _sensitive_conflict({"label": "Are you legally authorized to work in the United States?"}, "Yes") is None
+
+
+def test_school_email_is_deterministic():
+    from jobagent import config
+    p = config.profile()
+    it = _deterministic({"id": "e", "kind": "text", "label": "Please provide your university email address."}, p, None)
+    assert it is not None and it.value == p["contact"]["school_email"]
+    it = _deterministic({"id": "e", "kind": "email", "label": "Email"}, p, None)
+    assert it.value == p["contact"]["email"]
+
+
+def test_daily_report_lists_manual_links(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+    from jobagent import daily, reasons
+    from jobagent.apply.runner import Outcome
+    from jobagent.pipeline import FetchStats, ScreenStats
+    monkeypatch.setattr(daily, "REPORT_DIR", tmp_path)
+
+    class FakeDB:
+        def rows(self, where, **kw):
+            return []
+    job = lambda i, c, t: {"id": i, "company": c, "title": t, "url": f"https://jobs.example/{i}"}  # noqa: E731
+    results = [
+        (job("a1", "Acme Robotics", "ML Intern"), Outcome("submitted", "Submitted")),
+        (job("b2", "Beta Corp", "AI Intern"), Outcome("blocked", reasons.unanswered(["Do you have a driver's license?"]))),
+        (job("c3", "Gamma", "SWE Intern"), Outcome("failed", "No application form found on the page")),
+        (job("d4", "Delta", "Research Intern"), Outcome("skip", f"{reasons.ESSAY}: Why us?")),
+        (job("e5", "Gamma", "Data Intern"), Outcome("failed", "Clicked Next but stayed on the same page")),
+    ]
+    emails = [(datetime.now(timezone.utc), "gamma@myworkday.com", "Thank you for applying to Gamma")]
+    path = daily.write_report(FakeDB(), FetchStats(per_source={"Simplify": 10}, new=3), ScreenStats(attempted=3),
+                              results, emails, datetime.now(timezone.utc), None)
+    text = path.read_text()
+    assert "[Beta Corp — AI Intern](https://jobs.example/b2)" in text
+    assert "Do you have a driver's license? (Beta Corp)" in text
+    assert "the inbox has a confirmation from this company" in text and "[Gamma — SWE Intern]" in text   # failed, but Gamma emailed
+    assert "[Delta — Research Intern](https://jobs.example/d4)" in text             # essay list
+    assert "- Acme Robotics — ML Intern" in text
+
+
+def test_other_country_and_dhs_questions_are_not_conflicts():
+    hpe = {"label": "For any of the countries listed below: Are you a citizen or have a passport, or permanent residency?"}
+    assert _sensitive_conflict(hpe, "YES") is None
+    toyota = {"label": "Are you required to be authorized by the Department of Homeland Security (DHS), e.g. an EAD, to work?"}
+    assert _sensitive_conflict(toyota, "Yes") is None
+    assert _sensitive_conflict({"label": "Are you a U.S. citizen or permanent resident?"}, "Yes") is not None
+
+
+def _resume_data():
+    return {
+        "experience": [
+            {"company": "Acme Cloud", "title": "AI Engineer Intern", "location": "Seattle", "start": "2026-07", "end": "2026-08",
+             "bullets": ["Built an agent.", "Shipped a skill."]},
+            {"company": "Globex", "title": "Technology Consultant Trainee", "location": "Toronto", "start": "2026-01",
+             "end": "present", "bullets": ["Co-developed a framework."]},
+        ],
+        "education": [
+            {"school": "The University of Michigan", "degree": "M.S. in Computer Science", "level": "master",
+             "field": "Computer Science", "start": "2026-09", "end": "2028-03", "gpa": ""},
+        ],
+        "skills": {"AI & ML": ["PyTorch", "LangChain"], "Languages": ["Python", "Java", "TypeScript", "C"]},
+    }
+
+
+def test_resume_fill_workday_experience_page():
+    from jobagent.apply.resume_fill import resolve
+    f = lambda i, kind, label, nth=0, **kw: {"id": i, "kind": kind, "label": label, "nth": nth, "value": "", **kw}  # noqa: E731
+    fields = [
+        f("t1", "text", "Job Title"), f("c1", "text", "Company"), f("l1", "text", "Location"),
+        f("cur1", "checkbox_single", "I currently work here"),
+        f("d1", "date_parts", "Work Experience 1 — From", format="MM/YYYY"),
+        f("e1", "date_parts", "Work Experience 1 — To (Actual or Expected)", format="MM/YYYY"),
+        f("r1", "textarea", "Role Description"),
+        f("t2", "text", "Job Title", 1), f("c2", "text", "Company", 1),
+        f("cur2", "checkbox_single", "I currently work here", 1),
+        f("e2", "date_parts", "Work Experience 2 — To", format="MM/YYYY"),
+        f("sk", "combobox", "Type to Add Skills", prompt=True, options=[]),
+        f("q", "radio", "Are you 18 or older?", options=["Yes", "No"]),
+    ]
+    got = resolve(fields, _resume_data())
+    assert got["t1"] == "AI Engineer Intern" and got["c1"] == "Acme Cloud" and got["l1"] == "Seattle"
+    assert got["cur1"] is False and got["d1"] == "2026-07" and got["e1"] == "2026-08"
+    assert got["r1"] == "• Built an agent.\n• Shipped a skill."
+    assert got["t2"] == "Technology Consultant Trainee" and got["c2"] == "Globex" and got["cur2"] is True
+    assert "e2" not in got                       # still working there: no end date
+    assert got["sk"] == "Python, Java, TypeScript, PyTorch, LangChain"
+    assert "q" not in got                        # not a resume question: left to the LLM
+
+
+def test_resume_fill_education_and_degree_options():
+    from jobagent.apply.resume_fill import resolve
+    fields = [
+        {"id": "s", "kind": "combobox", "label": "School or University", "nth": 0, "value": "", "prompt": True, "options": []},
+        {"id": "dg", "kind": "select", "label": "Degree", "nth": 0, "value": "",
+         "options": ["High School", "Bachelor's Degree", "Master's Degree", "Doctorate"]},
+        {"id": "fs", "kind": "combobox", "label": "Field of Study", "nth": 0, "value": "", "prompt": True, "options": []},
+        {"id": "y", "kind": "date_parts", "label": "Education 1 — To (Actual or Expected)", "nth": 0, "value": "", "format": "YYYY"},
+        {"id": "gpa", "kind": "text", "label": "Overall Result (GPA)", "nth": 0, "value": ""},
+    ]
+    got = resolve(fields, _resume_data())
+    assert got["s"] == "The University of Michigan" and got["dg"] == "Master's Degree"
+    assert got["fs"] == "Computer Science" and got["y"] == "2028-03"
+    assert "gpa" not in got                      # no GPA on the resume: the LLM uses profile.yaml instead
+
+
+def test_structured_resume_goes_stale_when_file_changes(tmp_path, monkeypatch):
+    from jobagent import resume
+    src = tmp_path / "r.pdf"
+    src.write_bytes(b"v1")
+    monkeypatch.setattr(resume, "DIR", tmp_path)
+    monkeypatch.setattr(resume, "source", lambda kind, profile=None: src)
+    monkeypatch.setattr(resume.config, "ROOT", tmp_path)
+    monkeypatch.setattr(resume, "_cache", {})           # restored afterwards: later tests see the real resumes
+    (tmp_path / "Cyber.yaml").write_text(f"source: r.pdf\nsource_sha1: {resume._sha1(src)}\nexperience: []\n")
+    resume._cache.clear()
+    assert resume.structured("Cyber") is not None
+    src.write_bytes(b"v2")                       # resume edited after parsing
+    resume._cache.clear()
+    assert resume.structured("Cyber") is None
+
+
+def test_fuzzy_match_never_swaps_degree_levels():
+    assert best_option("Master of Science", ["Bachelor of Science"]) is None
+    assert best_option("Master of Science", ["Bachelor of Science", "Master's Degree"]) is None or \
+        best_option("Master of Science", ["Bachelor of Science", "Master's Degree"]) == "Master's Degree"
+    assert best_option("I am not a protected veteran", ["I am a protected veteran"]) is None
+    assert best_option("Colour", ["Color"]) is None              # similar spelling alone never picks
+
+
+def test_skill_match_is_strict():
+    from jobagent.apply.forms import skill_match
+    assert skill_match("Python", ["Python IDLE", "Python (Programming Language)"]) == "Python (Programming Language)"
+    assert skill_match("C", ["C NMR", "C (Programming Language)"]) == "C (Programming Language)"
+    assert skill_match("tool calling", ["Cold Calling"]) is None
+    assert skill_match("MCP", ["Unisys MCP"]) is None
+    assert skill_match("PostgreSQL", ["PostgreSQL"]) == "PostgreSQL"
+
+
+GH_FORM = """<form id="application-form"><div id="edu">
+ <div class="block"><label for="school--0">School</label><input id="school--0" role="combobox" aria-autocomplete="list">
+  <label for="degree--0">Degree</label><select id="degree--0"><option></option><option>Master's Degree</option><option>Bachelor's Degree</option></select>
+  <label for="start-year--0">Start date year</label><input id="start-year--0" type="number"></div>
+ <button type="button" id="add" onclick="
+   const b = document.querySelector('.block').cloneNode(true);
+   b.querySelectorAll('[id]').forEach(e => e.id = e.id.replace('--0', '--1'));
+   b.querySelectorAll('[data-ja-id]').forEach(e => e.removeAttribute('data-ja-id'));
+   b.querySelectorAll('label').forEach(l => l.htmlFor = l.htmlFor.replace('--0', '--1'));
+   this.before(b);">Add another</button></div>
+ <label for="q1">Why us?</label><textarea id="q1"></textarea></form>"""
+
+
+def test_greenhouse_education_blocks():
+    from playwright.sync_api import sync_playwright
+    from jobagent.apply import forms
+    from jobagent.apply.adapters import _GH_BLOCKS_JS
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page()
+        page.set_content(GH_FORM)
+        labels = [f["label"] for f in forms.snapshot(page, "#application-form").fields]
+        assert "Education 1 — School" in labels and "Education 1 — Degree" in labels and "Why us?" in labels
+        assert page.evaluate(_GH_BLOCKS_JS, None) == {"edu": 1, "work": 0}
+        assert page.evaluate(_GH_BLOCKS_JS, "edu") is True
+        assert page.evaluate(_GH_BLOCKS_JS, None) == {"edu": 2, "work": 0}
+        labels = [f["label"] for f in forms.snapshot(page, "#application-form").fields]
+        assert "Education 2 — School" in labels and "Education 2 — Start date year" in labels
+        b.close()
+
+
+GH_EMPLOYMENT = """<form id="application-form"><div id="emp">
+ <div class="job"><label for="company-name-0">Company name</label><input id="company-name-0">
+  <label for="title-0">Title</label><input id="title-0"></div>
+ <button type="button" onclick="
+   const n = document.querySelectorAll('.job').length, b = document.querySelector('.job').cloneNode(true);
+   b.querySelectorAll('[id]').forEach(e => e.id = e.id.replace(/-0$/, '-' + n));
+   b.querySelectorAll('label').forEach(l => l.htmlFor = l.htmlFor.replace(/-0$/, '-' + n));
+   this.before(b);">Add another</button></div>
+ <div><label for="school--0">School</label><input id="school--0"><button type="button">Add another</button></div></form>"""
+
+
+def test_greenhouse_employment_blocks_with_single_dash_ids():
+    # some boards: "company-name-0", not "company-name--0" — the block was never counted or added
+    from playwright.sync_api import sync_playwright
+    from jobagent.apply.adapters import _GH_BLOCKS_JS
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page()
+        page.set_content(GH_EMPLOYMENT)
+        assert page.evaluate(_GH_BLOCKS_JS, None) == {"edu": 1, "work": 1}
+        assert page.evaluate(_GH_BLOCKS_JS, "work") is True and page.evaluate(_GH_BLOCKS_JS, "work") is True
+        assert page.evaluate(_GH_BLOCKS_JS, None) == {"edu": 1, "work": 3}
+        b.close()
+
+
+def test_entry_problems_match_by_content():
+    from types import SimpleNamespace
+    from jobagent.apply.adapters import entry_problems
+    from jobagent.apply.forms import Snapshot
+    ctx = SimpleNamespace(row={"resume": "Cyber"})
+    f = lambda label, value: {"id": label, "kind": "combobox", "label": label, "value": value}  # noqa: E731
+    ok = Snapshot([f("Education 1 — School", "University of Toronto"), f("Education 1 — Degree", "Bachelor's"),
+                   f("Education 2 — School", "The University of Michigan"), f("Education 2 — Degree", "Master's")],
+                  [], [], False, "", "", "", [])
+    assert entry_problems(ok, ctx) == []                       # any order is fine
+    other = Snapshot([f("Education 1 — School", "University of Michigan"), f("Education 2 — School", "Other")],
+                     [], [], False, "", "", "", [])
+    assert entry_problems(other, ctx) == []                    # unlisted school → "Other" is accepted
+    wrong = Snapshot([f("Education 1 — School", "University of Michigan"),
+                      f("Education 2 — School", "Yo San University of Traditional Chinese Medicine")],
+                     [], [], False, "", "", "", [])
+    assert any("University of Toronto" in p for p in entry_problems(wrong, ctx))
+    empty = Snapshot([f("Education 1 — School", "University of Michigan"), f("Education 1 — Degree", "")],
+                     [], [], False, "", "", "", [])
+    assert any("blank" in p for p in entry_problems(empty, ctx))
+
+
+def test_confirmation_subjects():
+    from jobagent.inbox import _CONFIRM, _NOT_CONFIRM
+    is_conf = lambda s: bool(_CONFIRM.search(s) and not _NOT_CONFIRM.search(s))  # noqa: E731
+    for s in ["Thank you for applying to Scale AI", "Got it! Application received for: REQ380492 Summer 2027",
+              "Your application with CVS Health has been received!", "You've applied to a position at Analog Devices - DevOps Co-Op",
+              "Thank you for your interest in NVIDIA", "Application Received for Software Engineering Co-op"]:
+        assert is_conf(s), s
+    for s in ["A Task Awaits You: Campus Job Submission", "Complete your application with Hewlett Packard Enterprise",
+              "Update on Your Application – CARIAD, Inc.", "Security code for your application to Waymo",
+              "Congratulations! You are invited to our screening process", "Your feedback matters - Cox Automotive Careers"]:
+        assert not is_conf(s), s
+
+
+def test_inbox_store_dedup_and_autoclose(tmp_path):
+    from jobagent.db import DB
+    from jobagent import inbox
+    db = DB(tmp_path / "t.db")
+    m = lambda i, day, subj: {"msg_id": i, "received": f"2026-10-{day}T09:00:00-05:00", "sender": "hpe@myworkday.com",  # noqa: E731
+                              "subject": subj, "text": "", "links": []}
+    v = lambda kind, company="Hewlett Packard Enterprise", action=True: {  # noqa: E731
+        "kind": kind, "company": company, "action": action, "deadline": "", "link": "https://x/assess", "summary": "Finish the assessment"}
+    mails = [m("a", 27, "Complete your application with HPE"), m("b", 28, "Complete your application with HPE"),
+             m("c", 29, "BCG X: Coffee Chat Invitation"), m("d", 29, "Your IBM Application Status")]
+    inbox.store(db, mails, {"a": v("task"), "b": v("task"), "c": v("interview", "BCG X"), "d": v("rejection", "IBM", False)})
+    items = inbox.open_items(db)
+    assert [i["kind"] for i in items] == ["interview", "task"]          # interviews first; IBM rejection isn't open
+    assert next(i for i in items if i["kind"] == "task")["count"] == 2  # the two HPE reminders collapse into one
+    inbox.store(db, [m("e", 30, "Thank you for completing your HPE assessment")], {"e": v("completed", action=False)})
+    assert [i["kind"] for i in inbox.open_items(db)] == ["interview"]    # HPE closed by the "completed" email
+    bcg = inbox.open_items(db)[0]["id"]
+    assert inbox.mark(db, bcg) and inbox.open_items(db) == []
+
+
+def test_gmail_connection_checks_the_server(monkeypatch):
+    """Finding A2: the password may only go to a server that proves it is imap.gmail.com."""
+    import ssl
+    from jobagent.apply import mail
+    seen = {}
+    monkeypatch.setattr(mail.imaplib, "IMAP4_SSL", lambda host, **k: seen.update(host=host, **k))
+    mail.open_gmail()
+    assert seen["host"] == "imap.gmail.com"
+    assert seen["ssl_context"].verify_mode == ssl.CERT_REQUIRED and seen["ssl_context"].check_hostname
+
+
+def test_confirmations_search_a_day_back_across_utc_midnight(monkeypatch):
+    """A 19:30 CST run is 01:30 UTC the next day; its confirmations must still be found."""
+    from datetime import datetime, timezone
+    from jobagent.apply import mail
+    searches = []
+
+    class FakeIMAP:
+        def __init__(self, host, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, *a): pass
+        def select(self, *a, **k): pass
+
+        def search(self, charset, query):
+            searches.append(query)
+            return "OK", [b"1 2"]
+
+        def fetch(self, num, what):
+            date, subject = {b"1": ("Mon, 2 Nov 2026 01:00:00 +0000", "Daily digest"),
+                             b"2": ("Mon, 2 Nov 2026 01:41:36 +0000", "Thank You For Applying!")}[num]
+            return "OK", [(b"", f"From: x@myworkday.com\r\nSubject: {subject}\r\nDate: {date}\r\n\r\n".encode())]
+    monkeypatch.setattr(mail.imaplib, "IMAP4_SSL", FakeIMAP)
+    since = datetime(2026, 11, 2, 1, 33, tzinfo=timezone.utc)
+    found = mail.Mailbox("me@example.com", "pw").confirmations(since)
+    assert searches == ['(SINCE "01-Nov-2026")']
+    assert [subj for _, _, subj in found] == ["Thank You For Applying!"]
+
+
+def test_run_confirmations_skip_security_notices_and_rejections(monkeypatch):
+    """GitHub's OAuth notice says "application" and Greenhouse's rejection says "your application to": neither is a
+    confirmation in the daily report's during-the-run count."""
+    from datetime import datetime, timezone
+    from jobagent import inbox
+    from jobagent.apply import mail
+    subjects = {b"1": ("noreply@github.com", "[GitHub] A third-party OAuth application has been added to your account"),
+                b"2": ("no-reply@us.greenhouse-mail.io", "Important information about your application to Lumbermen's"),
+                b"3": ("hitachi@myworkday.com", "Thank you for applying to Hitachi")}
+
+    class FakeIMAP:
+        def __init__(self, host, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, *a): pass
+        def select(self, *a, **k): pass
+        def search(self, charset, query): return "OK", [b"1 2 3"]
+
+        def fetch(self, num, what):
+            frm, subject = subjects[num]
+            head = f"From: {frm}\r\nSubject: {subject}\r\nDate: Mon, 9 Nov 2026 05:40:00 +0000\r\n\r\n"
+            return "OK", [(b"", head.encode())]
+    monkeypatch.setattr(mail.imaplib, "IMAP4_SSL", FakeIMAP)
+    found = mail.Mailbox("me@example.com", "pw").confirmations(datetime(2026, 11, 9, 5, 27, tzinfo=timezone.utc))
+    assert [subj for _, _, subj in found] == ["Thank you for applying to Hitachi"]
+    # the rejection still reaches the LLM in the inbox scan, by subject alone too
+    assert inbox.triage("Important information about your application to Acme", "careers@acme.com") == "classify"
+
+
+def test_throttled_pre_submit_check_is_retried_not_failed(monkeypatch):
+    """Every key rate-limited during the pre-submit check: nothing is submitted and the job is tried again later."""
+    from types import SimpleNamespace
+    import pytest
+    from jobagent.apply import audit, forms, runner
+    from jobagent.apply.adapters import Failed
+    from jobagent.llm import Throttled
+    monkeypatch.setattr(forms, "snapshot", lambda page, root: SimpleNamespace(fields=[]))
+    monkeypatch.setattr(forms, "missing_required", lambda fields: [])
+    adapter = SimpleNamespace(root=None, relevant=lambda f: True)
+
+    def run(*a):
+        raise Throttled("Every API key is rate-limited, try again later")
+    monkeypatch.setattr(audit, "run", run)
+    with pytest.raises(Throttled):
+        runner._final_audit(None, adapter, None, [], lambda name: None)
+
+    def broken(*a):
+        raise ValueError("judge reply was not JSON")
+    monkeypatch.setattr(audit, "run", broken)
+    with pytest.raises(Failed):  # any other problem still blocks the submission
+        runner._final_audit(None, adapter, None, [], lambda name: None)
+
+
+def test_beng_gets_be_from_a_list_of_bare_abbreviations(monkeypatch):
+    """JM Family lists BS and BE: the B.Eng. takes BE, even when the page already shows BS."""
+    from jobagent.apply import answers
+    data = {"education": [{"school": "Example Tech University", "degree": "B.Eng. in Artificial Intelligence",
+                           "level": "bachelor", "field": "Artificial Intelligence"}]}
+    monkeypatch.setattr(answers, "structured_resume", lambda kind: data)
+    opts = ["AA", "BA", "BS", "BE", "MS", "PhD"]
+    for shown in ("", "BS"):
+        fields = [{"id": "s", "kind": "combobox", "label": "Education 1 — School or University", "nth": 0,
+                   "value": "Example Tech University", "options": []},
+                  {"id": "dg", "kind": "select", "label": "Education 1 — Degree", "nth": 0, "value": shown, "options": opts}]
+        assert answers._education_by_school(fields, {"resume": "Cyber"})["dg"].value == "BE"
+
+
+def test_preferred_name_box_stays_unticked_in_either_form():
+    from jobagent.apply import answers
+    profile = {"name": {"first": "Ada", "last": "Lovelace", "preferred": "Countess"}}
+    single = {"id": "c", "kind": "checkbox_single", "label": "I have a preferred name", "value": False}
+    group = {"id": "g", "kind": "checkbox", "label": "My Information", "value": [], "options": ["I have a preferred name"]}
+    assert answers._deterministic(single, profile, None).value is False
+    item = answers._deterministic(group, profile, None)
+    assert item is not None and item.value == []
+
+
+def test_review_page_with_a_lost_entry_blocks_submission():
+    from jobagent.apply.audit import missing_entries
+    page = ("My Experience\nWork Experience\nWork Experience 1\nJob Title\nAI Engineer Intern\nWork Experience 2\n"
+            "Job Title\nTrainee\nEducation\nEducation 1\nSchool or University\nExample Tech University\n")
+    problems = missing_entries(page, {"work": 2, "edu": 2})
+    assert [p.field for p in problems] == ["education entry count"] and problems[0].fix is None
+    assert missing_entries(page, {"work": 2, "edu": 1}) == []
+    assert missing_entries("Thanks for applying", {"work": 4, "edu": 2}) == []  # no numbered entries: not checked
+
+
+def test_btech_is_an_ordinary_bachelors_and_preferred_name_never_ticked_in_a_group():
+    from jobagent.apply import answers
+    from jobagent.degrees import fit
+    assert fit("BE", "B.Eng. in Robotics") > fit("BTECH", "B.Eng. in Robotics") == fit("Bachelors", "B.Eng. in Robotics") == 3
+    # a "My Information" group with other boxes: the planner's answer loses the preferred-name box
+    f = {"id": "g", "kind": "checkbox", "label": "My Information", "value": [], "required": False,
+         "options": ["I have a preferred name", "Text me about my application"]}
+    assert answers._deterministic(f, {"name": {"first": "A", "last": "B", "preferred": "C"}}, None) is None
+
+
+
+def test_required_my_information_group_ticks_none_instead_of_the_preferred_name(tmp_path, monkeypatch):
+    """LabCorp / Marriott: a required "My Information" group of [I have a preferred name, SMS Opt-in]. Neither is ticked."""
+    plan, calls = _planner(tmp_path, monkeypatch, {})
+    group = {"id": "g", "kind": "checkbox", "label": "My Information", "required": True, "nth": 0, "value": [],
+             "options": ["I have a preferred name", "SMS Opt-in"], "option_ids": ["p", "s"]}
+    got = plan([group])
+    assert not got.unknown and not got.ask and not calls
+    assert {it.field["id"]: it.value for it in got.items} == {"g": []}
+
+
+def test_privacy_dialog_is_acknowledged_but_never_a_marketing_signup():
+    """Eightfold (PayPal): a "Data Privacy Agreement" dialog covers the form. A plain acknowledgement is accepted only if
+    the applicant allows it; one that also signs up for job-recommendation email (Boston Scientific) goes to the user."""
+    import pytest
+    from jobagent.apply import adapters
+
+    class FakePage:
+        def __init__(self, result):
+            self.result = result
+
+        def evaluate(self, js, click):
+            assert "privacy" in js and "job (recommendation|alert)" in js
+            return self.result
+
+        def wait_for_timeout(self, ms):
+            pass
+    assert adapters.accept_privacy_notice(FakePage("accepted"), True) is True
+    assert adapters.accept_privacy_notice(FakePage(""), True) is False
+    for result, allowed in (("declined", True), ("other", True), ("present", False)):
+        with pytest.raises(adapters.Blocked):
+            adapters.accept_privacy_notice(FakePage(result), allowed)
+
+
+def test_inbox_triage_keeps_confirmations_and_catches_disguised_rejections():
+    from jobagent.inbox import triage
+    assert triage("Thank you for applying to Acme", "jobs@acme.com") == "applied"
+    assert triage("Thank You For Applying!", "x@myworkday.com", "Thanks, we received your application.") == "applied"
+    # Merck / NVIDIA: a rejection under a thank-you subject goes to the LLM
+    assert triage("Thank you from NVIDIA", "hr@nvidia.com", "we have decided not to move forward") == "classify"
+    assert triage("Thank You For Applying!", "x@myworkday.com", "we will be progressing with other candidates") == "classify"
+    assert triage("Thank you from NVIDIA", "hr@nvidia.com",
+                  "we are no longer recruiting for the JR2027170 AI Systems Software Engineering Intern role") == "classify"
+    # not applications
+    assert triage("Alex, thanks for being a valued member", "LinkedIn Premium <x@linkedin.com>") == "skip"
+    assert triage("Thank you for signing up for Newmont Job Alerts", "jobs@newmont.com") == "skip"
+    assert triage("Your HackerRank assessment invitation", "noreply@hackerrank.com") == "classify"
+    # HR wrote in person: a phone-call request, then a proposed time in a reply (both were skipped)
+    assert triage("Acme application", "Robin Lee <rlee@acme.example>") == "classify"
+    assert triage("RE: [EXTERNAL]Re: Acme application", "Robin Lee <rlee@acme.example>") == "classify"
+    assert triage("Your weekly digest", "news@example.com") == "skip"
+
+
+def test_cumulative_stats_count_mail_and_agent_submissions(tmp_path, monkeypatch):
+    from datetime import date
+    from jobagent import config, stats
+    from jobagent.db import DB
+    monkeypatch.setattr(config, "APPLICATIONS_CSV", tmp_path / "applications.csv")
+    (tmp_path / "applications.csv").write_text(
+        "applied_at,company,title,category,resume,url,source,status,failure_reason\n"
+        "2026-11-03 21:44,Acme Robotics,ML Intern,DS/AI,AIE,https://a/1,SimplifyJobs,submitted,\n"   # has a confirmation
+        "2026-11-03 22:11,Vizient,Data Intern,DS/AI,AIE,https://v/1,SimplifyJobs,submitted,\n"       # never mailed
+        "2026-11-03 23:00,Beta Corp,SWE Intern,SWE,SDE,https://b/1,manual,submitted,\n"           # recorded by you
+        "2026-09-20 10:00,Old Co,SWE Intern,SWE,SDE,https://o/1,SimplifyJobs,submitted,\n", encoding="utf-8-sig")
+    db = DB(tmp_path / "j.db")
+    rows = [("a1", "2026-11-03T21:45:00-06:00", "Acme Robotics <jobs@acme.com>", "Thank you for applying to Acme Robotics", "Acme Robotics", "applied"),
+            ("a2", "2026-11-03T21:46:00-06:00", "Acme Robotics <jobs@acme.com>", "Thank you for applying to Acme Robotics", "Acme Robotics", "applied"),
+            ("a3", "2026-11-03T23:05:00-06:00", "Beta <no-reply@beta.com>", "Application received", "Beta Corp", "applied"),
+            ("a4", "2026-11-04T09:00:00-06:00", "Gamma <hr@gamma.com>", "Thanks for applying", "Gamma", "applied"),
+            ("o1", "2026-11-02T10:00:00-06:00", "HackerRank", "Acme assessment", "Acme Robotics", "assessment"),
+            ("o2", "2026-11-04T10:00:00-06:00", "HackerRank", "Reminder: Acme assessment", "Acme Robotics", "assessment"),
+            ("i1", "2026-11-04T11:00:00-06:00", "Gamma", "Interview invitation", "Gamma", "interview"),
+            ("r1", "2026-11-04T12:00:00-06:00", "Delta", "Update on your application", "Delta", "rejection"),
+            ("r0", "2026-09-25T12:00:00-06:00", "Old", "Update", "Old Co", "rejection")]
+    db.conn.executemany("insert into inbox_items(msg_id, received, sender, subject, company, kind, status) values(?,?,?,?,?,?,'closed')", rows)
+    db.commit()
+    since = date(2026, 10, 1)
+    assert stats.cumulative(db, since) == {"total": 4, "agent": 2, "oa": 1, "interview": 1, "rejection": 1}
+    # the confirmation sent twice counts once; Vizient's submission without a confirmation still counts
+    assert stats.cumulative(db, since, before=date(2026, 11, 4)) == {"total": 3, "agent": 2, "oa": 1, "interview": 0,
+                                                                     "rejection": 0}
+
+
+def test_unlisted_school_names_agree():
+    """Eversource: "If you are unable to find your school, please enter 'Not Found'": the fill and the entry check must
+    know the same names for an unlisted school."""
+    from jobagent.apply import adapters, forms
+    assert {adapters.norm_other(u) for u in forms.UNLISTED_SCHOOL} == adapters._UNLISTED
+    assert forms.UNLISTED_SCHOOL[0] == "Other"  # still the first choice
+
+
+def test_date_and_month_inputs_get_iso_values():
+    """Notion: "03/2028" in a type=month input is rejected and the required Graduation Date stays empty."""
+    from jobagent.apply.forms import iso_date
+    assert iso_date("03/2028", "month") == "2028-03" and iso_date("03/2028", "date") == "2028-03-15"
+    assert iso_date("March 2028", "month") == "2028-03" and iso_date("05/01/2027", "date") == "2027-05-01"
+    assert iso_date("2028-03", "date") == "2028-03-15"
+    assert iso_date("13/2028", "month") is None and iso_date("soon", "date") is None
+
+
+def test_finished_degree_takes_the_graduate_option(monkeypatch):
+    """NYT: "Bachelors Graduate" / "Bachelors degree in progress": the B.Eng. ended 2026-07, the M.S. is under way."""
+    from jobagent.apply import answers
+    opts = ["Select One", "Bachelors Graduate", "Bachelors degree in progress", "Masters Graduate", "Masters degree in progress"]
+    for school, end, level, want in (("Example Tech U", "2026-07", "bachelor", "Bachelors Graduate"),
+                                     ("Example Grad U", "2999-03", "master", "Masters degree in progress")):
+        data = {"education": [{"school": school, "degree": "x", "level": level, "end": end}]}
+        monkeypatch.setattr(answers, "structured_resume", lambda kind, d=data: d)
+        fields = [{"id": "s", "kind": "combobox", "label": "Education 1 — School", "value": school, "options": []},
+                  {"id": "d", "kind": "select", "label": "Education 1 — Degree", "value": "", "options": opts}]
+        assert answers._education_by_school(fields, {"resume": "SWE"})["d"].value == want
+
+
+def test_month_only_dates_land_mid_month():
+    from jobagent.apply.forms import iso_date
+    assert iso_date("03/2028", "date") == "2028-03-15" and iso_date("05/01/2027", "date") == "2027-05-01"
+
+
+def test_payment_receipts_are_not_application_confirmations():
+    from jobagent.inbox import triage
+    assert triage("Thank you for your payment", "Bursar <bursaremail@school.edu>") == "skip"
+    assert triage("Thank you for your order", "shop@example.com") == "skip"
+
+
+def test_account_mails_and_lever_pairs_count_once(tmp_path):
+    """CHS / Westinghouse account-creation mail is not an application; Lever's two mails for one Match Group
+    application (company + job, 1 s apart) count once, but two jobs at one company (Allegion) stay two."""
+    from datetime import date
+    from jobagent.db import DB
+    from jobagent.inbox import applied_mails, sender_company, triage
+    assert triage("Thank you for creating an account with CHS", "CHS Careers <recruiting@chsinc.com>") == "skip"
+    assert triage("Confirmation of receipt of your application", "jobs@acme.com") == "applied"
+    lever = "Match Group <no-reply@hire.lever.co>"
+    allegion = '"atwork.systems allegion" <allegion@myworkday.com>'
+    gh = "no-reply@us.greenhouse-mail.io"
+    db = DB(tmp_path / "j.db")
+    rows = [("w", "2026-10-21T17:05:00-05:00", "Westinghouse Talent Acquisition <x@wec.com>", "Welcome / Thanks for Creating Account"),
+            ("m1", "2026-11-07T04:56:10-06:00", lever, "Thank you for your application to Match Group"),
+            ("m2", "2026-11-07T04:56:11-06:00", lever, "Thanks for applying to Backend Engineer Intern"),
+            ("a1", "2026-10-30T02:47:00-05:00", allegion, "Thank you for applying to Summer Intern - Software Engineering"),
+            ("a2", "2026-10-30T02:47:12-05:00", allegion, "Thank you for applying to Summer Intern - Software Systems"),
+            ("g1", "2026-11-01T00:06:00-05:00", gh, "Thank you for applying to Arcesium LLC"),
+            ("g2", "2026-11-01T00:06:30-05:00", gh, "We've received your application for IT Engineer Intern")]
+    db.conn.executemany("insert into inbox_items(msg_id, received, sender, subject, company, kind, status) "
+                        "values(?,?,?,?,'','applied','closed')", rows)
+    db.commit()
+    mails = applied_mails(db, since=date(2026, 10, 1))
+    assert [subject for _, _, subject in mails] == [
+        "Thank you for applying to Summer Intern - Software Engineering",
+        "Thank you for applying to Summer Intern - Software Systems",
+        "Thank you for applying to Arcesium LLC", "We've received your application for IT Engineer Intern",
+        "Thanks for applying to Backend Engineer Intern"]
+    assert sender_company(lever, "Thanks for applying to Backend Engineer Intern") == "Match Group"
+    assert sender_company(gh, "Thank you for applying to Burns Engineering, Inc.") == "Burns Engineering, Inc"
+
+
+def test_the_same_place_listed_twice_is_one_place():
+    """Greenhouse can list a city and the town around it in the same words."""
+    twice = ["Salem, Oregon, United States", "Town of Salem, Oregon, United States", "South Salem, Oregon, United States",
+             "Salem, Oregon, United States"]
+    assert best_option("Salem, Oregon", twice) == "Salem, Oregon, United States"
+    assert best_option("Salem, Oregon", twice + ["Salem, Massachusetts, United States"]) == "Salem, Oregon, United States"
+    assert best_option("Salem, Oregon", twice[1:3]) is None
+    assert best_option("Salem", twice + ["Salem, Massachusetts, United States"]) is None
+    assert best_option("Salem", twice) is None

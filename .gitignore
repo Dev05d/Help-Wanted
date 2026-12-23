@@ -1,0 +1,28 @@
+# Private or local only
+/sandbox-autoapply/
+.env
+.env.*
+!.env.example
+credentials.txt
+
+# Installed tools, not ours
+/.tools/
+/.claude/*
+!/.claude/settings.json
+!/.claude/project-hooks/
+__pycache__/
+
+# Personal files saved in the wrong place (every place they belong: docs/personal-data.md)
+*.pdf
+*.docx
+*.tex
+*.db
+*.db-*
+*.sqlite*
+*.log
+*.bundle
+.secrets
+/Help-Wanted/config/*
+!/Help-Wanted/config/*.example.yaml
+/data/
+/materials/

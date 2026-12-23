@@ -1,0 +1,214 @@
+# Fixed answers to common extra questions. When a run can't answer a required question (the daily report and
+# manual_apply.md list it), add a pattern and your answer here, then `uv run jobagent mark <ID> apply` to queue it again.
+#
+# match: a regular expression (case-insensitive)
+# ask: the same question in plain words, for `jobagent setup`
+# same_as: the profile.yaml fact setup suggests as the answer
+# answer: what to pick or type; it can also be an instruction for the form filler
+#
+# These answers go to employers as YOUR statements. Replace every FILL_IN, or delete the entry: a question with no entry
+# is not answered from this file. Nothing runs while a FILL_IN is left.
+
+# ---- general ----
+- match: "18 years|age of 18|at least 18"
+  ask: "Are you at least 18?"
+  answer: FILL_IN
+- match: "relative|family member|related to (an|any) (employee|current)"
+  ask: "Do you have relatives working at the company? (used for every company)"
+  answer: FILL_IN
+- match: "^if (yes|so)\\b.*(relative|family|related)|(list|provide) the name.*(relative|family|relationship)"
+  ask: "If a form asks for that relative's name, what should it say? (usually N/A)"
+  answer: FILL_IN
+- match: "previously (worked|been employed)|former employee|worked (here|for us|at .* before)"
+  ask: "Have you worked for this company before?"
+  same_as: defaults.previously_worked_here
+  answer: FILL_IN
+- match: "(ever|previously) been employed (with|by)|ever worked (for|at|with)"
+  ask: "Have you ever been employed by this company?"
+  same_as: defaults.previously_worked_here
+  answer: FILL_IN
+- match: "non-?compete|restrictive covenant"
+  ask: "Are you bound by a non-compete or similar agreement?"
+  answer: FILL_IN
+- match: "currently enrolled|current(ly)? (a )?student|enrolled in a degree"
+  ask: "Are you currently enrolled as a student?"
+  answer: FILL_IN
+- match: "highest.*(complet|earned|obtained|attained|achieved)|(completed|earned|obtained|attained).*highest"
+  ask: "What is the highest degree you have COMPLETED? (High school if you have no college degree yet)"
+  answer: FILL_IN
+- match: "degree.*(pursuing|in progress|working toward)|(pursuing|working toward).*degree"
+  ask: "What degree are you working on now?"
+  same_as: education.0.degree
+  answer: FILL_IN
+- match: "highest (level of )?(education|degree)|degree level"
+  ask: "What should \"highest education\" say when the form doesn't mention completed or in progress?"
+  answer: FILL_IN
+- match: "graduation (date|month|year)|when (do|will) you graduate|expected graduation"
+  ask: "When do you graduate?"
+  same_as: education.0.end
+  answer: FILL_IN
+- match: "graduation year|year of graduation|grad(uation)? year|class of"
+  ask: "What year do you graduate?"
+  answer: FILL_IN
+- match: "\\bmajors?\\b|field of study|\\bdiscipline\\b"
+  ask: "What is your major?"
+  answer: FILL_IN
+- match: "start date|when can you start|available to start"
+  ask: "When can you start the internship?"
+  answer: FILL_IN
+- match: "earliest (start|available) date after graduation|start (full[- ]time )?(work )?after graduat|available.*after graduation"
+  ask: "When could you start full-time work after graduating?"
+  answer: FILL_IN
+- match: "how many months.*(available|availability)|internship (length|duration)|available for .*(weeks|months)"
+  ask: "How many weeks or months are you available for an internship?"
+  answer: FILL_IN
+- match: "pronoun"
+  ask: "What are your pronouns? (skip to leave the question for later)"
+  answer: FILL_IN
+- match: "text message|\\bsms\\b|whatsapp"
+  ask: "May companies text you?"
+  answer: FILL_IN
+- match: "background check|drug (test|screen)"
+  ask: "Do you agree to a background check or drug test?"
+  answer: FILL_IN
+- match: "convicted of|criminal (record|conviction|history)|pled guilty|no contest"
+  ask: "Have you ever been convicted of a crime?"
+  answer: FILL_IN
+- match: "^language$|languages? (you )?(speak|spoken)|native language|language proficiency"
+  ask: "Which languages do you speak, and how well?"
+  answer: FILL_IN
+- match: "phone (device )?type|type of phone"
+  ask: "What type of phone number is yours? (for example Mobile)"
+  answer: FILL_IN
+- match: "willing to travel|travel (is )?required|travel as part of"
+  ask: "Are you willing to travel for work?"
+  answer: FILL_IN
+- match: "percent.*travel|travel.*percent|percentage of travel|how much (are you willing to )?travel"
+  ask: "How much travel would you accept? (for example 25%)"
+  answer: FILL_IN
+- match: "locations? (are )?you (open|willing) to|open to (living|working|relocat)|preferred (work )?locations?"
+  ask: "Which locations are you open to?"
+  answer: FILL_IN
+- match: "live within \\d+ miles|within commut|commutable distance|commuting distance|reside in the location"
+  ask: "Do you live within commuting distance of the job? (it differs per job: skip unless one answer always fits)"
+  answer: FILL_IN
+- match: "driver'?s licen[cs]e|valid licen[cs]e to drive"
+  ask: "Do you have a valid driver's license?"
+  answer: FILL_IN
+- match: "reliable (form of )?transportation|means of transportation|transportation to (and from )?work"
+  ask: "Do you have reliable transportation to work?"
+  answer: FILL_IN
+- match: "flexible (shifts?|schedules?|hours)"
+  ask: "Can you work flexible hours or shifts?"
+  answer: FILL_IN
+- match: "(currently )?have any (other )?offers|competing offers|pending offers|other offers"
+  ask: "Do you have other offers or deadlines?"
+  answer: FILL_IN
+- match: "candidate'?s company|current (company|employer)|present employer"
+  ask: "Who is your current employer? (N/A if none; include a campus job)"
+  answer: FILL_IN
+- match: "notice period"
+  ask: "What is your notice period?"
+  answer: FILL_IN
+- match: "coding (assessment|challenge|test)|technical assessment|online assessment|hackerrank|codesignal"
+  ask: "Will you take a coding assessment?"
+  answer: FILL_IN
+- match: "salary|compensation|pay (rate|range|expectation)|hourly (rate|pay|wage)|desired (pay|wage)|expected pay"
+  ask: "What pay do you expect?"
+  same_as: defaults.salary_expectation
+  answer: FILL_IN
+- match: "posted (salary|pay|hourly).*(align|match|meet)|(salary|pay) range.*(align|expectation)"
+  ask: "Does the pay range in the posting work for you?"
+  answer: FILL_IN
+- match: "full[- ]time (role|position|job|opportunit).*(after|following|within)|interested in (a |pursuing )?full[- ]time"
+  ask: "Are you interested in full-time work after the internship?"
+  answer: FILL_IN
+- match: "(their|referr\\w*|referral'?s?) (name|email)|who referred you|name or email address"
+  ask: "If a form asks who referred you, what should it say? (N/A if nobody)"
+  answer: FILL_IN
+- match: "meet the (minimum|basic|required) qualifications|meet (all )?the (minimum )?requirements (outlined|listed|of)"
+  ask: "Do you meet the minimum qualifications? (it differs per job: skip unless one answer always fits)"
+  answer: FILL_IN
+- match: "conflict of interest|business dealings|(financial|business) interest in (our|the) company"
+  ask: "Do you have a conflict of interest or business ties with the company?"
+  answer: FILL_IN
+- match: "employed by a (federal|state|local).*government|government (entity|employee|official)|civil service|served in the military"
+  ask: "Do you work for a government, or have you served in the military?"
+  answer: FILL_IN
+- match: "(immediate )?family member.*government|business partner.*government"
+  ask: "Does a close family member or business partner work for a government?"
+  answer: FILL_IN
+- match: "(excluded|debarred|suspended|ineligible).*(health ?care|medicare|medicaid|procurement)"
+  ask: "Have you been barred from U.S. health care or government contract programs?"
+  answer: FILL_IN
+- match: "(able|willing) to provide.*references|provide (2|two|3|three).*references"
+  ask: "Can you provide references?"
+  answer: FILL_IN
+- match: "regular and reliable attendance|attendance is an essential"
+  ask: "Can you attend work regularly and on time?"
+  answer: FILL_IN
+- match: "if you (selected|answered|chose) .*other.*(specify|explain)"
+  ask: "If you pick \"Other\" and a form asks you to explain, what should it say?"
+  answer: FILL_IN
+- match: "currently employed|are you (presently )?employed"
+  ask: "Are you currently employed? (include a campus job)"
+  answer: FILL_IN
+- match: "(have|any) (prior |previous |relevant )?(work|internship|professional) experience|previous internship"
+  ask: "Do you have work or internship experience?"
+  answer: FILL_IN
+- match: "most recent employer|last employer|previous employer"
+  ask: "Who is your most recent employer?"
+  answer: FILL_IN
+- match: "certification|security\\+|comptia"
+  ask: "Which certifications do you hold? (for example Security+; None if none)"
+  answer: FILL_IN
+- match: "on-?site|in[- ]office|in[- ]person|hybrid"
+  ask: "Can you work on site or in the office?"
+  answer: FILL_IN
+- match: "latest (end )?date|when (must|do) you (leave|return)|end date.*(availab|internship)"
+  ask: "What is the latest date you could work until?"
+  answer: FILL_IN
+- match: "talent (community|network|pool)|future opportunit|newsletter|marketing (email|communication)"
+  ask: "May companies add you to talent communities or newsletters?"
+  answer: FILL_IN
+- match: "privacy (notice|policy|statement)|candidate privacy"
+  ask: "Accept ordinary privacy notices? (skip to be asked each time; NDAs and arbitration are always held for you)"
+  answer: FILL_IN
+
+# ---- work authorization (must agree with work_authorization in profile.yaml) ----
+- match: "authori[sz]ed to work (under|on) (opt|optional practical training)|(currently )?(on|using) (stem )?opt\\b|optional practical training"
+  ask: "Are you authorized to work under OPT, or using it now?"
+  answer: FILL_IN
+- match: "(authori[sz]ed|eligible|permitted) to work.*(permanent|indefinite|unrestricted)|(permanent|indefinite|unrestricted).*(work authori|authori[sz]ed to work)"
+  ask: "Are you authorized to work in the U.S. permanently, without restriction?"
+  same_as: work_authorization.permanent_or_indefinite
+  answer: FILL_IN
+- match: "(now or in the future|future).*sponsor|sponsor.*(now or in the future|future)"
+  ask: "Will you need visa sponsorship now or in the future?"
+  same_as: work_authorization.requires_sponsorship_now_or_future
+  answer: FILL_IN
+- match: "(current|present) (us |u\\.s\\. )?(employment |work )?(visa|immigration) (status|type)|visa status"
+  ask: "What is your current visa or immigration status?"
+  same_as: work_authorization.visa_status
+  answer: FILL_IN
+- match: "department of homeland security|\\bdhs\\b|employment authorization document|\\bead\\b"
+  ask: "Do you hold a work permit (EAD) from Homeland Security?"
+  answer: FILL_IN
+- match: "export control|\\bitar\\b|\\bear\\b|\\bu\\.?s\\.? persons?\\b"
+  ask: "Are you a \"U.S. person\" for export-control rules (ITAR/EAR)? (skip if you aren't sure)"
+  answer: FILL_IN
+- match: "countries listed|following countries|any of (these|the listed) countries|countries below"
+  ask: "Are you a citizen of any country on a list the form shows? (say which countries you are a citizen of)"
+  answer: FILL_IN
+- match: "country of (legal )?permanent residen|permanent residen(ce|cy) country|which country.*permanent resid"
+  ask: "In which country are you a permanent resident?"
+  answer: FILL_IN
+- match: "^please explain$|^explain$|^if yes,? please explain|^please explain your (work )?authorization"
+  ask: "If a form asks you to explain your work authorization, what should it say?"
+  answer: FILL_IN
+- match: "security clearance|clearance level|active clearance"
+  ask: "Do you hold a U.S. security clearance? (say which, or No)"
+  answer: FILL_IN
+- match: "(obtain|eligible for|able to (get|obtain)).*clearance"
+  ask: "Could you obtain a U.S. security clearance? (skip if you aren't sure)"
+  answer: FILL_IN

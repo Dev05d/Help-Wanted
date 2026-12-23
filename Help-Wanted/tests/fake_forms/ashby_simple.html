@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Backend Engineer Intern @ Example Corp</title>
+<!--COMMON--></head>
+<body>
+<main>
+<h1>Backend Engineer Intern</h1>
+<p>Example Corp is a made-up company. This page is a test fixture.</p>
+<div id="application-form" class="ashby-application-form-container">
+  <div class="field"><label class="ashby-application-form-question-title required" for="_systemfield_name">Name</label>
+    <input id="_systemfield_name" type="text" required></div>
+  <div class="field"><label class="ashby-application-form-question-title required"
+      for="_systemfield_email">Email</label>
+    <input id="_systemfield_email" type="email" required></div>
+  <div class="field"><label class="ashby-application-form-question-title required" for="phone">Phone</label>
+    <input id="phone" type="tel" required></div>
+  <div class="field">
+    <label class="ashby-application-form-question-title required" for="_systemfield_resume">Resume</label>
+    <div><input id="_systemfield_resume" type="file" class="visually-hidden" accept=".pdf,.doc,.docx" required>
+      <button type="button" onclick="document.getElementById('_systemfield_resume').click()">Upload File</button>
+      <span class="file-name"></span></div></div>
+
+  <div class="field"><label class="ashby-application-form-question-title required" for="q_auth">Are you legally
+      authorized
+      to work in the United States?</label>
+    <div class="yesno" data-group="q_auth" data-name="q_auth" data-required>
+      <button type="button" aria-pressed="false">Yes</button><button type="button" aria-pressed="false">No</button>
+      <input type="checkbox" name="q_auth" tabindex="-1" hidden></div></div>
+  <div class="field"><label class="ashby-application-form-question-title required" for="q_sponsor">Will you now or in
+      the
+      future require visa sponsorship?</label>
+    <div class="yesno" data-group="q_sponsor" data-name="q_sponsor" data-required>
+      <button type="button" aria-pressed="false">Yes</button><button type="button" aria-pressed="false">No</button>
+      <input type="checkbox" name="q_sponsor" tabindex="-1" hidden></div></div>
+  <div class="field"><label class="ashby-application-form-question-title required" for="q_adult">Are you at least 18
+      years
+      of age?</label>
+    <div class="yesno" data-group="q_adult" data-name="q_adult" data-required>
+      <button type="button" aria-pressed="false">Yes</button><button type="button" aria-pressed="false">No</button>
+      <input type="checkbox" name="q_adult" tabindex="-1" hidden></div></div>
+
+  <fieldset data-group="q_level" data-required>
+    <label class="ashby-application-form-question-title required">What degree are you currently pursuing?</label>
+    <div><input type="radio" id="q_level_0" name="q_level"><label for="q_level_0">Bachelor's</label></div>
+    <div><input type="radio" id="q_level_1" name="q_level"><label for="q_level_1">Master's</label></div>
+    <div><input type="radio" id="q_level_2" name="q_level"><label for="q_level_2">PhD</label></div></fieldset>
+  <fieldset data-group="q_gender">
+    <label class="ashby-application-form-question-title">Gender</label>
+    <div><input type="radio" id="q_gender_0" name="q_gender"><label for="q_gender_0">Male</label></div>
+    <div><input type="radio" id="q_gender_1" name="q_gender"><label for="q_gender_1">Female</label></div>
+    <div><input type="radio" id="q_gender_2" name="q_gender"><label for="q_gender_2">Decline to answer</label></div>
+  </fieldset>
+  <fieldset data-group="q_offices" data-required>
+    <label class="ashby-application-form-question-title required">Which office locations would you be willing to work
+      from?</label>
+    <div><input type="checkbox" data-multi id="q_offices_0" name="q_offices"><label for="q_offices_0">Austin,
+        TX</label></div>
+    <div><input type="checkbox" data-multi id="q_offices_1" name="q_offices"><label for="q_offices_1">New York,
+        NY</label></div>
+    <div><input type="checkbox" data-multi id="q_offices_2" name="q_offices"><label for="q_offices_2">San Francisco,
+        CA</label></div>
+  </fieldset>
+
+  <div class="field"><label class="ashby-application-form-question-title required" for="q_why">Why do you want to work
+      here?</label><textarea id="q_why" rows="6" cols="60" required></textarea></div>
+  <div class="field"><label class="ashby-application-form-question-title" for="q_pay">What is your expected hourly
+      pay?</label><input id="q_pay" type="number"></div>
+  <button type="button" data-submit>Submit Application</button>
+</div>
+</main>
+</body>
+</html>

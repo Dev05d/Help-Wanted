@@ -1,0 +1,36 @@
+# Secrets and accounts: never in git
+.env
+credentials.txt
+
+# Your own config (templates: config/*.example.yaml)
+config/profile.yaml
+config/answers.yaml
+config/settings.yaml
+config/resumes/
+
+# Database, browser sign-ins, screenshots, logs
+data/
+
+# Personal materials (resumes, transcripts)
+materials/
+
+# Per-run output (not code)
+applications.csv
+manual_apply.md
+daily_reports/
+reviews/
+run_logs/
+shortlists/
+
+# Personal notes
+rules.md
+ai_engineer_roles.md
+research/
+
+# Python / tools
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.claude/settings.local.json

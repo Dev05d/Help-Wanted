@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Help-Wanted control center</title>
+<meta name="claude:search" content="A private control center for an internship application program. Answer the questions that real application forms asked by clicking options, see which jobs are waiting or ready, and follow the build plan phase by phase. White page with a yellow progress figure and three tabs: Questions, Jobs and Build plan. Also called a review queue, approval dashboard or job application tracker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f1f3f5);--soft:light-dark(#52606d,#a9b4bf);
+--line:light-dark(#d5dbe1,#323b45);--panel:light-dark(#f4f5f6,#1a2027);--slab:#ffd84a;--on:#101418;--pick:light-dark(#101418,#f1f3f5);--picktext:light-dark(#fff,#101418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+main,header>div{max-width:1080px;margin:auto;padding-inline:max(16px,4vw)}
+header{background:var(--slab);color:var(--on)}
+header>div{padding-block:26px 0}
+h1{font-size:clamp(24px,4vw,34px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em}
+.top{display:flex;gap:16px 32px;justify-content:space-between;align-items:end;flex-wrap:wrap}
+.count{font-weight:700;font-size:17px}.count b{font-size:40px;line-height:1;font-weight:800;margin-inline-end:6px}
+.bar{height:8px;background:#10141826;margin-top:14px}.bar i{display:block;height:100%;background:var(--on);width:0}
+nav{display:flex;gap:4px;margin-top:14px}
+nav button{border:0;background:none;color:var(--on);font:700 16px Manrope,sans-serif;padding:10px 16px;min-height:44px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+h2{font-size:22px;line-height:1.2;margin:0;font-weight:800}h3{font-size:17px;margin:0;font-weight:700;line-height:1.4}
+p{margin:0;max-width:68ch}.soft{color:var(--soft);font-size:14px}
+section{padding-block:26px;border-bottom:1px solid var(--line)}
+.head{display:flex;gap:6px 16px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+.q{padding-block:18px;border-top:1px solid var(--line)}.head+.q{margin-top:14px}
+.q.done h3{font-weight:500;color:var(--soft)}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button.o,button.act,button.quiet,select,textarea,input[type=text]{font:600 16px/1.35 Manrope,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);padding:10px 16px;min-height:44px;border-radius:6px}
+button{cursor:pointer}button.o{text-align:start}button.o:hover,button.quiet:hover{border-color:var(--ink)}
+button.o[aria-pressed=true]{background:var(--pick);color:var(--picktext);border-color:var(--pick)}
+button.o.hint{border-color:var(--slab);box-shadow:inset 0 0 0 2px var(--slab)}
+button.act{background:var(--pick);color:var(--picktext);border-color:var(--pick)}
+button.quiet{border:0;text-decoration:underline;text-underline-offset:3px;padding:10px 4px;font-weight:600;font-size:14px;background:none}
+button:disabled{opacity:.45;cursor:default}
+select{max-width:100%;width:380px}textarea,input[type=text]{width:100%;font-weight:500;display:block;margin-top:12px}textarea{min-height:84px;resize:vertical}
+:focus-visible{outline:3px solid light-dark(#1f6feb,#79b0ff);outline-offset:2px}
+.note{margin-top:8px;font-size:14px;color:var(--soft)}.note b{color:var(--ink)}
+label.re{display:inline-flex;gap:8px;align-items:center;font-size:14px;min-height:44px;color:var(--soft);cursor:pointer}label.re input{width:18px;height:18px;accent-color:var(--ink)}
+.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.saved{background:var(--panel);padding:20px;margin-block:26px 0;border-radius:8px}
+.saved ul{list-style:none;margin:14px 0 0;padding:0}.saved li{display:flex;gap:4px 16px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-block:6px;flex-wrap:wrap}
+.saved li span{flex:1 1 320px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.3fr);gap:4px 20px;padding-block:14px;border-top:1px solid var(--line);align-items:center}
+.state{font-weight:700}.state.ok{background:var(--slab);color:var(--on);padding:2px 10px;border-radius:4px;justify-self:start}
+a{color:inherit;text-underline-offset:3px}
+.phase{display:grid;grid-template-columns:104px minmax(0,1fr);gap:4px 18px;padding-block:16px;border-top:1px solid var(--line)}
+.tag{font-weight:700;font-size:14px;padding-top:2px}.now .tag span{background:var(--slab);color:var(--on);padding:2px 8px;border-radius:4px}
+.later h3,.later .tag{color:var(--soft)}.phase ul{margin:8px 0 0;padding-inline-start:20px}
+.done-box{background:var(--panel);padding:20px;border-radius:8px;margin-block:26px}
+#msg{padding-block:40px;font-weight:600}
+[hidden]{display:none!important}
+@media(max-width:600px){.row,.phase{grid-template-columns:minmax(0,1fr)}nav button{padding-inline:12px}select{width:100%}}
+</style></head><body>
+<header><div>
+<div class="top"><h1>Help-Wanted control center</h1><div class="count" aria-live="polite"><b id="left">–</b><span id="lefttext">questions left</span></div></div>
+<div class="bar"><i id="fill"></i></div>
+<nav role="tablist"><button id="t-questions" role="tab">Questions</button><button id="t-jobs" role="tab">Jobs</button><button id="t-plan" role="tab">Build plan</button></nav>
+</div></header>
+<main>
+<p id="msg" role="status">Loading your questions…</p>
+<div id="p-questions" role="tabpanel" hidden></div>
+<div id="p-jobs" role="tabpanel" hidden></div>
+<div id="p-plan" role="tabpanel" hidden></div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const el=(tag,props={},...kids)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k==='class')n.className=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(k in n&&k!=='role')n[k]=v;else n.setAttribute(k,v)}n.append(...kids.filter(x=>x!=null&&x!==false));return n};
+let db=null,qs=[],jobs=[],plan=[],ans={},drafts={},picks={},reuse={},errs={},loaded={},openSaved=false;
+const cards=new Map(),busy=new Set();
+const tabs=['questions','jobs','plan'];
+const choice=q=>q.kind==='checkbox_single'?['Yes','No']:(q.options||[]);
+const many=q=>q.kind==='checkbox'&&choice(q).length>0;
+const isDone=q=>q.done||!!ans[q.id];
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+
+async function save(q,data){
+  if(!db||busy.has(q.id))return;busy.add(q.id);delete errs[q.id];
+  const before=ans[q.id];
+  if(data)ans[q.id]=data;else delete ans[q.id];
+  draw(q);totals();
+  try{const d=db.doc('answers/'+q.id);if(data)await d.set(data);else await d.delete()}
+  catch(e){if(before)ans[q.id]=before;else delete ans[q.id];errs[q.id]='That didn’t save. Check your connection and try again.'}
+  busy.delete(q.id);draw(q);totals();
+}
+const scopeOf=q=>reuse[q.id]&&q.scopes.includes('general')?'general':q.scopes.includes('company')?'company':'job';
+const give=(q,value)=>save(q,{answer:'value',value,scope:scopeOf(q),at:new Date().toISOString()});
+const useSaved=q=>save(q,{answer:'saved',scope:q.scopes.includes('company')?'company':'job',at:new Date().toISOString()});
+
+function body(q){
+  const a=ans[q.id],opts=choice(q),out=[];
+  if(q.done){out.push(el('p',{class:'note'},'Saved in the program.'));return out}
+  if(q.private){out.push(el('p',{class:'note'},a?'Your saved answer will be used. You confirm it on your computer.':q.ready?'Your saved answer stays on your computer.':'Answer this one on your computer. It’s private and setup has no answer for it.'));
+    if(a||q.ready)out.push(el('div',{class:'opts'},el('button',{class:a?'o':'act','aria-pressed':String(!!a),onclick:()=>a?save(q,null):useSaved(q)},a?'Using saved answer':'Use my saved answer')));return out}
+  const has=v=>a&&(Array.isArray(a.value)?a.value.includes(v):a.value===v);
+  const hinted=v=>!a&&(Array.isArray(q.suggestion)?q.suggestion.includes(v):q.suggestion===v);
+  if(many(q)){
+    const cur=picks[q.id]||(a?a.value:Array.isArray(q.suggestion)?q.suggestion:[]);
+    out.push(el('div',{class:'opts',role:'group'},...opts.map(v=>el('button',{class:'o','aria-pressed':String(cur.includes(v)),onclick:()=>{picks[q.id]=opts.filter(x=>x===v?!cur.includes(v):cur.includes(x));draw(q)}},v)),
+      el('button',{class:'act',disabled:!cur.length||(a&&same(cur,a.value)),onclick:()=>{const v=cur;delete picks[q.id];give(q,v)}},a&&same(cur,a.value)?'Saved':'Save choices')));
+  }else if(opts.length>7){
+    const s=el('select',{id:'s-'+q.id,'aria-label':q.label.slice(0,120),onchange:e=>e.target.value&&give(q,e.target.value)},el('option',{value:''},'Choose an answer'),...opts.map(v=>el('option',{value:v},v)));
+    s.value=a?a.value:'';out.push(el('div',{class:'opts'},s));
+    if(!a&&opts.includes(q.suggestion))out.push(el('div',{class:'opts'},el('button',{class:'o hint',onclick:()=>give(q,q.suggestion)},'Use “'+q.suggestion+'”')));
+  }else if(opts.length){
+    out.push(el('div',{class:'opts'},...opts.map(v=>el('button',{class:'o'+(hinted(v)?' hint':''),'aria-pressed':String(!!has(v)),onclick:()=>has(v)?save(q,null):give(q,v)},v))));
+  }else{
+    const start=q.id in drafts?drafts[q.id]:a?a.value:q.suggestion||'';
+    const long=q.kind==='textarea'||String(start).length>90;
+    const btn=el('button',{class:'act',onclick:()=>{const v=box.value.trim();if(!v)return;delete drafts[q.id];give(q,v)}});
+    const sync=()=>{const v=box.value.trim(),ok=a&&v===a.value;btn.disabled=!v||ok;btn.textContent=ok?'Saved':a?'Save change':'Save answer'};
+    const box=el(long?'textarea':'input',{id:'x-'+q.id,'aria-label':q.label.slice(0,120),oninput:()=>{drafts[q.id]=box.value;sync()}});
+    if(!long)box.type='text';box.value=start;sync();out.push(box,el('div',{class:'opts'},btn));
+  }
+  if(q.suggestion&&q.suggestion.length&&!a)out.push(el('p',{class:'note'},el('b',{},q.source==='model'?'Drafted by the model: ':q.source==='claude'?'Suggested by Claude: ':'From your setup answers: '),q.source==='model'?'check every claim before saving.':'outlined or filled in above.'));
+  if(q.hint)out.push(el('p',{class:'note'},q.hint));
+  if(q.scopes.includes('general')){const c=el('input',{type:'checkbox',id:'r-'+q.id,onchange:e=>{reuse[q.id]=e.target.checked;if(ans[q.id])save(q,{...ans[q.id],scope:scopeOf(q)})}});c.checked=a?a.scope==='general':!!reuse[q.id];out.push(el('label',{class:'re'},c,'Reuse when any company asks this exact question'))}
+  else if(!q.scopes.includes('company'))out.push(el('p',{class:'note'},'Used for this job only.'));
+  return out;
+}
+function draw(q){
+  if(q.private&&q.ready){drawSaved();if(!cards.has(q.id))return}
+  const c=cards.get(q.id);if(!c)return;
+  const active=document.activeElement,fid=c.contains(active)&&active.id;
+  const long=q.label.length>420;const h=el('h3',{class:long?'clamp':''},q.label);
+  c.className='q'+(isDone(q)?' done':'');
+  c.replaceChildren(h,...(long?[el('button',{class:'quiet','aria-expanded':'false',onclick:e=>{const o=h.classList.toggle('clamp');e.target.textContent=o?'Read all of it':'Show less';e.target.setAttribute('aria-expanded',String(!o))}},'Read all of it')]:[]),...body(q),...(errs[q.id]?[el('p',{class:'note',role:'alert'},el('b',{},errs[q.id]))]:[]));
+  if(fid&&$(fid))$(fid).focus();
+}
+function drawSaved(){
+  const box=$('savedbox');if(!box)return;const list=qs.filter(q=>q.private&&q.ready&&!q.done),todo=list.filter(q=>!ans[q.id]);
+  box.hidden=!list.length;
+  box.replaceChildren(el('h2',{},todo.length?`${todo.length} questions your setup already answers`:'Your saved answers are chosen'),
+    el('p',{class:'soft'},'Work authorization, location and age. The answers are never put on this page. You’ll see and confirm them on your computer.'),
+    el('div',{class:'opts'},el('button',{class:'act',disabled:!todo.length,onclick:async()=>{for(const q of todo)await useSaved(q)}},todo.length?`Use my saved answers for all ${todo.length}`:'All set')),
+    el('details',{open:openSaved,ontoggle:e=>{openSaved=e.target.open}},el('summary',{},'See the questions'),el('ul',{},...list.map(q=>el('li',{},el('span',{},el('b',{},q.company+': '),q.label.length>230?q.label.slice(0,230)+'…':q.label,errs[q.id]?el('b',{role:'alert'},' '+errs[q.id]):null),el('button',{class:'o','aria-pressed':String(!!ans[q.id]),onclick:()=>ans[q.id]?save(q,null):useSaved(q)},ans[q.id]?'Using saved':'Use saved'))))));
+}
+const link=j=>/^https:\/\//.test(j.url||'')?el('a',{href:j.url,target:'_blank',rel:'noopener'},'Open the application page'):null;
+function drawQuestions(){
+  cards.clear();const root=$('p-questions');
+  const groups=[...new Set(qs.filter(q=>!(q.private&&q.ready)&&!q.done).map(q=>q.company))];
+  root.replaceChildren(el('div',{class:'saved',id:'savedbox'}),...groups.map(name=>{
+    const list=qs.filter(q=>q.company===name&&!(q.private&&q.ready)&&!q.done),j=jobs.find(x=>x.company===name)||{};
+    return el('section',{},el('div',{class:'head'},el('h2',{},name),el('span',{class:'soft'},j.title||'',j.title?' · ':'',link(j))),...list.map(q=>{const c=el('div',{class:'q'});cards.set(q.id,c);return c}))}),
+    el('div',{class:'done-box',id:'finish'}));
+  for(const q of qs)if(cards.has(q.id))draw(q);
+  drawSaved();
+}
+function totals(){
+  const n=qs.filter(q=>!isDone(q)).length;$('left').textContent=n;$('lefttext').textContent=n===1?'question left':'questions left';
+  $('fill').style.width=qs.length?100*(qs.length-n)/qs.length+'%':'0';
+  const f=$('finish');if(f)f.replaceChildren(el('h2',{},n?'When you’re done, or want to stop here':'All answered'),el('p',{},'Go back to Claude and say “my answers are in”. Claude brings them to your computer, fills the forms without submitting, and scores every field.'),el('p',{class:'soft'},'You can change any answer until then. Nothing on this page submits an application.'));
+  drawJobs();
+}
+function drawJobs(){
+  const left=j=>qs.filter(q=>q.company===j.company&&!isDone(q)).length;
+  $('p-jobs').replaceChildren(el('section',{},el('h2',{},'The 10 test jobs'),el('p',{class:'soft'},'Dry run: forms are filled and checked, then left before Submit.'),
+    ...jobs.map(j=>{const n=left(j),filled=j.state==='filled';return el('div',{class:'row'},el('div',{},el('h3',{},j.company),el('div',{class:'soft'},j.title),link(j)&&el('div',{class:'soft'},link(j))),el('div',{class:'soft'},j.resume+' resume',el('br'),j.system),el('div',{class:'state'+(filled||!n&&j.state!=='yours'?' ok':'')},filled?'Filled and checked':j.state==='yours'?'Essay: yours to submit':n?`${n} ${n===1?'question':'questions'} left`:'Ready to fill'))})));
+}
+function drawPlan(){
+  const word={done:'Done',now:'Now',later:'Later'};
+  $('p-plan').replaceChildren(el('section',{},el('h2',{},'Where the project stands'),el('p',{class:'soft'},'From the approved design. Each phase waits for your go-ahead.'),
+    ...plan.map(p=>el('div',{class:'phase '+p.status},el('div',{class:'tag'},el('span',{},word[p.status]||'')),el('div',{},el('h3',{},`${p.phase}. ${p.name}`),el('p',{class:'soft'},p.text),(p.todo||[]).length?el('ul',{},...p.todo.map(t=>el('li',{},t))):null)))));
+}
+function show(t){tabs.forEach(x=>{$('p-'+x).hidden=x!==t||!$('msg').hidden;$('t-'+x).setAttribute('aria-selected',String(x===t))})}
+const current=()=>tabs.includes(location.hash.slice(1))?location.hash.slice(1):'questions';
+tabs.forEach(t=>$('t-'+t).addEventListener('click',()=>{location.hash=t;show(t);scrollTo(0,0)}));
+addEventListener('hashchange',()=>show(current()));
+function say(t){$('msg').textContent=t;$('msg').hidden=!t;show(current())}
+function ready(){if(['questions','answers','jobs','plan'].every(k=>loaded[k]))say(qs.length?'':'No questions are waiting.')}
+const sig=l=>JSON.stringify(l);
+async function start(state){
+  drafts=state?.drafts||{};picks=state?.picks||{};reuse=state?.reuse||{};show(current());
+  const timer=setTimeout(()=>say('This is taking longer than usual. Check your connection, or sign in to Claude and open the page again.'),10000);
+  db=await window.claude?.use?.('db')||null;
+  if(!db){clearTimeout(timer);return say('Your questions can’t load here. Sign in to Claude and open this page again.')}
+  const fail=()=>{clearTimeout(timer);if(!qs.length)say('Your questions didn’t load. Close the page and open it again.')};
+  const listen=(name,fn)=>db.collection(name).limit(500).onSnapshot(s=>{fn(s.docs.map(d=>({...d.data(),id:d.id})));loaded[name]=1;if(Object.keys(loaded).length===4)clearTimeout(timer);ready()},fail);
+  const board=(name,fn)=>db.doc('board/'+name).onSnapshot(s=>{if(!s.exists&&s.metadata?.fromCache)return;fn((s.data()?.items||[]).map(x=>({...x})));loaded[name]=1;if(Object.keys(loaded).length===4)clearTimeout(timer);ready()},fail);
+  board('jobs',l=>{l.sort((a,b)=>a.order-b.order);if(sig(l)!==sig(jobs)){jobs=l;drawQuestions();totals()}});
+  board('questions',l=>{l.sort((a,b)=>a.order-b.order);if(sig(l)!==sig(qs)){qs=l;drawQuestions();totals()}});
+  board('plan',l=>{plan=l.sort((a,b)=>a.order-b.order);drawPlan()});
+  listen('answers',l=>{const next=Object.fromEntries(l.map(({id,...d})=>[id,d]));for(const q of qs)if(!busy.has(q.id)&&!same(next[q.id],ans[q.id])){if(next[q.id])ans[q.id]=next[q.id];else delete ans[q.id];draw(q)}if(!qs.length)ans=next;totals()});
+}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({drafts,picks,reuse}));
+if(hot?.ready)hot.ready(start);else start(hot?.data);
+}
+</script></body></html>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Daily run: `jobagent daily` (fetch + screen + fill applications as a dry run; it never submits). Installed by ops/install_schedule.sh. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.jobagent.daily</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/zsh</string>
+        <string>-lc</string>
+        <string>cd "__ROOT__" &amp;&amp; "__UV__" run --frozen jobagent daily &gt;&gt; data/launchd.log 2&gt;&amp;1</string>
+    </array>
+    <!-- Daily at 9:00; if the Mac was asleep, it runs once after waking -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>9</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>

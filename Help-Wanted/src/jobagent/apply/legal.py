@@ -1,0 +1,579 @@
+"""Legal, identity and address questions: decided here from profile.yaml, never by a model.
+
+`category` casts a wide net: what it names is kept away from every model. `answer` is the opposite: it speaks only when
+the whole label is a wording listed here and exactly one option says what the profile says. A wrong "I know this one"
+reaches an employer in the applicant's name; a needless "ask the person" costs one question.
+No browser and no config import: the caller passes the profile."""
+from __future__ import annotations
+
+import re
+
+_CHOICE = {"select", "radio", "buttons", "combobox", "checkbox"}
+_TEXT = {"text", "textarea"}
+
+
+def norm(s) -> str:
+    """The same as forms.norm, repeated so that nothing here needs the browser library."""
+    return re.sub(r"[^a-z0-9+]+", " ", str(s).lower()).strip()
+
+
+# ---- detection (over-inclusive on purpose) ---------------------------------------------------------------------------
+# Matched against norm(label), in this order: the first hit names the category.
+_DETECT = [(name, re.compile(pattern)) for name, pattern in (
+    ("secret", r"\bssn\b|\bsocial (security|insurance)\b|\bpassport\b|\bdriver ?s? licen[sc]e (number|no|num|id)\b|"
+               r"\b(number|no) (of|on) your driver ?s? licen[sc]e\b|\bbank(ing)? (account|details|information)\b|"
+               r"\brouting number\b|\baccount number\b|\biban\b|\bpassword\b|\btax(payer)? id|\bnational id"),
+    ("export", r"\bitar\b|\bexport(s|ed|ing)? (\w+ ){0,2}(control\w*|law\w*|regulation\w*|compliance|licen\w+|ear)\b|"
+               r"\bear (\w+ ){0,2}(export\w*|itar|regulation\w*)\b|\bu ?s persons?\b|\bunited states persons?\b|"
+               r"\bsanction(s|ed)?\b|\bembargo\w*|\brestricted (countr|part)\w*|"
+               r"\b(cuba|iran|north korea|syria|crimea)\b|\bdeemed export"),
+    ("clearance", r"\bclearances?\b|\btop secret\b|\bts sci\b|\bpolygraph\b|\bpublic trust\b"),
+    ("record", r"\bconvict\w*|\bfelon\w*|\bmisdemeanou?r|\bcriminal\w*|\bcrimes?\b|\barrest\w*|\bple[ad]d?\b|"
+               r"\bpled\b|\bno contest\b|\boffen[cs]es?\b|\b(background|credit) (check|screen|investigation|report|"
+               r"verification|history|inquiry)\w*|\bdrug (test|screen)\w*|\bdebar\w*|\bexcluded\b|\bsex offender\b|"
+               r"\b(suspended|ineligible) (from|to)\b"),
+    ("restriction", r"\bcontractual (restrict|obligation|limit|commitment)\w*|\bnon ?compet\w*|\bnon ?solicit\w*|\bnon ?disclosure\b|\bnda\b|\brestrictive covenant|"
+                    r"\bconfidentiality\b|\bconflicts? of interest\b|\boutside (business|employment|activit\w+)\b|"
+                    r"\b(business|financial) interests?\b|\bmoonlight\w*|\bbound by\b|"
+                    r"\bagreements?\b.*\b(restrict|prevent|limit|prohibit)\w*|"
+                    r"\b(restrict|prevent|limit|prohibit)\w* (you|your ability) (from )?"),
+    ("authorization", r"\bauthori[sz](ed|ation) (to (legally |lawfully )?(work|be employed)|for employment)\b|"
+                      r"\b(work|employment) (authori[sz]\w+|eligibility|permit)\b|\bsponsor\w*|\bvisas?\b|\bimmigra\w*|"
+                      r"\b(eligible|permitted|right|able|allowed|entitled) (to )?(legally |lawfully )?(be )?"
+                      r"(work|employed)\b(?= (\w+ )*?(in|for any)\b)|\b(legally|lawfully) (\w+ )?(work|employed)\b|"
+                      r"\bright to work\b|\bcitizen\w*|\bpermanent residen\w*|\bgreen card\b|"
+                      r"\bopt\b(?! (in|out|into)\b)|"
+                      r"\bcpt\b|\bead\b|\bh ?1 ?b\b|\bf ?1\b|\bnationality\b|\brefugee\b|\basyl\w*"),
+    ("history", r"\b(previously|formerly|ever|before) (been )?(work|employ|intern|contract|consult)\w*|"
+                r"\b(worked|employed|interned|contracted|consulted) (\w+ )?(here|for us|at us|by us|with us)\b|"
+                r"\bhave you (\w+ )?(worked|interned|consulted|contracted) (at|for)\b|"
+                r"\b(been|are you) (\w+ )?employed (at|by|with|here)\b|\b(worked|employed|work) (\w+ ){0,6}before$|"
+                r"\bformer (\w+ )?(employee|intern|contractor|worker)\b|\bre ?hire\w*|"
+                r"\bprevious(ly)? (employment|employee)\b|\brelative\w*|\bfamily member\w*|\brelated to\b|\bspouse\b|"
+                r"\bhousehold member|\bgovernment (employee|official|entity|agency|position|service)\b|"
+                r"\b(employed|worked) (by|for) (\w+ ){0,4}government\b|\bpublic official\b|\bcivil service\b|"
+                r"\bpolitically exposed\b|\bmilitary\b|\barmed forces\b|\bserved in\b"),
+    ("identity", r"\bgender\w*|\bsex\b|\bsexual\w*|\bpronouns?\b|\brace\b(?! conditions?\b)|\bracial\b|\bethnic\w*|"
+                 r"\bhispanic\b|\blatin[aox]\b|\bveterans?\b|\bdisab\w+|\btransgender\b|\blgbt\w*|\bage\b|"
+                 r"\bhow old\b|\byears old\b|\b18 (years|or older|\+)|\bdate of birth\b|\bbirth ?(date|day)\b|\bdob\b|"
+                 r"\breligio\w+|\bmarital\b|\bmarried\b|\bnational origin\b|\bindigenous\b|\baboriginal\b|"
+                 r"\bself identif\w+"),
+    ("consent", r"\bi (hereby )?(certify|agree|consent|acknowledge|attest|understand|confirm|authori[sz]e|have read|"
+                r"accept|declare)\b|\bdo you (agree|consent|acknowledge|certify|accept|authori[sz]e)\b|"
+                r"\bby (checking|clicking|submitting|signing|selecting|applying)\b|\bconsent\w*|\backnowledg\w+|"
+                r"\battest\w*|\bcertify\b|\bcertification statement\b|\bterms (of|and|conditions)\b|"
+                r"\b(accept|agree)\w* (to )?(the |our )?terms\b|\bprivacy\b|\barbitrat\w+|\bclass (or collective )?"
+                r"action\b|\bsignature\b|\be ?sign\w*|\belectronic(ally)? sign\w*|\bsign here\b|\btext messag\w+|"
+                r"\bsms\b|\bmarketing\b|\btalent (community|network|pool)\b|\bnewsletter\b|\bat will\b"),
+)]
+# "city", "state" and "location" are ordinary words, so the address test has its own exclusions
+_ADDRESS = re.compile(
+    r"\b(?<!e mail )(?<!email )(?<!ip )(?<!web )(?<!url )(?<!mac )address(es)?\b(?! (a|an|the|this|that|these|how)\b)|"
+    r"\bstreet\b|\bapartment\b|\bapt\b|\bsuite number\b|\bzip\b|\bpostal\b|\bpost ?code\b|"
+    r"\bcounty\b|\bcurrent (\w+ )?location\b|\blocation city\b|"
+    r"\bcity\b|\bstate (of residence|province|territory)\b|\b(your|which|what|home|current|in) state\b(?! of)|"
+    r"^state$|\bstate (do|are) you\b|\bresidence\b|\bwhere (do you|are you) (currently )?(live|living|located|reside|residing|based)\b|"
+    r"\byour (current )?location\b")
+_PREFERENCE = re.compile(r"\bprefer\w*|\brelocat\w*|\bwilling\b|\b(work|job|office) location")
+_OWN_ADDRESS = re.compile(r"\b(home|current|mailing|residential) |\bwhere (do|are) you\b")
+_SIGNS = ("visa", "sponsor", "citizen", "permanent resident", "green card")
+_RACES = ("white", "black or african", "asian", "hispanic", "american indian", "native hawaiian")
+
+
+def _from_options(options) -> str | None:
+    """A vague label ("Please select one") still gives itself away by what it offers."""
+    opts = [norm(o) for o in options or []]
+    text = " | ".join(opts)
+    if any(s in text for s in _SIGNS):
+        return "authorization"
+    if re.search(r"\bclearance\b|\btop secret\b", text):
+        return "clearance"
+    if re.search(r"\bu ?s person\b|\bitar\b|\bexport control", text):
+        return "export"
+    if re.search(r"\bconvict\w*|\bfelony\b", text):
+        return "record"
+    if sum(any(o.startswith(r) for o in opts) for r in _RACES) >= 2 \
+            or re.search(r"\bveteran\b|\bdisabilit\w+|\bself identify\b|\bnon binary\b|\btransgender\b", text) \
+            or {"male", "female"} <= set(opts) or {"man", "woman"} <= set(opts) or {"he him", "she her"} <= set(opts):
+        return "identity"
+    if any(re.match(r"(yes )?i (\w+ )?(consent|agree|acknowledge|certify|understand|accept|attest)\b|"
+                    r"i do not (consent|agree)\b", o) for o in opts):
+        return "consent"
+    return None
+
+
+def category(label, options=()) -> str | None:
+    """Which kind of sensitive question this is, or None. When in doubt it names one."""
+    raw, text = str(label or ""), norm(label or "")
+    if re.search(r"\bEAR\b", raw) and not raw.isupper():
+        return "export"
+    if re.search(r"(?i)licen[sc]e\s*#", raw):
+        return "secret"
+    if (hit := next((name for name, pat in _DETECT if pat.search(text)), None)):
+        return hit
+    if _ADDRESS.search(text) and not (_PREFERENCE.search(text) and not _OWN_ADDRESS.search(text)):
+        return "address"
+    return _from_options(options)
+
+
+_HOLD = re.compile(
+    r"\barbitrat\w+|\bclass (\w+ ){0,3}action\b|\b(class|collective) (\w+ )?waiver\b|\bjury (trial )?waiver\b|"
+    r"\bwaive\w*\b.*\b(jury|class|collective)\b|\bnon ?disclosure\b|\bnda\b|\bconfidentiality\b|"
+    r"\b(terms|conditions) (and conditions )?of (\w+ )?employment\b|\bemployment (terms|agreement|contract)\b|"
+    r"\bat will\b|\bsignature\b|\be ?sign\w*|\belectronic(ally)? sign\w*|\bsign (here|below)\b|\bsigned\b|"
+    r"\b(authori[sz]\w+|consent\w*|agree\w*|permission|permit|willing|release)\b.*\b(background|credit) "
+    r"(check|investigation|report|screen\w*|verification|inquiry)|"
+    r"\b(background|credit) (check|investigation|report|screen\w*|verification|inquiry)\w*\b.*"
+    r"\b(authori[sz]\w+|consent\w*|release)\b")
+
+
+def HOLD(label, options=()) -> bool:
+    """True for what the applicant reads every single time: nothing approved once covers the next one. The options
+    count too: "I agree" is often the label and the arbitration clause the box's own text."""
+    return any(_HOLD.search(norm(text or "")) for text in (label, *(options or ())))
+
+
+def categories(label, options=()) -> set[str]:
+    """Every sensitive kind the label or an option touches, not only the first: a certification about a non-compete is
+    a consent too, and the narrowest rule for reusing an approval has to win."""
+    texts = [norm(t or "") for t in (label, *(options or ()))]
+    found = {name for name, pattern in _DETECT if any(pattern.search(t) for t in texts)}
+    return found | ({category(label, options)} - {None})
+
+
+_PRIVACY = re.compile(r"\bprivacy (notice|policy|statement)\b")
+_PRIVACY_WORDS = set((
+    "i have read reviewed and acknowledge acknowledged acknowledgement agree agreed accept understand confirm "
+    "consent to the our that of receipt job applicant applicants candidate candidates recruitment recruiting data for "
+    "privacy notice policy statement please required by checking this box do you").split())
+
+
+def privacy_notice(label, options=()) -> bool:
+    """A plain acknowledgement of a privacy notice and nothing else: any further word could be a further promise."""
+    text = norm(label or "")
+    return bool(_PRIVACY.search(text)) and set(text.split()) <= _PRIVACY_WORDS \
+        and all(set(norm(o).split()) <= _PRIVACY_WORDS | {"yes", "no", "not"} for o in options or ())
+
+
+# ---- policies the applicant agrees to on every form (applying.accept_policies) ----------------------------------------
+_POLICY = re.compile(
+    r"\b(privacy|gdpr|ccpa|cpra|data protection|personal (data|information)|cookies?|arbitrat\w+|non ?disclosure|nda|"
+    r"confidentiality|polic(y|ies)|terms (of (use|service)|and conditions)|data (consent|processing|privacy|retention)|"
+    r"class (\w+ ){0,3}(action|waiver)|jury (trial )?waiver)\b|"
+    r"\b(collect\w*|stor(e|ing)|process\w*|us(e|ing)|retain\w*)\b.{0,60}\b(data|information|responses|answers)\b")
+# another promise, a statement of fact, or being contacted: never agreed to as "a policy"
+_MORE = re.compile(
+    r"\b(certif\w+|attest\w*|accura\w+|truthful\w*|true (and|to)|falsif\w+|text messag\w+|sms|whatsapp|marketing|newsletter|"
+    r"promotion\w*|talent (community|network|pool)|future (opportunities|openings|roles|positions)|job alerts?|"
+    r"background|credit|drug|medical|criminal|convict\w*|non ?compet\w*|non ?solicit\w*|at will|"
+    r"terms (and conditions )?of employment|employment (terms|agreement|contract)|signature|signed?|sponsor\w*|visas?|"
+    r"authori[sz]ed to work|relocat\w*|salary|fees?|opt out|opting out|withdraw|do not (agree|consent|accept)|"
+    r"(are|were|have) you|were you|do you have|will you|bound by|subject to an?|previous(ly)?|current employer)\b")
+_AGREES = re.compile(r"(yes )?(i )?(have read )?(and )?(fully )?(agree|accept|acknowledge|consent|understand|confirm)\b|yes$|i have read\b")
+
+
+def policy_agreement(field: dict):
+    """The value that agrees, when this field only asks for agreement to a policy or notice (privacy, data use, GDPR,
+    arbitration, NDA, terms of use); None for anything that asks or promises more."""
+    label, options, kind = norm(field.get("label") or ""), list(field.get("options") or []), field.get("kind")
+    every = " | ".join([label, *map(norm, options)])
+    said = " | ".join([label, *(norm(o) for o in options if not re.search(r"\b(not|no|decline|disagree)\b", norm(o)))])
+    if not _POLICY.search(every) or _MORE.search(said):
+        return None
+    if "consent" not in categories(field.get("label"), options):
+        return None   # "Do you have experience with GDPR?"
+    if kind == "checkbox_single":
+        return True
+    if kind not in _CHOICE:
+        return None
+    yes = [o for o in options if _AGREES.match(norm(o)) and not re.search(r"\b(not|no|never|decline|disagree)\b", norm(o))]
+    if len(yes) != 1:
+        return None
+    return [yes[0]] if kind == "checkbox" else yes[0]
+
+
+# ---- answers (strict: the whole label, or nothing) -------------------------------------------------------------------
+# the company's group, as "have you worked here or at a subsidiary?" names it
+_GROUP_WORDS = ("subsidiary", "subsidiaries", "affiliate", "affiliates", "affiliated")
+_GROUP_NAME = r"(?:subsidiary|subsidiaries|affiliate|affiliates|affiliated companies)"
+_AND_OR = r"(?:or|and|and or)"
+_OR_ITS_GROUP = (rf"(?: {_AND_OR}(?: (?:at|by|for|with))?(?: (?:any of|one of))? (?:our|its|their|a|an|any)(?: other)? "
+                 rf"{_GROUP_NAME}(?: {_AND_OR}(?: (?:our|its|their|any))?(?: other)? {_GROUP_NAME})?)?")
+_US = r"(?:the )?(?:united states of america|united states|u s a|u s|usa|us)"
+_EMPLOYER = r"(?: for (?:any employer|any company|this position|this role|this job|our company|this company))?"
+_HOW = r"(?:(?:currently|legally|lawfully) )*"
+_AUTHORIZED = re.compile(rf"are you {_HOW}(?:authori[sz]ed|eligible|permitted) to (?:(?:legally|lawfully) )?work "
+                         rf"(?:(?:lawfully|legally) )?in {_US}(?: (?:lawfully|legally))?{_EMPLOYER}")
+_FUTURE = r"(?:(?:either )?now or in the future|now or will you in the future|currently or will you in the future|"\
+          r"or will you in the future|in the future)"
+_SPONSOR = re.compile(
+    rf"(?:will|do|would) you (?P<when1>{_FUTURE} )?(?:(?:now|currently) )?(?:require|need) "
+    rf"(?:(?:visa|employment visa|work visa|immigration|employer|company|employment) )?(?:visa )?sponsorship"
+    rf"(?: for (?:an )?(?:employment visa status|employment visa|work visa|work authori[sz]ation|"
+    rf"employment authori[sz]ation|employment|visa status|visa))?"
+    rf"(?: (?:to (?:(?:legally|lawfully) )?(?:work|continue working)(?: (?:legally|lawfully))? )?in {_US})?"
+    rf"{_EMPLOYER}(?P<when2> (?:either )?(?:now or )?in the future| now or in the future)?")
+_PR = r"(?:(?:a )?(?:(?:u s|us|united states|lawful|legal) )*permanent resident(?: of " + _US + r")?"\
+      r"(?: (?:or )?(?:a )?green card holder)?|(?:a )?(?:(?:u s|us) )?green card holder)"
+_CITIZEN_OR_PR = re.compile(rf"are you (?:currently )?(?:either )?(?:a |an )?(?:u s|us|united states) citizen"
+                            rf"(?: or)? (?:an? )?{_PR}")
+_CITIZEN = re.compile(rf"are you (?:currently )?(?:a (?:u s|us|united states) citizen|a citizen of {_US})")
+# brackets that only explain: the country's short form, the answer format, names of work visas (never OPT / CPT / EAD)
+_VISA_WORD = r"(?:h ?-? ?1 ?-? ?b1?|tn|e-?3|o-?1|l-?1|visa|status|sponsorship|for example|such as|e\.?g\.?|i\.?e\.?|"\
+             r"etc\.?|or|and|[,;:./ ])"
+_HARMLESS = re.compile(rf"(?i)\(\s*(?:required|optional|yes\s*/\s*no|y\s*/\s*n|u\.?s\.?a?\.?|"
+                       rf"(?:(?:e\.?g\.?|i\.?e\.?|for example|such as)[,:]?\s*){_VISA_WORD}+)\s*\)")
+# a second look behind the anchored patterns: any of these turns the question into another one
+_UNCLEAR = re.compile(r"\b(not|without|unless|except|other than|outside|or are you|permanent basis|indefinite\w*|"
+                      r"opt|cpt|ead)\b")
+
+
+def _core(label) -> str:
+    """The label as the strict patterns read it; "" when it has something they can't read."""
+    raw = str(label or "")
+    if raw.count("?") > 1 or any(c.isalpha() and not c.isascii() for c in raw):
+        return ""   # two questions, or words norm() would silently drop
+    text = norm(_HARMLESS.sub(" ", raw))
+    text = re.sub(r"^(?:(?:required|optional|voluntary|please (?:indicate|confirm)) )+", "", text)
+    return re.sub(r"(?: (?:required|optional))+$", "", text)
+
+
+def _yes_no(want: bool, options: list[str], question: str) -> str | None:
+    """The one option that says yes (or no) and adds nothing the question didn't say."""
+    word = "yes" if want else "no"
+    hits = [o for o in options if norm(o).split(" ")[:1] == [word]]
+    if len(hits) != 1:
+        return None
+    tail = norm(hits[0]).split(" ")[1:]
+    allowed = set(question.split()) | {"i", "am", "do", "will", "would", "have", "a", "an", "the"}
+    if not want:
+        allowed |= {"not", "don", "t"}
+    if set(tail) - allowed:
+        return None
+    # "Yes - I am a U.S. citizen" to "a citizen or permanent resident?" picks one side: a claim of its own
+    sides = {"citizen", "permanent", "resident", "green", "now", "future", "currently", *_GROUP_WORDS}
+    group = names_group(question)
+    if group and want:
+        sides |= {"here", "us"}   # the saved "yes" doesn't say whether it was the company or another in its group
+    if (group or "or" in question.split()) and sides & set(tail) and "or" not in tail:
+        return None
+    if group and want and "or" in tail and set(_GROUP_WORDS) & set(tail) and not {"here", "us"} & set(tail):
+        return None   # "Yes, at a subsidiary or affiliate" still leaves out the company itself
+    return hits[0]
+
+
+def names_group(label) -> bool:
+    """The question also covers the company's subsidiaries or affiliates."""
+    return bool(set(_GROUP_WORDS) & set(norm(label).split()))
+
+
+def _boolean(want, field: dict, question: str) -> str | bool | None:
+    if not isinstance(want, bool):
+        return None
+    kind = field.get("kind")
+    if kind == "checkbox_single":
+        return want
+    if kind in _CHOICE:
+        return _yes_no(want, list(field.get("options") or []), question)
+    return ("Yes" if want else "No") if kind in _TEXT else None
+
+
+def _is_us_name(country) -> bool | None:
+    """None for an entry that mentions the U.S. along with something else: it can't be read either way."""
+    name = norm(country)
+    if re.fullmatch(rf"{_US}|u s of america|american", name):
+        return True
+    return None if re.search(r"\b(united states|usa|us|u s|american?)\b", name) else False
+
+
+def _us_citizen(work: dict) -> bool | None:
+    listed = work.get("citizenship") or []
+    listed = [x for c in ([listed] if isinstance(listed, str) else listed) for x in str(c).split(",") if norm(x)]
+    found = [_is_us_name(x) for x in listed]
+    if not found or (None in found and True not in found):
+        return None
+    citizen = True in found
+    if citizen and work.get("us_citizen_or_permanent_resident") is not True:
+        return None   # the profile contradicts itself
+    return citizen
+
+
+def _work_answer(field: dict, profile: dict, text: str) -> str | bool | None:
+    if not text or _UNCLEAR.search(text):
+        return None
+    work = profile.get("work_authorization") or {}
+    if (m := _SPONSOR.fullmatch(text)):
+        need = work.get("requires_sponsorship_now_or_future")
+        # "yes, now or later" doesn't say whether it is needed today
+        if need is True and not (m["when1"] or m["when2"] or re.match(r"will you (require|need)\b", text)):
+            return None
+        return _boolean(need, field, text)
+    if _AUTHORIZED.fullmatch(text):
+        # a visa ties the job to a sponsor: authorized, but not for just any employer
+        if re.search(r"\bfor any (employer|company)$", text) \
+                and work.get("requires_sponsorship_now_or_future") is not False:
+            return None
+        return _boolean(work.get("authorized_to_work_in_us"), field, text)
+    if _CITIZEN_OR_PR.fullmatch(text):
+        return _boolean(work.get("us_citizen_or_permanent_resident"), field, text)
+    if _CITIZEN.fullmatch(text):
+        return _boolean(_us_citizen(work), field, text)
+    return None
+
+
+# ---- voluntary self-identification -----------------------------------------------------------------------------------
+_DECLINE = re.compile(r"(?:i )?(?:would )?(?:decline|(?:prefer|choose) not|(?:do not|don t) (?:wish|want))"
+                      r"(?: to)?(?: (?:self identify|answer|disclose|say|respond|specify|provide this information))?")
+_ASK = r"(?:(?:what is your|please (?:select|indicate|choose|identify) your|your) )?"
+_EEO_LABEL = [(key, re.compile(_ASK + pattern)) for key, pattern in (
+    ("gender_identity", r"gender identity"),
+    ("gender", r"gender"),
+    ("race", r"(?:race|race ethnicity|race and ethnicity|race or ethnicity)"),
+    ("hispanic_or_latino", r"(?:(?:are you )?(?:of )?hispanic(?: or)? latino(?: ethnicity| origin)?)"),
+    ("veteran", r"(?:protected )?veteran status"),
+    ("disability", r"(?:disability|disability status|do you have a disability)"),
+    ("sexual_orientation", r"sexual orientation"),
+    ("transgender", r"(?:are you transgender|do you identify as transgender|transgender status)"),
+)]
+_GENDERS = {"male": {"male", "man"}, "female": {"female", "woman"}, "non binary": {"non binary", "nonbinary"}}
+_HISPANIC = {"yes": {"yes", "yes hispanic or latino", "yes i am hispanic or latino", "hispanic or latino"},
+             "no": {"no", "no not hispanic or latino", "not hispanic or latino", "no i am not hispanic or latino"}}
+_DISABILITY = {
+    "yes": {"yes", "yes i have a disability", "yes i have a disability or have had one in the past",
+            "yes i have a disability or previously had a disability",
+            "yes i have a disability or have a history record of having a disability"},
+    "no": {"no", "no i do not have a disability", "no i don t have a disability",
+           "no i do not have a disability and have not had one in the past",
+           "no i don t have a disability and have not had one in the past"}}
+_VETERAN = {
+    "not_veteran": re.compile(r"(?:no )?i am not a veteran(?: .*never served.*)?"),
+    "not_protected": re.compile(r"(?:no )?i am not a protected veteran"),
+    "protected": re.compile(r"(?:yes )?i am a protected veteran|i identify as one or more of the classifications of "
+                            r"(?:a )?protected veterans?(?: listed above)?")}
+
+
+def _one(options: list[str], test) -> str | None:
+    hits = list(dict.fromkeys(o for o in options if test(norm(o))))
+    return hits[0] if len(hits) == 1 else None
+
+
+def _race(value: str, hispanic: str, options: list[str]) -> str | None:
+    """A list that mixes "Hispanic or Latino" in with the races asks both facts at once."""
+    mine, latin = norm(value), norm(hispanic)
+    marker = r"\s*\(\s*not hispanic( or latino)?\s*\)"
+    marked = [o for o in options if re.search(r"(?i)" + marker, o)]
+    alone = [o for o in options if o not in marked and re.search(r"\b(hispanic|latin[aox])\b", norm(o))]
+    if alone and latin == "yes":
+        # with no "(Not Hispanic or Latino)" on the races, a race would be just as right
+        return _one(alone, lambda n: n in _HISPANIC["yes"]) if marked else None
+    if (alone or marked) and latin != "no":
+        return None
+    races = [o for o in options if o not in alone]
+    hits = [o for o in races if norm(re.sub(r"(?i)" + marker, "", o)) == mine]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _identity(key: str, value: str, eeo: dict, options: list[str]) -> str | None:
+    mine = norm(value)
+    if not mine:
+        return None
+    if _DECLINE.fullmatch(mine):
+        if key == "race" and norm(eeo.get("hispanic_or_latino")) == "yes" \
+                and any(re.search(r"\b(hispanic|latin[aox])\b", norm(o)) for o in options):
+            return None
+        return _one(options, _DECLINE.fullmatch)
+    if key in ("gender", "gender_identity"):
+        if key == "gender_identity":
+            plain = set().union(*_GENDERS.values())
+            if any(norm(o) not in plain and not _DECLINE.fullmatch(norm(o)) for o in options):
+                return None
+        return _one(options, lambda n: n in _GENDERS.get(mine, ()))
+    if key == "race":
+        return _race(value, eeo.get("hispanic_or_latino", ""), options)
+    if key == "hispanic_or_latino":
+        return _one(options, lambda n: n in _HISPANIC.get(mine, ()))
+    if key == "disability":
+        return _one(options, lambda n: n in _DISABILITY.get(mine, ()))
+    if key == "sexual_orientation":
+        return _one(options, lambda n: n == mine)
+    if key == "veteran":
+        which = next((k for k, pat in _VETERAN.items() if pat.fullmatch(mine)), None)
+        if not which:
+            return None
+        hit = _one(options, _VETERAN[which].fullmatch)
+        if not hit and which == "not_veteran":   # no veteran at all is also no protected veteran
+            hit = _one(options, _VETERAN["not_protected"].fullmatch)
+        return hit
+    return None
+
+
+def _eeo_answer(field: dict, profile: dict, text: str) -> str | None:
+    key = next((k for k, pat in _EEO_LABEL if pat.fullmatch(text)), None)
+    if not key:
+        return None
+    eeo = profile.get("eeo") or {}
+    stored = {"gender_identity": "gender", "transgender": "other_voluntary"}.get(key, key)
+    value = str(eeo.get(stored) or "").strip()
+    if key == "transgender" and not _DECLINE.fullmatch(norm(value)):
+        return None   # the only thing other_voluntary can say for certain is "no thank you"
+    kind = field.get("kind")
+    if kind in _CHOICE:
+        return _identity(key, value, eeo, list(field.get("options") or []))
+    # a text box gets the profile's own words; "Race" typed by hand would lose the Hispanic half
+    if kind in _TEXT and value and key not in ("race", "gender_identity", "transgender"):
+        return value
+    return None
+
+
+# ---- address ---------------------------------------------------------------------------------------------------------
+_STATES = dict(zip(
+    "al ak az ar ca co ct de dc fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or "
+    "pa pr ri sc sd tn tx ut vt va wa wv wi wy".split(),
+    ("alabama,alaska,arizona,arkansas,california,colorado,connecticut,delaware,district of columbia,florida,georgia,"
+     "hawaii,idaho,illinois,indiana,iowa,kansas,kentucky,louisiana,maine,maryland,massachusetts,michigan,minnesota,"
+     "mississippi,missouri,montana,nebraska,nevada,new hampshire,new jersey,new mexico,new york,north carolina,"
+     "north dakota,ohio,oklahoma,oregon,pennsylvania,puerto rico,rhode island,south carolina,south dakota,tennessee,"
+     "texas,utah,vermont,virginia,washington,west virginia,wisconsin,wyoming").split(",")))
+_ADDRESS_LABEL = [(key, re.compile(pattern)) for key, pattern in (
+    ("street", r"(?:(?:home|current|mailing) )?street(?: address)?(?: (?:line )?1)?|"
+               r"(?:street )?address(?: line)? 1|address"),
+    ("line2", r"(?:street )?address(?: line)? 2|apartment(?: or)?(?: suite)?(?: unit)?(?: number)?|"
+              r"apt suite(?: unit)?(?: etc)?"),
+    ("city", r"(?:(?:home|current) )?city(?: town)?|city of residence"),
+    ("state", r"(?:(?:home|current) )?state(?: province)?(?: region)?|state of residence|"
+              r"(?:what|which)(?: (?:u s|us))? state do you (?:currently )?(?:live|reside) in"),
+    ("zip", r"zip(?: code)?|postal code|zip(?: code)? postal code|postal zip code|zip postcode"),
+    ("county", r"county"),
+    ("location", r"(?:what is your )?current location|where are you (?:currently )?(?:based|located)|"
+                 r"where do you (?:currently )?(?:live|reside)|location city|current location city|(?:current )?city (?:and )?state"),
+)]
+
+
+def _state_names(state: str) -> tuple[str, str]:
+    """(full name as written, two-letter code or "")."""
+    s = norm(state)
+    if s in _STATES:
+        return _STATES[s].title().replace(" Of ", " of "), s.upper()
+    code = next((c.upper() for c, name in _STATES.items() if name == s), "")
+    return str(state).strip(), code
+
+
+def _address(field: dict, profile: dict, text: str) -> str | None:
+    key = next((k for k, pat in _ADDRESS_LABEL if pat.fullmatch(text)), None)
+    if not key:
+        return None
+    a = (profile.get("contact") or {}).get("address") or {}
+    kind, options = field.get("kind"), list(field.get("options") or [])
+    get = lambda k: str(a.get(k) or "").strip()  # noqa: E731
+    city, (state, code) = get("city"), _state_names(get("state"))
+    if key == "location":
+        if not city or not state:
+            return None
+        value = f"{city}, {state}"
+        if options and kind in _CHOICE:
+            wanted = {norm(f"{city} {s}{tail}") for s in (state, code) if s
+                      for tail in ("", " united states", " usa", " us")}
+            return _one(options, lambda n: n in wanted)
+        return value if kind in _TEXT or kind == "combobox" else None
+    if key == "line2":
+        return get("line2") if kind in _TEXT else None
+    if text == "address" and kind != "text":
+        return None   # a big box or a list for "Address" wants the whole of it
+    value = state if key == "state" else get(key)
+    if not value:
+        return None
+    if kind in _CHOICE:
+        wanted = {norm(value)}
+        if key == "state" and code:
+            wanted |= {code.lower(), norm(f"{code} {state}"), norm(f"{state} {code}")}
+        return _one(options, lambda n: n in wanted)
+    return value if kind in _TEXT or (key == "zip" and kind == "number" and not value.startswith("0")) else None
+
+
+# one box for the whole address; no mailing, permanent, home, work, employer, school or e-mail wording
+_WHOLE_ADDRESS = re.compile(r"(?:what is )?(?:your )?(?:current )?(?:(?:(?:full|complete) )?(?:physical|residential) "
+                            r"address|(?:full|complete) address)")
+# parts of an address that neither _ADDRESS_LABEL nor `category` knows by these words alone
+_OTHER_PART = re.compile(r"province|town|suite|unit(?: number)?|(?:house|building)(?: number)?")
+
+
+def whole_address(field: dict, profile: dict, others: list[dict]) -> str | None:
+    """"Physical Address" in one line. `others` is every other field on the page: a box of its own for a part changes
+    what this one wants, so `answer`, which sees one field, never decides it. None when that can't be told."""
+    wanted = _WHOLE_ADDRESS.fullmatch(_core(field.get("label")))
+    if field.get("kind") != "text" or not wanted:
+        return None
+    parts = set()
+    for other in others:
+        text = _core(other.get("label"))
+        key = "location" if text == "location" else next((k for k, pat in _ADDRESS_LABEL if pat.fullmatch(text)), None)
+        if key:
+            parts.add(key)
+        elif _OTHER_PART.fullmatch(text) or category(other.get("label")) == "address":
+            return None   # nobody can say what that box wants
+    a = (profile.get("contact") or {}).get("address") or {}
+    street, line2, city, state, zip_code = (str(a.get(k) or "").strip() for k in ("street", "line2", "city", "state", "zip"))
+    if not (street and city and state and zip_code):
+        return None
+    if not parts:
+        value = ", ".join(x for x in (street, line2, city, f"{_state_names(state)[0]} {zip_code}") if x)
+    elif {"city", "state", "zip"} <= parts and "street" not in parts and not re.search(r"full|complete", wanted[0]) \
+            and (not line2 or "line2" in parts):
+        value = street
+    else:
+        return None
+    limit = field.get("maxlength")
+    return None if limit and len(value) > int(limit) > 0 else value   # a cut-off address is a wrong one
+
+
+def _worked_here(field: dict, profile: dict, text: str, company: str) -> str | bool | None:
+    names = "us|this company|our company|this organization" + (f"|{re.escape(norm(company))}" if norm(company) else "")
+    how = r"(?:(?:previously|ever) )*"
+    past = r"(?: (?:before|previously|in the past))?"
+    pattern = (rf"(?:have you {how}(?:(?:worked (?:at|for)|been employed (?:at|by|with|for)) (?:{names})|"
+               rf"(?:worked|been employed) here)|were you (?:previously )?employed (?:at|by) (?:{names}))"
+               rf"{_OR_ITS_GROUP}{past}")
+    if not re.fullmatch(pattern, text):
+        return None
+    said = norm((profile.get("defaults") or {}).get("previously_worked_here"))
+    return _boolean({"yes": True, "no": False}.get(said), field, text)
+
+
+def answer(field: dict, profile: dict, company: str = "") -> str | bool | list[str] | None:
+    """The value for this field when its wording is unmistakable, else None. A choice is one of the field's options;
+    a "checkbox" group gets a list of them, as approvals stores it. "" is an answer (no second address line)."""
+    value = _decide(field, profile, company)
+    return [value] if field.get("kind") == "checkbox" and isinstance(value, str) else value
+
+
+def _decide(field: dict, profile: dict, company: str) -> str | bool | None:
+    label = field.get("label") or ""
+    text = _core(label)
+    if not text or field.get("kind") == "file":
+        return None
+    found = category(label)
+    if found == "authorization":
+        return _work_answer(field, profile, text)
+    if found == "history":
+        return _worked_here(field, profile, text, company)
+    if found == "identity":
+        return _eeo_answer(field, profile, text)
+    if found == "address" or (found is None and any(p.fullmatch(text) for _, p in _ADDRESS_LABEL)):
+        return _address(field, profile, text)
+    return None
+
+
+def suggestion(label_or_field, answers: list) -> str:
+    """The applicant's own setup answer for a question code won't decide: shown to them, never filled.
+    "" when nothing matches or two matching entries disagree."""
+    label = label_or_field.get("label", "") if isinstance(label_or_field, dict) else str(label_or_field or "")
+    found = set()
+    for pattern, value in answers or []:
+        try:
+            hit = re.search(str(pattern), label, re.IGNORECASE)
+        except re.error:
+            return ""   # it might have been the one that disagrees
+        if hit:
+            found.add(str(value if value is not None else "").strip())
+    one = found.pop() if len(found) == 1 else ""
+    return "" if "FILL_IN" in one else one

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Job Application for Software Engineer Intern</title>
+<!--COMMON--></head>
+<body>
+<div id="cookie-banner"><p>We use cookies to improve your experience.</p>
+  <button type="button" data-cookies="accept">Accept all</button>
+  <button type="button" data-cookies="reject">Reject all</button></div>
+<h1>Software Engineer Intern</h1>
+<!--INTEREST--><p>Example Corp is a made-up company. This page is a test fixture.</p>
+<form id="application-form" novalidate>
+  <div class="field"><label for="first_name">First Name*</label>
+    <input id="first_name" type="text" aria-required="true"></div>
+  <div class="field"><label for="last_name">Last Name*</label>
+    <input id="last_name" type="text" aria-required="true"></div>
+  <div class="field"><label for="preferred_name">Preferred First Name</label><input id="preferred_name"
+      type="text"></div>
+  <div class="field"><label for="email">Email*</label><input id="email" type="email" aria-required="true"></div>
+  <div class="rs" data-id="country" data-label="Country" data-required
+       data-options="Canada +1|China +86|Germany +49|India +91|Mexico +52|United Kingdom +44|United States +1"></div>
+  <div class="field"><label for="phone">Phone*</label><input id="phone" type="tel" aria-required="true"></div>
+  <div class="rs" data-id="candidate-location" data-label="Location (City)" data-required data-typeahead
+       data-options="Ann Arbor, Michigan, United States|Ann Arbor Charter Township, Michigan, United States|Arbor Vitae, Wisconsin, United States|Toronto, Ontario, Canada"></div>
+  <div role="group" aria-labelledby="upload-label-resume" class="field file-upload">
+    <div id="upload-label-resume" class="label upload-label">Resume/CV*</div>
+    <div class="file-upload__wrapper">
+      <label class="visually-hidden" for="resume">Attach</label>
+      <input id="resume" type="file" class="visually-hidden" accept=".pdf,.doc,.docx" aria-required="true">
+      <button type="button" onclick="document.getElementById('resume').click()">Attach</button>
+      <span class="file-name"></span></div></div>
+  <div id="education-list">
+    <div class="education--form">
+      <div class="rs" data-id="school--0" data-label="School" data-required
+           data-options="University of Michigan|Michigan State University|University of Toronto|Toronto Metropolitan University|Other"></div>
+      <div class="rs" data-id="degree--0" data-label="Degree" data-required
+           data-options="High School|Associate's Degree|Bachelor's Degree|Master's Degree|Doctor of Philosophy (Ph.D.)|Other"></div>
+      <div class="rs" data-id="discipline--0" data-label="Discipline" data-required
+           data-options="Business Administration|Computer Engineering|Computer Science|Electrical Engineering|Mathematics"></div>
+      <div class="rs" data-id="end-month--0" data-label="End date month"
+           data-options="January|February|March|April|May|June|July|August|September|October|November|December"></div>
+      <div class="field"><label for="end-year--0">End date year</label><input id="end-year--0" type="number"></div>
+    </div>
+  </div>
+  <template id="education-template">
+    <div class="rs" data-id="school--__N__" data-label="School" data-required
+         data-options="University of Michigan|Michigan State University|University of Toronto|Toronto Metropolitan University|Other"></div>
+    <div class="rs" data-id="degree--__N__" data-label="Degree" data-required
+         data-options="High School|Associate's Degree|Bachelor's Degree|Master's Degree|Doctor of Philosophy (Ph.D.)|Other"></div>
+    <div class="rs" data-id="discipline--__N__" data-label="Discipline" data-required
+         data-options="Business Administration|Computer Engineering|Computer Science|Electrical Engineering|Mathematics"></div>
+    <div class="rs" data-id="end-month--__N__" data-label="End date month"
+         data-options="January|February|March|April|May|June|July|August|September|October|November|December"></div>
+    <div class="field"><label for="end-year--__N__">End date year</label><input id="end-year--__N__"
+        type="number"></div>
+  </template>
+  <button type="button" id="add-education">Add another</button>
+  <div class="field"><label for="question_101">LinkedIn Profile</label><input id="question_101" type="text"></div>
+  <div class="field"><label for="question_102">Website</label><input id="question_102" type="text"></div>
+  <div class="rs" data-id="question_103" data-label="Are you legally authorized to work in the United States?"
+       data-required data-options="Yes|No"></div>
+  <div class="rs" data-id="question_104" data-required data-options="Yes|No"
+       data-label="Will you now or in the future require sponsorship for employment visa status (e.g., H-1B)?"></div>
+  <div class="rs" data-id="question_105" data-label="How did you hear about this job?" data-required
+       data-options="LinkedIn|Job Board|Company Website|Employee Referral|University Career Fair|Other"></div>
+  <div class="field"><label for="question_106">Are you willing to relocate for this position?*</label>
+    <select id="question_106" aria-required="true"><option value="">Select...</option>
+      <option value="1">Yes</option><option value="0">No</option></select></div>
+  <div class="field"><label for="question_107">What is your expected graduation month?*</label>
+    <select id="question_107" aria-required="true"><option value="">Select...</option>
+      <option>January</option><option>February</option><option>March</option><option>April</option><option>May</option>
+      <option>June</option><option>July</option>
+          <option>August</option><option>September</option><option>October</option>
+      <option>November</option><option>December</option></select></div>
+  <div class="field"><label for="question_108">What is your expected graduation year?*</label>
+    <select id="question_108" aria-required="true"><option value="">Select...</option>
+      <option>2026</option><option>2027</option><option>2028</option><option>2029</option></select></div>
+  <div class="field"><label for="question_109">Which programming languages are you most comfortable with?*</label>
+    <input id="question_109" type="text" aria-required="true"></div>
+  <div class="field"><label for="question_110">How many years of Python experience do you have?*</label>
+    <select id="question_110" aria-required="true"><option value="">Select...</option>
+      <option>Less than 1 year</option><option>1-2 years</option><option>3-4 years</option>
+      <option>5+ years</option></select></div>
+
+  <h3>Voluntary Self-Identification</h3>
+  <p>Completing this section is voluntary and will not affect the hiring decision.</p>
+  <div class="rs" data-id="gender" data-label="Gender" data-options="Male|Female|Decline To Self Identify"></div>
+  <div class="rs" data-id="hispanic_ethnicity" data-label="Are you Hispanic/Latino?"
+       data-options="Yes|No|Decline To Self Identify"></div>
+  <div class="field"><label for="race">Race</label>
+    <select id="race"><option value="">Select...</option><option>American Indian or Alaska Native</option>
+      <option>Asian</option><option>Black or African American</option><option>White</option>
+      <option>Native Hawaiian or Other Pacific Islander</option><option>Two or More Races</option>
+      <option>Decline To Self Identify</option></select></div>
+  <div class="field"><label for="veteran_status">Veteran Status</label>
+    <select id="veteran_status"><option value="">Select...</option><option>I am not a protected veteran</option>
+      <option>I identify as one or more of the classifications of a protected veteran</option>
+      <option>I don't wish to answer</option></select></div>
+  <div class="rs" data-id="disability_status" data-label="Disability Status"
+       data-options="Yes, I have a disability, or have had one in the past|No, I do not have a disability and have not had one in the past|I do not want to answer"></div>
+
+  <fieldset><legend>Privacy Notice</legend>
+    <input id="gdpr_consent" type="checkbox" aria-required="true">
+    <label for="gdpr_consent">I acknowledge that I have read the Privacy Notice*</label></fieldset>
+  <button type="button" data-submit>Submit application</button>
+</form>
+</body>
+</html>

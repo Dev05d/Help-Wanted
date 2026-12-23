@@ -1,0 +1,315 @@
+"""Questions matched by what they ask: many wordings of one fact, and traps that must be left to the applicant."""
+import copy
+import json
+
+import pytest
+
+from jobagent import approvals, config
+from jobagent.apply import answers, meaning
+
+YN = ["Yes", "No"]
+ROW = {"id": "j1", "company": "Example Robotics", "title": "Intern", "resume": "SWE", "locations": '["San Francisco, CA"]'}
+SETUP = (("How many weeks or months are you available for an internship?", "12 weeks"), ("Are you at least 18?", "Yes"), ("Can you work on site or in the office?", "Yes"),
+         ("Are you currently enrolled as a student?", "Yes"))
+
+
+@pytest.fixture(autouse=True)
+def _on(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(meaning, "_setup", lambda: SETUP)
+    monkeypatch.setattr(meaning, "_on", lambda name: True)
+
+
+def f(label, kind="radio", options=YN, **kw):
+    return {"id": "q", "kind": kind, "label": label, "options": list(options), "value": "", "required": True, "nth": 0, **kw}
+
+
+def fact(label, row=ROW, **kw):
+    return meaning.fact(f(label, **kw), row, row["company"])
+
+
+@pytest.mark.parametrize("what, labels", [
+    ("authorized", ["Are you authorized to work lawfully in the United States for Example Robotics?",
+                    "Are you legally authorized to work in the country in which you are applying for a position?",
+                    "As of today’s date, are you legally authorized to work in the country in which the position is located?",
+                    "Do you have the legal right to work in the US?", "Are you eligible to work in the U.S.?",
+                    "Do you have valid work authorization in the United States?", "Can you legally work in the USA?",
+                    "Are you currently authorized to work in the United States?"]),
+    ("sponsor", ["Will you now or in the future require visa sponsorship for employment at Example Robotics?",
+                 "Will you now or in the future require Example Robotics to commence (‘sponsor’) an immigration case in order to employ you?",
+                 "Do you require any type of visa sponsorship for employment in the future (i.e. student visa transfer to H1B, etc)?",
+                 "Will you now or in the future require employer sponsorship or other employer assistance to obtain, extend, or "
+                 "maintain authorization to work in the country in which you are applying for a position?",
+                 "Do you now, or will you in the future, need sponsorship?"]),
+    ("sponsor_now", ["Do you currently require any type of visa sponsorship for employment?", "Do you require US visa sponsorship?"]),
+    ("adult", ["Are you over the age of 18?", "Are you at least 18 years of age?", "Are you 18 years or older?"]),
+    ("heard", ["How did you hear about this job?", "How did you first hear about us?", "How did you find this position?",
+               "Where did you hear about Example Robotics?",
+               "How did you learn about Example Robotics Inc.? Select all that apply.",
+               "How did you hear about us? (Check all that apply)", "How did you hear about Example Robotics, LLC?"]),
+    ("relocate", ["Are you willing to relocate for this position if required?", "Are you willing to relocate if needed?",
+                  "Are you able to relocate to San Francisco/Bay Area for the summer?"]),
+    ("onsite", ["Are you willing to work from our local office Monday-Friday?", "Are you able to work on-site 5 days a week?",
+                "Are you comfortable working in person in our San Francisco office?"]),
+    ("enrolled", ["Are you currently enrolled in a college or university?", "Are you a current student?"])])
+def test_many_wordings_of_one_fact(what, labels):
+    assert [(q, fact(q)) for q in labels] == [(q, what) for q in labels]
+
+
+TRAPS = """Are you authorized to work in the United States without visa sponsorship?
+Are you authorized to work in the US without restriction?
+Are you not authorized to work in the United States?
+Are you unable to legally work in the United States?
+Are you authorized to work in Canada?
+Are you authorized to work in the United States and Canada?
+Are you authorized to work in the country of your residence?
+Are you authorized to work in the United States for any employer?
+Are you authorized to work in the United States on a permanent basis?
+Is your work authorization in the United States temporary?
+Does your work authorization in the United States expire?
+Will you lose your work authorization in the US in the next year?
+Are you authorized to work in the US under OPT or CPT?
+Do you need authorization to work in the United States?
+Is your spouse authorized to work in the United States?
+Are you a citizen or otherwise authorized to work in the US?
+Were you ever denied work authorization in the US?
+Are you able to work for us?
+Did you require sponsorship in the past?
+Do you not require visa sponsorship?
+Will you never require sponsorship?
+Do you require sponsorship for a family member?
+Will you require sponsorship from another employer?
+Can you work without requiring sponsorship now or in the future?
+Do you confirm that you do not need sponsorship?
+Do you understand that we do not offer visa sponsorship?
+Is it true that you require no sponsorship?
+Will you require sponsorship after graduation?
+Have you been sponsored for a visa before?
+Do you require conference sponsorship?
+If you are not a citizen, will you require sponsorship?
+Will you require sponsorship? Are you authorized to work in the US?
+Are you authorized to work in the United States? Are you?
+If you work for us, will you require sponsorship?
+Are you under 18?
+Are you under the age of 18?
+Are you at least 21 years of age?
+Are you at least 16 years old?
+Are you at least 18 or do you have a parent's consent?
+Is any member of your household at least 18?
+How did you hear about our culture?
+How did you hear about this job? Name the employee.
+How did you find working with us?
+If a referral, how did you hear about this job?
+Are you willing to relocate at your own expense?
+Are you willing to relocate without assistance?
+Are you unwilling to relocate?
+Are you willing to relocate to Tokyo?
+Do you need help to relocate?
+Are you willing to work onsite and on weekends?
+Are you willing to work in our Berlin office?
+Are you unable to work in person?
+Are you willing to work onsite 7 days a week?
+Are you currently enrolled in a high school?
+Are you currently enrolled in a graduate program?
+Are you no longer enrolled in a university?
+Will you be enrolled in a university after the internship?
+Do you hold a security clearance?
+Are you a U.S. person?
+I agree to be legally authorized to work
+Are you authorized to work in the United States? Select all that apply.
+Do you require visa sponsorship? Check all that apply.
+Do you require visa sponsorship from Example Robotics Inc.?
+Are you authorized to work in the United States for Example Robotics Inc.?""".splitlines()
+
+
+@pytest.mark.parametrize("label", TRAPS)
+def test_a_trap_is_left_to_the_applicant(label):
+    assert meaning.answer(f(label), config.profile(), ROW) is None
+
+
+@pytest.mark.parametrize("label", [
+    "How did you hear about Globex Inc.?", "How did you hear about our culture? Select all that apply.",
+    "How did you hear about this job? Select all that apply and name the employee.",
+    "How did you hear about Example Robotics Inc. competitors?"])
+def test_the_harmless_extras_hide_nothing_else(label):
+    assert fact(label) is None
+
+
+def test_three_setup_questions_are_filled_in_one_plan():
+    options = ["LinkedIn", "Friend", "Company Website", "Career fair", "Other"]
+    fields = [f("Physical Address", "text", [], id="a"),
+              f("Have you ever been employed by Vega Instruments or any of its subsidiaries?",
+                "combobox", id="w"),
+              f("How did you hear about Vega Instruments Inc.? Select all that apply.", "checkbox", options,
+                id="h")]
+    prompts = []
+
+    class Model:
+        def json_chat(self, system, user, max_tokens):
+            prompts.append(user)
+            return {"answers": {}}
+
+    plan = answers.plan(fields, Model(), config.profile(), {**ROW, "company": "Vega Instruments"},
+                        config.ROOT / "materials/SWE.pdf")
+    assert {i.field["id"]: i.value for i in plan.items} == {
+        "a": "123 Main St, Ann Arbor, Michigan 48104", "w": "No", "h": ["Company Website"]}
+    assert not (plan.ask or plan.unknown or plan.essays or plan.conflicts or prompts)
+
+
+@pytest.mark.parametrize("places", ['["Toronto, Canada"]', '["San Francisco, CA", "London, UK"]', "[]", "", "broken"])
+def test_the_jobs_country_must_be_the_us(places):
+    row = {**ROW, "locations": places}
+    assert fact("Are you legally eligible to work in the country where this role is located?", row) is None
+    assert fact("Do you require visa sponsorship?", row) is None
+    assert fact("Are you willing to relocate?", row) is None
+    assert fact("Are you authorized to work in the United States?", row) == "authorized"   # names the country itself
+
+
+def test_no_company_name_can_hide_a_word():
+    for name in ("Not", "Without Inc", "Sponsorship", "Canada", "Future"):
+        for label in ("Are you not authorized to work in the United States?", "Do you require sponsorship without delay?",
+                      "Are you authorized to work in Canada?"):
+            assert meaning.answer(f(label), config.profile(), {**ROW, "company": name}) is None
+
+
+def _profile(**work):
+    p = copy.deepcopy(config.profile())
+    p["work_authorization"].update(work)
+    return p
+
+
+def value(label, profile, **kw):
+    hit = meaning.from_facts(f(label, **kw), profile, ROW, "Example Robotics")
+    return hit and hit[1]
+
+
+SPONSOR, NOW = "Will you now or in the future need sponsorship?", "Do you currently need sponsorship?"
+STATUS = ["Yes-I hold a temporary visa status", "No-I hold a visa status that never needs sponsorship",
+          "N/A-I am a US citizen or US Resident (Green Card holder)"]
+
+
+def test_the_answer_is_the_applicants_own():
+    needs, free = _profile(requires_sponsorship_now_or_future=True), _profile()
+    assert (value(SPONSOR, needs), value(SPONSOR, free)) == ("Yes", "No")
+    assert (value(NOW, needs), value(NOW, free)) == (None, "No")          # "yes, now or later" isn't "yes, today"
+    assert value(SPONSOR, _profile(requires_sponsorship_now_or_future=None)) is None
+    assert value(SPONSOR, free, options=["No", "Yes", "I'm already on an H1B"], kind="checkbox") == ["No"]
+    assert value(SPONSOR, free, options=["No, I am a citizen", "Yes"]) is None   # says more than the question
+    assert value("Are you authorized to work in the US?", _profile(authorized_to_work_in_us=False)) == "No"
+    label = "If you are a foreign national, will you require sponsorship?"
+    assert value(label, free, options=STATUS) is None                     # on a visa: none of these is certain
+    assert value(label, _profile(us_citizen_or_permanent_resident=True), options=STATUS) == STATUS[2]
+
+
+def _approve(label, val, kind="text", options=(), scope="general", company="Acme"):
+    approvals.approve(approvals.propose(f(label, kind, options), company, "Intern", "9", val, "model"), val, scope)
+
+
+def again(label, kind="text", options=(), company="Example Robotics"):
+    hit = meaning.from_approved(f(label, kind, options), company, "j1")
+    return hit and hit[1]
+
+
+def test_an_approved_answer_serves_the_same_question_in_other_words():
+    _approve("What is your desired salary?", "Negotiable")
+    _approve("Which team do you prefer?", "Web", "select", ["Web", "Data"])
+    assert again("Please tell us your salary expectations") == "Negotiable"
+    assert again("What is your preferred team?", "select", ["Data", "Web"]) == "Web"
+    for other in ("What is your current salary?", "What is your minimum desired salary?", "Is your desired salary flexible?"):
+        assert again(other) is None
+    assert again("Which team do you prefer?", "select", ["Web", "Data", "Robots"]) is None      # other choices
+    assert again("Which team do you not prefer?", "select", ["Web", "Data"]) is None
+    assert again("Please tell us your salary expectations", "textarea") is None
+
+
+def test_scope_disagreement_and_legal_answers_are_respected():
+    _approve("What is your desired salary?", "50", scope="company")
+    assert again("Please tell us your salary expectations") is None
+    assert again("Please tell us your salary expectations", company="Acme") == "50"
+    _approve("What is your desired salary?", "50")
+    _approve("What pay do you expect?", "60")
+    assert again("Please tell us your salary expectations") is None                              # two answers
+    _approve("Do you hold an active security clearance?", "No", "radio", YN)
+    assert again("Please indicate: do you hold an active security clearance?", "radio", YN) is None
+
+
+def test_the_form_filler_uses_it_only_when_turned_on(monkeypatch):
+    fields = [f("Do you have the legal right to work in the US?"), f("Are you willing to relocate if needed?", id="r")]
+
+    class Model:
+        def json_chat(self, system, user, max_tokens):
+            return {"answers": {}}
+
+    def plan():
+        return answers.plan([dict(x) for x in fields], Model(), config.profile(), ROW, config.ROOT / "materials/SWE.pdf")
+    on = plan()
+    assert [(i.field["id"], i.value, i.basis) for i in on.items] == [("q", "Yes", "meaning"), ("r", "Yes", "meaning")] and not on.ask
+    monkeypatch.setattr(meaning, "_on", lambda name: name == "simple_answers")
+    some = plan()                                                       # everyday facts only: the legal one waits
+    assert [i.field["id"] for i in some.items] == ["r"] and len(some.ask) == 1
+    monkeypatch.setattr(meaning, "_on", lambda name: False)
+    off = plan()
+    assert not off.items and len(off.ask) == 2
+
+
+def test_it_is_off_unless_the_setting_says_true(monkeypatch):
+    monkeypatch.undo()
+    for name in ("simple_answers", "match_meaning"):
+        assert meaning._on(name) is False                                # the example settings
+    for said, on in ((None, False), ("yes", False), (1, False), (False, False), (True, True)):
+        monkeypatch.setattr(config, "settings", lambda said=said: {"applying": {"match_meaning": said}})
+        assert meaning.enabled() is on
+
+
+STUDENT = {"education": [{"school": "University of Michigan", "degree": "B.S. in Computer Science", "level": "bachelor", "start": "2024-09",
+                          "end": "2028-05", "expected": True}], "availability": "May 2027 to August 2027"}
+LEVELS = ["Bachelor's", "Master's"]
+STARTS = "This internship starts in May or June 2027. Are you available for the full 12 week length of the role?"
+HYBRID = ("This internship may be remote or hybrid depending on location. Hybrid roles may require some in-office attendance. "
+          "Would you be able to meet this requirement?")
+BY = "By June 2028, will you complete a Bachelor’s degree in Computer Science or a related field at a four year institution?"
+REFERRED = ('If "Employee Referral" was selected for "How did you hear about this position?", please enter the name of the '
+            'employee who referred you. If not, please enter "N/A".')
+
+
+def daily(label, **kw):
+    hit = meaning.answer(f(label, **kw), {**copy.deepcopy(config.profile()), **STUDENT}, ROW)
+    return hit and hit[1]
+
+
+@pytest.mark.parametrize("label, kw, want", [
+    (STARTS, {}, "Yes"), (HYBRID, {}, "Yes"), (BY, {}, "Yes"), (BY.replace("June 2028", "May 2028"), {}, "Yes"),
+    (BY.replace("June 2028", "December 2027"), {}, "No"), ("Are you currently pursuing a Bachelor's or Master's degree?", {"options": LEVELS}, LEVELS[0]),
+    ("Are you currently pursuing a Bachelor's degree?", {}, "Yes"), ("Are you currently pursuing a Master's degree?", {}, "No"),
+    ("This role is only for enrolled students. Are you currently enrolled in a school?", {}, "Yes"),
+    ("Please provide your date of availability.", {"kind": "text", "options": []}, "May 2027 to August 2027"),
+    (REFERRED, {"kind": "text", "options": []}, "N/A"),
+    ("How did you first hear about us before applying for this position?", {"options": ["LinkedIn", "Other - Job Site", "Other - Event"]}, "Other - Job Site"),
+    ("How did you hear about this job?", {"options": ["LinkedIn", "Careers Page", "Other"]}, "Careers Page"),
+    ("How did you hear about this job?", {"options": ["LinkedIn", "Indeed"]}, None)])
+def test_everyday_facts(label, kw, want):
+    assert daily(label, **kw) == want
+
+
+def test_the_major_can_come_from_setup(monkeypatch):
+    monkeypatch.setitem(STUDENT["education"][0], "degree", "Bachelor of Science")
+    assert daily(BY) is None
+    monkeypatch.setattr(meaning, "_setup", lambda: (*SETUP, ("What is your major?", "Computer Science")))
+    assert daily(BY) == "Yes"
+
+
+@pytest.mark.parametrize("label, kw", [
+    (STARTS.replace("12", "16"), {}), ("The internship starts in May 2027. Are you available for the full 13 weeks?", {}), (STARTS.replace("May or June", "March or April"), {}), (STARTS.replace("May or June", "July or August"), {}),
+    (STARTS.replace("available", "not available"), {}), (STARTS.replace("role?", "role in Berlin?"), {}),
+    (STARTS.replace("role?", "role at 60 hours per week?"), {}), (HYBRID.replace("this requirement", "this requirement without exceptions"), {}),
+    (HYBRID.replace("in-office attendance", "in-office attendance on weekends"), {}), (HYBRID, {"options": ["Yes, every day", "No"]}),
+    (BY.replace("Computer Science", "Nursing"), {}), (BY.replace("Bachelor", "Master"), {}), (BY.replace("will you", "will you or your spouse"), {}),
+    (BY.replace("institution", "institution with a 3.9 GPA"), {}), ("Are you currently pursuing a Bachelor's degree in Nursing?", {}),
+    ("Are you currently pursuing a second Bachelor's degree?", {}), ("Are you currently pursuing a degree?", {"options": ["Bachelor's (final year)", "Master's"]}),
+    ("This role is only for graduates. Are you currently enrolled in a graduate program?", {}),
+    ("Please provide your date of availability for an interview.", {"kind": "text", "options": []}),
+    ("Please provide the name of the employee who referred you", {"kind": "text", "options": []}), (REFERRED, {"kind": "textarea", "options": []}),
+    ("What type of engineering are you primarily interested in?", {"options": ["Backend", "Security"]}),
+    ("What is your preferred office location?", {"options": ["Seattle", "Remote"]})])
+def test_everyday_traps(label, kw):
+    assert daily(label, **kw) is None

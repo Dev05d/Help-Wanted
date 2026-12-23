@@ -1,0 +1,188 @@
+<!-- Shared by the fake pages: fake_site.py puts this where a page says <!--COMMON-->. -->
+<style>
+  body { font-family: sans-serif; max-width: 720px; margin: 20px auto; }
+  .field, fieldset { margin: 12px 0; position: relative; }
+  label, .label { display: block; }
+  .select__control { display: flex; border: 1px solid #999; padding: 4px; width: 420px; }
+  .select__value-container { display: flex; gap: 6px; flex: 1; }
+  .select__input { border: 0; width: 260px; }
+  .select__menu { position: absolute; z-index: 10; background: #fff; border: 1px solid #999; width: 430px; }
+  .select__option { padding: 3px 6px; cursor: pointer; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .yesno button[aria-pressed="true"] { background: #333; color: #fff; }
+  .required::after { content: " *"; }
+</style>
+<script>
+(() => {
+  const el = (tag, attrs = {}, text = '') => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text) e.textContent = text;
+    return e;
+  };
+
+  // A React-select look-alike: <div class="rs" data-id data-label data-options="a|b" [data-required] [data-typeahead]>
+  const combobox = (host) => {
+    const { id, label, options } = host.dataset;
+    const required = 'required' in host.dataset, typeahead = 'typeahead' in host.dataset;
+    host.className = 'field select';
+    host.appendChild(el('label', { for: id, id: id + '-label', class: 'label select__label' }, 
+                        label + (required ? '*' : '')));
+    const control = host.appendChild(el('div', { class: 'select__control' }));
+    const values = control.appendChild(el('div', { class: 'select__value-container' }));
+    const input = values.appendChild(el('div', { class: 'select__input-container' })).appendChild(el('input', {
+      id, type: 'text', role: 'combobox', class: 'select__input', autocomplete: 'off', 'aria-autocomplete': 'list',
+      'aria-expanded': 'false', 'aria-required': String(required) }));
+    let menu = null;
+    const close = () => {
+      if (menu) menu.remove();
+      menu = null;
+      input.value = '';
+      input.setAttribute('aria-expanded', 'false');
+    };
+    const pick = (text) => {
+      let shown = values.querySelector('.select__single-value');
+      if (!shown) shown = values.insertBefore(el('div', { class: 'select__single-value' }), values.firstChild);
+      shown.textContent = text;
+      input.dataset.value = text;
+      close();
+    };
+    const open = () => {
+      const words = input.value.toLowerCase().split(/[\s,]+/).filter(Boolean);
+      if (menu) menu.remove();
+      menu = host.appendChild(el('div', { class: 'select__menu' }));
+      input.setAttribute('aria-expanded', 'true');
+      if (typeahead && !words.length) { menu.appendChild(el('div', {}, 'Start typing...')); return; }
+      const list = menu.appendChild(el('div', { role: 'listbox', id: 'react-select-' + id + '-listbox' }));
+      const hits = options.split('|').filter((o) => words.every((w) => o.toLowerCase().includes(w)));
+      hits.forEach((o, i) => {
+        const opt = list.appendChild(el('div', { role: 'option', class: 'select__option',
+                                                 id: 'react-select-' + id + '-option-' + i }, o));
+        opt.addEventListener('mousedown', (e) => e.preventDefault());
+        opt.addEventListener('click', () => pick(o));
+      });
+      if (!hits.length) menu.appendChild(el('div', {}, 'No options'));
+    };
+    input.addEventListener('click', open);
+    input.addEventListener('input', open);
+    input.addEventListener('blur', close);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') close();
+      if (e.key === 'ArrowDown' && !menu) open();
+    });
+  };
+
+  const clean = (node) => node.textContent.replace(/\s+/g, ' ').trim();
+
+  const collect = () => {
+    const fields = {}, files = {}, missing = [];
+    const root = document.getElementById('application-form');
+    for (const i of root.querySelectorAll('input, textarea, select')) {
+      const key = i.name || i.id;
+      if (i.closest('.yesno')) continue;
+      let value;
+      if (i.type === 'file') {
+        value = i.files.length ? i.files[0].name : '';
+        if (value) files[key] = value;
+      } else if (i.type === 'radio') {
+        if (i.checked) fields[key] = clean(i.labels[0]);
+        continue;
+      } else if (i.type === 'checkbox' && i.hasAttribute('data-multi')) {
+        fields[key] = fields[key] || [];
+        if (i.checked) fields[key].push(clean(i.labels[0]));
+        continue;
+      } else if (i.type === 'checkbox') {
+        value = fields[key] = i.checked;
+      } else if (i.tagName === 'SELECT') {
+        value = fields[key] = i.value ? i.options[i.selectedIndex].text : '';
+      } else {
+        value = fields[key] = i.getAttribute('role') === 'combobox' ? i.dataset.value || '' : i.value;
+      }
+      if ((i.required || i.getAttribute('aria-required') === 'true') && !value) missing.push(key);
+    }
+    for (const g of root.querySelectorAll('.yesno')) {
+      const on = g.querySelector('button[aria-pressed="true"]');
+      if (on) fields[g.dataset.name] = on.textContent;
+    }
+    for (const g of root.querySelectorAll('[data-group]')) {
+      const v = fields[g.dataset.group];
+      if (g.hasAttribute('data-required') && (!v || !v.length)) missing.push(g.dataset.group);
+    }
+    return { fields, files, missing };
+  };
+
+  const alertBox = (text) => {
+    let box = document.getElementById('form-message');
+    if (!box) box = document.body.appendChild(el('div', { id: 'form-message', role: 'alert' }));
+    box.textContent = text;
+  };
+
+  const result = (action, offSite) => {
+    if (action === 'confirm') {
+      history.pushState({}, '', location.pathname + '/confirmation');
+      document.body.innerHTML = '<h1>Application submitted</h1><p>Thank you for applying. ' +
+        'We have received your application.</p>';
+    } else if (action === 'error') {
+      alertBox('There was a problem submitting your application. Please try again.');
+    } else if (action === 'captcha') {
+      document.body.prepend(el('iframe', { src: 'https://www.google.com/recaptcha/api2/bframe?k=fake', width: '400',
+                                           height: '580', title: 'recaptcha challenge' }));
+    } else if (action === 'redirect_off_site') {
+      location.href = offSite;
+    } else if (action === 'code') {
+      const box = document.getElementById('application-form').appendChild(el('fieldset', { id: 'security-code' }));
+      box.appendChild(el('legend', {}, 'Security code*'));
+      box.appendChild(el('p', {}, 'We sent a verification code to your email. Enter the 8 character security code.'));
+      for (let n = 0; n < 8; n++) box.appendChild(el('input', { id: 'security-input-' + n, type: 'text', maxlength: '1',
+                                                             size: '2', 'aria-label': 'Security code ' + (n + 1) }));
+    }
+  };
+
+  const post = (data) => fetch('/_submit', { method: 'POST', body: JSON.stringify(data) }).then((r) => r.json())
+    .then((r) => result(r.action, r.off_site));
+
+  const submit = () => {
+    if (document.getElementById('security-code')) {
+      const code = Array.from(document.querySelectorAll('#security-code input'), (i) => i.value).join('');
+      document.getElementById('security-code').remove();
+      post({ code });
+      return;
+    }
+    const { fields, files, missing } = collect();
+    if (missing.length) alertBox('Please complete the required fields: ' + missing.join(', '));
+    else {
+      const old = document.getElementById('form-message');
+      if (old) old.remove();
+      post({ fields, files });
+    }
+  };
+
+  window.__cookies = null;
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.rs').forEach(combobox);
+    document.addEventListener('change', (e) => {
+      if (e.target.type !== 'file') return;
+      const name = e.target.parentElement.querySelector('.file-name');
+      if (name) name.textContent = e.target.files.length ? e.target.files[0].name : '';
+    });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.cookies) {
+        window.__cookies = b.dataset.cookies;
+        document.getElementById('cookie-banner').remove();
+      } else if (b.closest('.yesno')) {
+        b.parentElement.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      } else if (b.id === 'add-education') {
+        const list = document.getElementById('education-list');
+        const n = list.children.length;
+        const block = list.appendChild(el('div', { class: 'education--form' }));
+        block.innerHTML = document.getElementById('education-template').innerHTML.replaceAll('__N__', String(n));
+        block.querySelectorAll('.rs').forEach(combobox);
+      } else if (b.hasAttribute('data-submit')) {
+        submit();
+      }
+    });
+  });
+})();
+</script>

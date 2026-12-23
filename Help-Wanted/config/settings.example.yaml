@@ -1,0 +1,77 @@
+# Run settings. `uv run jobagent init` copies this file to config/settings.yaml (git-ignored).
+
+term: Summer 2027          # the internship term you are applying for
+
+# Postings older than this are never screened or applied to (`jobagent mark <ID> next` overrides it for one job).
+max_age_days: 30
+
+# Companies to ignore completely (not screened, not applied to, not listed for manual applying). Whole-word match on
+# the company name ("Wing" matches "Wing LLC", not "Wingstop"). Optional `until`: the entry stops applying after it.
+blocked_companies: []
+#  - {name: Example Corp, reason: application limit reached}
+#  - {name: Another Co, reason: at most 4 applications per 30 days, until: 2027-01-15}
+
+resumes:
+  # Checked in order; the first type whose `titles` pattern matches the job title is used. The type without `titles` is
+  # used when no other fits. Files live in materials/. A missing file stops the job: another resume is never sent instead.
+  # A resume tailored for one job goes in materials/tailored/<job ID>.pdf and wins over the type.
+  Cyber:   {file: materials/Cyber.pdf, titles: '\b(cyber\w*|(?<!social )security|info[\s-]?sec|(?-i:SOC)|soc analyst|sec[\s-]?ops|devsecops|app[\s-]?sec|threats?|vulnerabilit(y|ies)|penetration|pen[\s-]?test\w*|incident response|grc|governance,? risk,? (and |& )?compliance|identity (and |& )access|iam)\b'}
+  SWE:     {file: materials/SWE.pdf, titles: '\b(software|swe|sde|developers?|back[\s-]?end|front[\s-]?end|full[\s-]?stack|devops|sre|site reliability|platform|infrastructure|mobile|ios|android|web|embedded|firmware|data engineer(ing)?|machine[\s-]learning|(ai|ml) engineer(ing)?)\b'}
+  Generic: {file: materials/Generic.pdf}
+
+sources:
+  simplify:
+    url: https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json
+    # the "Software Engineering" and "Data Science, AI & Machine Learning" sections of the Simplify README
+    categories: [Software, AI/ML/Data, Software Engineering, "Data Science, AI & Machine Learning"]
+  speedyapply:
+    url: https://raw.githubusercontent.com/speedyapply/2027-SWE-College-Jobs/main/README.md
+    section: "## 2027 USA SWE Internships"
+
+llm:
+  # ollama: a model on this computer (nothing leaves it). claude: your Claude plan, through the `claude` command:
+  # it sees your resume, education and the form questions, never your address, phone, legal or self-identification
+  # answers, and never your mail. No other provider, and never an automatic switch between the two.
+  use: ollama
+  ollama_model: qwen3.5:9b   # `ollama pull qwen3.5:9b` first
+  claude_model: sonnet
+  context: 32768       # tokens Ollama keeps in view; a longer prompt is refused, never silently cut
+  thinking: false      # let the local model reason before answering (slower)
+
+daily:
+  # `jobagent daily`: fetch new postings → rules → LLM screen → apply → daily_reports/YYYY-MM-DD.md
+  max_submissions: 20  # most real submissions per day
+  screen_limit: 200    # most JDs the LLM reads per day (last 24 hours first, the rest in the background while applying)
+  workers: 3           # parallel browsers
+  stats_since: ""     # cumulative report stats start here (YYYY-MM-DD; empty: first record)
+  scan_inbox: false    # true: also read the inbox for assessments and interviews (email text goes to the model)
+  backlog_workers: 2   # LLM threads screening older postings while applying (fewer, so today's jobs come first)
+
+screening:
+  per_run: 60          # most JDs the LLM reads per run (newest first)
+  workers: 5           # parallel JD fetches (the model still answers one request at a time)
+  jd_max_chars: 24000  # longer JDs are cut
+  max_attempts: 3      # retries on fetch / LLM errors
+
+applying:
+  mode: dry_run        # dry_run: fill the form, screenshot, stop before Submit; submit: allow real submission
+                       # a run really submits only with both `mode: submit` here and --submit on the command
+  batch_size: 20       # `jobagent apply --submit` stops after this many submissions
+  workers: 1           # parallel browsers; 1 fills one form at a time
+  essays: draft         # by_hand: a form with an essay question is left to you (manual_apply.md); draft: the model drafts it for approval
+  accept_policies: false # true: agree to privacy, data, GDPR, arbitration and NDA notices on every form without asking
+  simple_answers: false  # true: fill everyday facts from setup in any wording (degree, enrollment, availability, relocation...)
+  match_meaning: false # true: the same for work authorization, sponsorship, 18 or older and your location
+                       # (apply/meaning.py). Essays, preferences and export-control questions are always asked
+  max_per_day: 10      # hard limit on Submit clicks a day, confirmed or not (0: none)
+  max_attempts_per_batch: 100   # most jobs tried per batch, so a run of failures can't go on forever
+  max_refills: 6       # when the queue runs dry, screen this many more rounds (screening.per_run each)
+  max_failures: 3      # a job that failed this many times in applications.csv is not tried again
+  headless: true       # false: show the browser windows
+  timezone: America/Chicago     # the browser's time zone (IANA name)
+  accounts_in_dry_run: false    # may a dry run sign in on Workday (submit runs may, with credentials.txt); accounts are never created
+  # Sites that need an account / emailed code, or refuse automation: listed for manual applying, no browser opened.
+  unsupported: [oracle, icims, tiktok, amazon, google, smartrecruiters, successfactors]
+  # Companies you applied to outside the agent (not in applications.csv): their new postings are listed for you to
+  # decide instead of being applied to.
+  hold_companies: []
