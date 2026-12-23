@@ -135,3 +135,44 @@ def test_a_second_window_finds_everything_saved_already(_data, capsys):
     (_data / "dashboard-answers.json").write_text(json.dumps(items), encoding="utf-8")
     assert dashboard.take(_data / "dashboard-answers.json", ask=meanwhile("yes")) == (0, 0)
     assert answers() == {WORK: "Yes", SPONSOR: "No"} and "0 still waiting" in capsys.readouterr().out
+
+
+HERE, GROUP = "Have you previously worked here?", "Have you ever been employed by us or any of our subsidiaries?"
+
+
+@pytest.mark.parametrize("source, value", [("none", ""), ("setup answers", "No")])
+@pytest.mark.parametrize("label, company, others, ready", [
+    (HERE, "Example Robotics", [], True), (GROUP, "Example Robotics", [], True),
+    (HERE, "Acme Cloud, Inc.", [], False), (HERE, "Initech", [], False),              # on a resume
+    (HERE, "Harbor Diner", ["Harbor Diner"], False),                                  # an employer that isn't on one
+    (GROUP, "Acme Robotics", [], False), (HERE, "Acme Robotics", [], True)])          # maybe the same group
+def test_a_saved_no_is_not_offered_at_a_past_employer(_data, monkeypatch, label, company, others, ready, source, value):
+    profile = {**config.profile(), "other_employers": others}
+    monkeypatch.setattr(config, "profile", lambda: profile)
+    q = ask(label, value=value, source=source, company=company)
+    assert dashboard.export()[0]["ready"] is ready
+    assert take(_data, [{"id": q, "answer": "saved", "scope": "company"}]) == ((1, 0) if ready else (0, 1))
+    assert answers() == ({label: "No"} if ready else {})
+
+
+def test_a_saved_yes_is_offered_at_a_past_employer(_data):
+    profile = {**config.profile(), "defaults": {**config.profile()["defaults"], "previously_worked_here": "Yes"}}
+    ask(HERE, company="Acme Cloud")
+    assert dashboard.saved_answer(approvals.pending()[0], profile) == "Yes"
+
+
+@pytest.mark.parametrize("readable", ["SWE", "Cyber", None])
+def test_every_resume_is_checked_and_one_that_cannot_be_read_stops_it(_data, monkeypatch, readable):
+    """The page doesn't know which resume a job uses. Here only one of the three can be read."""
+    from jobagent.apply import answers as planner
+    monkeypatch.setattr(planner, "structured_resume", lambda kind: {"experience": []} if kind == readable else None)
+    ask(HERE, company="Example Robotics")
+    assert dashboard.saved_answer(approvals.pending()[0], config.profile()) is None
+
+
+def test_a_job_on_only_one_resume_counts(_data, monkeypatch):
+    from jobagent.apply import answers as planner
+    monkeypatch.setattr(planner, "structured_resume",
+                        lambda kind: {"experience": [{"company": "Quiet Harbor"}] if kind == "Generic" else []})
+    ask(HERE, company="Quiet Harbor")
+    assert dashboard.saved_answer(approvals.pending()[0], config.profile()) is None

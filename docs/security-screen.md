@@ -65,7 +65,7 @@ Qwen stays the default. Both wrote "0" or "No" for things the resume doesn't men
 
 **Still open, all planned for later:** A22 (answers and screenshots are stored as plain files), A31, A32 and A33.
 
-**Not proven yet:** nothing has run on a real employer's page. The complete runs used copies of a Greenhouse and an Ashby form made for the tests (`test_end_to_end.py`). Workday has no complete run.
+**Proven on real pages so far:** Greenhouse forms were filled, checked and sent, and their confirmation pages were recognised. Ashby forms were filled in dry runs, but none has been sent. Workday has no complete run. The program has never typed an emailed code on a real form.
 
 ## 1. Verdict (phase 0)
 
@@ -269,6 +269,8 @@ The English version is in `Help-Wanted/`, uncommitted. The original checkout is 
 ## 9. Dashboard page (2026-12-21)
 
 The review page is a private artifact, so its contents are stored on claude.ai. `dashboard.py` decides what goes there: employers' questions, suggestions that aren't private, job names and the build plan. Work authorization, export control, clearance, convictions, work history, address, age and self-identification questions are sent without any answer. Answers coming back can only answer a waiting question; a private value from the page is refused, and "use my saved answer" is saved only after a typed yes in the terminal. Tested in `test_dashboard.py`, with a rehearsal on a copy of the data.
+
+**Fixed 2026-12-23:** "use my saved answer" could offer a saved "No" to "have you worked here before?" at a past employer, because it skipped the check the form filler makes. It now checks every resume and `other_employers`, and offers nothing if a resume can't be read. Tested in `test_dashboard.py`; the tests fail without the fix. No wrong answer had been saved or sent.
 
 ## 10. Matching questions by meaning (2026-12-21)
 

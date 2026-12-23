@@ -171,7 +171,8 @@ def test_a_stopped_program_leaves_the_job_as_maybe_sent(world, applicant):  # no
 
 @pytest.mark.parametrize("typed", [True, False])
 def test_a_real_submit_waits_for_the_applicant_to_type_the_code(world, applicant, monkeypatch, typed):  # noqa: F811
-    """The program clicks Submit, but a code that confirms a person is only ever typed by that person."""
+    """Without Gmail set up (mailbox=None), the program clicks Submit and leaves the emailed code to the applicant. With Gmail it
+    types the code itself: see _submit in runner.py."""
     row = _ready(world, "greenhouse_simple")
     world.site.after_submit = "code"
     context, codes = runner.ApplyContext, []

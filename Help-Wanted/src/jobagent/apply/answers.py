@@ -16,6 +16,7 @@ from pypdf import PdfReader
 
 from .. import approvals, config, degrees
 from ..llm import LLM
+from ..resume import keys as resume_keys
 from ..resume import of as resume_key
 from ..resume import source as resume_source
 from ..resume import structured as structured_resume
@@ -566,12 +567,13 @@ def _job(row) -> tuple[str, str, str]:
     return get("company"), get("title"), get("id")
 
 
-def _worked_there(row, profile: dict | None = None, group: bool = False) -> bool:
+def _worked_there(row, profile: dict | None = None, group: bool = False, data: dict | None = None) -> bool:
     """The parsed resume lists this company as an employer, or profile.yaml does (other_employers: jobs that aren't on
     the resume; a longer or shorter form of the name counts, since the applicant is then only asked).
 
     `group`: the question also covers subsidiaries and affiliates, so an employer whose name starts with the same word
-    counts too. The exact name alone would let "No" through at a sister company of a listed employer."""
+    counts too. The exact name alone would let "No" through at a sister company of a listed employer.
+    `data`: a parsed resume to look at instead of the row's own."""
     bare = lambda c: _LEGAL_SUFFIX.sub("", norm(c))  # noqa: E731
     company = bare(_job(row)[0])
     if not company:
@@ -579,11 +581,27 @@ def _worked_there(row, profile: dict | None = None, group: bool = False) -> bool
     listed = [str(o) for o in (profile or {}).get("other_employers") or [] if bare(str(o))]
     if any(f" {bare(o)} " in f" {company} " or f" {company} " in f" {bare(o)} " for o in listed):
         return True
-    jobs = [str(j.get("company", "")) for j in (structured_resume(resume_key(row)) or {}).get("experience") or []]
+    data = structured_resume(resume_key(row)) if data is None else data
+    jobs = [str(j.get("company", "")) for j in (data or {}).get("experience") or []]
     if any(company in (bare(j), bare(re.split(r"\s*—\s*|\s+-\s+", j)[0])) for j in jobs):
         return True
     first = lambda c: next(iter(bare(c).removeprefix("the ").split()), "")  # noqa: E731
     return group and any(first(e) == first(company) for e in listed + jobs)
+
+
+def _denies_a_past_job(f: dict, value) -> bool:
+    first = value[0] if isinstance(value, list) and value else value
+    denies = first is False or isinstance(first, str) and norm(first).split(" ")[0] == "no"
+    return denies and legal.category(f.get("label", ""), f.get("options") or ()) == "history"
+
+
+def no_may_be_wrong(f: dict, value, profile: dict, company: str) -> bool:
+    """A "No" to "have you worked here?" that some resume or other_employers speaks against. For when nobody knows which
+    resume the job uses: every one is checked, and one that can't be read counts as speaking against it."""
+    if not _denies_a_past_job(f, value):
+        return False
+    resumes, group = [structured_resume(kind) for kind in resume_keys()], legal.names_group(f.get("label", ""))
+    return not resumes or any(data is None or _worked_there({"company": company}, profile, group, data) for data in resumes)
 
 
 def legal_answer(f: dict, profile: dict, row, fields: list[dict] | None = None):
@@ -592,10 +610,7 @@ def legal_answer(f: dict, profile: dict, row, fields: list[dict] | None = None):
     value = legal.answer(f, profile, _job(row)[0])
     if value is None and fields is not None:
         value = legal.whole_address(f, profile, [other for other in fields if other is not f])
-    first = value[0] if isinstance(value, list) and value else value
-    denies = first is False or isinstance(first, str) and norm(first).split(" ")[0] == "no"
-    if denies and legal.category(f.get("label", ""), f.get("options") or ()) == "history" \
-            and _worked_there(row, profile, legal.names_group(f.get("label", ""))):
+    if _denies_a_past_job(f, value) and _worked_there(row, profile, legal.names_group(f.get("label", ""))):
         return None
     return value
 

@@ -44,7 +44,7 @@ It answers from facts you give it, every run is a dry run unless you ask otherwi
 
 | System | Status |
 |---|---|
-| Greenhouse | Fills and submits. When it asks for an emailed code to confirm you are a person, the window waits 15 minutes for you to type it. |
+| Greenhouse | Fills and submits. It may ask for an emailed code to confirm you are a person. **If Gmail is set up in `.env`, `apply --submit` reads that code from your inbox and types it for you.** If not, the window waits 15 minutes for you to type it. With `handover`, you always type it yourself. |
 | Ashby | Fills and submits. |
 | Workday | Fills and submits. Signs in with `credentials.txt` to an account you already made; it never creates one. |
 | Everything else, including Lever, Oracle and iCIMS | Never opened or filled. Listed for manual applying. |
@@ -57,7 +57,7 @@ The exact addresses are in `src/jobagent/sites.py`. The browser stops if a page 
 - [uv](https://docs.astral.sh/uv/), which also installs Python 3.11+.
 - [Ollama](https://ollama.com) with a downloaded model. No other provider works, except your own Claude plan through the `claude` command. Claude never gets your address, phone, legal or self-identification answers, or your mail.
 - Your resumes as text PDFs (not scans). `.docx` files are not used.
-- Optional: a **Gmail** address with an [app password](https://support.google.com/accounts/answer/185833), for verification codes and confirmation emails.
+- Optional: a **Gmail** address with an [app password](https://support.google.com/accounts/answer/185833), for verification codes and confirmation emails. Leave it out if you want to type those codes yourself.
 - Optional: the email and password of **Workday** accounts you created yourself.
 
 ## Setup

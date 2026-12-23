@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 from . import approvals, config
-from .apply import legal
+from .apply import answers, legal
 
 PRIVATE = {"secret", "export", "clearance", "record", "authorization", "history", "identity", "address"}
 SAVED, VALUE = "saved", "value"
@@ -78,7 +78,7 @@ def saved_answer(entry: dict, profile: dict):
         value = entry["value"]
     if value in (None, "", []) and "authorization" in kinds:
         value = _work_fact(entry, profile)
-    if value in (None, "", []):
+    if value in (None, "", []) or answers.no_may_be_wrong(_field(entry), value, profile, entry["company"]):
         return None
     if entry["kind"] == "checkbox" and entry["options"] and isinstance(value, str):
         value = [value]
