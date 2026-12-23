@@ -16,6 +16,7 @@ from ..db import DB
 from ..rules import canonical_key, coop_title, is_us_location
 
 PAGE = 100
+GROUPS = ("ready", "held", "submitted", "unscreened", "dropped")
 RECENT = 12
 ESSAYS = (reasons.ESSAY, reasons.ESSAY_NO_AI)
 KEPT = (*ESSAYS, reasons.COVER_LETTER)
@@ -106,13 +107,13 @@ def _locations(job) -> list[str]:
 
 def _status(job, group: str, kind: str, how: str) -> str:
     if group == "submitted":
-        return "Submitted automatically" if how == "automatic" else "Submitted by you"
+        return "Sent by the program" if how == "automatic" else "Sent by you"
     if group == "held":
         return KINDS[kind][2]
     if group == "ready":
         return "Ready"
     if group == "unscreened":
-        return "Screening failed, will retry" if job["stage"] == "error" else "Not screened yet"
+        return "Check failed, will retry" if job["stage"] == "error" else "Not checked yet"
     if not job["active"]:
         return "Closed"
     if reasons.has(job["reason"], reasons.TOO_OLD):
@@ -122,7 +123,7 @@ def _status(job, group: str, kind: str, how: str) -> str:
     places = _locations(job)
     if places and not any(map(is_us_location, places)):
         return "Not in the U.S."
-    return {"skip": "Screened out", "duplicate": "Duplicate", "done": "Already handled"}.get(job["stage"], "Filtered out")
+    return {"skip": "Not a match", "duplicate": "Duplicate", "done": "Already handled"}.get(job["stage"], "Not a match")
 
 
 class _Jobs:
@@ -133,6 +134,9 @@ class _Jobs:
         self.latest = {a["job_id"]: a for a in _query(conn, _LATEST)}
         self.auto = {a["job_id"]: a for a in _query(
             conn, "SELECT id, job_id, at FROM attempts WHERE mode = 'submit' AND status = 'submitted' ORDER BY id")}
+        for jid, a in self.latest.items():   # the program clicked Submit, and the owner confirmed it later
+            if a["mode"] == "submit" and a["status"] in ("unconfirmed", "submitting"):
+                self.auto.setdefault(jid, a)
         waiting = _waiting()
         self.places = {r["id"]: _place(r, self.latest.get(r["id"]), waiting) for r in self.rows}
         self.by_id = {r["id"]: r for r in self.rows}
@@ -155,7 +159,7 @@ class _Jobs:
         return {"id": jid, "company": row["company"], "title": row["title"], "url": row["url"], "system": row["ats"],
                 "locations": _locations(row), "posted": posted, "stage": row["stage"], "reason": _clean(why),
                 "resume": row["resume"] or "", "fit": row["fit"], "group": group, "status": _status(row, group, kind, how),
-                "how": how, "last": {k: last[k] for k in ("at", "mode", "status")} if last else None}
+                "how": how, "kind": kind, "last": {k: last[k] for k in ("at", "mode", "status")} if last else None}
 
     def held(self, kind: str) -> list:
         return [r for r in self.rows if self.places[r["id"]] == ("held", kind)]
@@ -196,9 +200,11 @@ def overview() -> dict:
             "run": _run_settings(), "last_fetch": (fetched[0][0] if fetched else "") or ""}
 
 
-def jobs(group: str = "", system: str = "", q: str = "", page: int = 1) -> dict:
-    if group not in ("", "ready", "held", "submitted", "unscreened", "dropped"):
+def jobs(group: str = "", system: str = "", q: str = "", page: int = 1, sort: str = "newest") -> dict:
+    if group not in ("", *GROUPS):
         raise ValueError("unknown group")
+    if sort not in ("newest", "fit"):
+        raise ValueError("sort must be newest or fit")
     try:
         page = int(page)
     except (TypeError, ValueError):
@@ -208,11 +214,16 @@ def jobs(group: str = "", system: str = "", q: str = "", page: int = 1) -> dict:
     with _db() as conn:
         all_jobs = _Jobs(conn)
     needle = str(q or "").strip().casefold()
-    found = [r for r in all_jobs.rows
-             if (not group or all_jobs.places[r["id"]][0] == group) and (not system or r["ats"] == system)
+    match = [r for r in all_jobs.rows if (not system or r["ats"] == system)
              and (not needle or any(needle in s.casefold() for s in (r["company"], r["title"], *_locations(r))))]
+    counts = {**dict.fromkeys(GROUPS, 0), "all": len(match)}  # per tab, for the same search
+    for r in match:
+        counts[all_jobs.places[r["id"]][0]] += 1
+    found = [r for r in match if not group or all_jobs.places[r["id"]][0] == group]
+    if sort == "fit":
+        found.sort(key=lambda r: -1 if r["fit"] is None else r["fit"], reverse=True)  # stable: newest first within a score
     pages = max(1, -(-len(found) // PAGE))
-    return {"total": len(found), "page": page, "pages": pages, "systems": sorted({r["ats"] for r in all_jobs.rows}),
+    return {"total": len(found), "page": page, "pages": pages, "groups": counts, "systems": sorted({r["ats"] for r in all_jobs.rows}),
             "jobs": [all_jobs.job(r) for r in found[(page - 1) * PAGE:page * PAGE]]}
 
 
@@ -238,7 +249,9 @@ def _list(text: str | None) -> list:
 
 
 def _answers(attempt) -> list[dict]:
-    return [{k: str(a.get(k) if a.get(k) is not None else "") for k in ("label", "value", "basis", "error")}
+    def text(value) -> str:
+        return ", ".join(map(str, value)) if isinstance(value, list) else "" if value is None else str(value)
+    return [{k: text(a.get(k)) for k in ("label", "value", "basis", "error")}
             for a in _list(attempt["answers"]) if isinstance(a, dict)]
 
 

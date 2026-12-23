@@ -74,5 +74,29 @@ src/jobagent/ui/static/        index.html, style.css, app.js (no libraries, no b
 
 `question` = `{id, company, jobs: [{job_id, title}], label, kind, options: [str], scopes: ["general"|"company"|"job"], suggestion, source, legal: bool}`. The value to send back is a string, a list for `checkbox` with options, and "yes" or "no" for `checkbox_single`. Legal questions show the saved answer as a suggestion but are never preselected.
 
-## Look
-The name is the brief: a "Help Wanted" sign and the classified ads. The name is in a soft, rounded font at normal weight, warm white on a charcoal bar (owner, 2026-12-23: friendlier, not red or bold). Everything else is a plain working tool: white page, black text, dense tables with hairline rules, like ad columns. Red is kept for things that need the owner; submitted is marked in a dark green word, not a pill. System fonts only (`"Nimbus Sans Narrow", "Arial Narrow", "Liberation Sans Narrow"` for headings, `Comfortaa` or the computer's rounded font for the name; Helvetica or Arial for text). Follows the computer's light or dark setting. No gradients, no shadows, no icons, no emoji, no rows of number cards. Works from 380 px wide up, and by keyboard.
+## Look and use (second version, 2026-12-23)
+The owner found the first version stern: "make the UI nicer to look at and more intuitive", after asking for a friendlier name that isn't red or bold.
+
+**Idea:** a tidy noticeboard. Calm grey-blue page, white panels, dark blue-grey text, and one marigold accent, the colour of a paper note, for the next thing to do. Green means sent. Red is only for errors. Rounded font for the name and headings, a plain readable one for text, sentence case everywhere, nothing in capitals. Panels have a thin border and no shadow. No gradients, no emoji, no icons that need guessing. Light and dark.
+
+**How it works for the person using it:**
+- Every page starts with one sentence that says what it is for, and has one clear main button at most.
+- The side menu shows counts, so what needs the owner is visible from everywhere. On a phone it is behind a Menu button.
+- A job looks the same in every list: title, company and place, how long ago it was posted, and a status in plain words. The whole title is the link; the posting link is always at the same place.
+- Questions come one at a time, with how many are left. Legal ones are marked and never filled in ahead.
+- Long reasons, old attempts and technical details are folded away until asked for.
+- Anything that can't be undone, or could send something twice, asks first.
+
+| Menu | Address | Holds |
+|---|---|---|
+| Home | `#/home` | What needs the owner, where the jobs stand, what happened lately |
+| Needs you | `#/needs?tab=` `questions`, `essay`, `check_inbox`, `unsure`, `cover_letter`, `manual` | Everything held, by kind |
+| All jobs | `#/jobs?group=&system=&q=&sort=&page=`, `#/job/ID` | Search, tabs with counts, one page per job |
+| Sent | `#/sent` | Automatic, by the owner, unclear |
+| Resumes, Tests, Progress, Settings | `#/resumes`, `#/tests`, `#/progress`, `#/settings` | As before |
+
+Old addresses (`overview`, `held`, `questions`, `submitted`) lead to the new ones.
+
+**Files:** `core.js` (building blocks, requests, the running job), `app.js` (menu and addresses), and one module per page: `home.js`, `needs.js`, `jobs.js`, `job.js`, `sent.js`, `resumes.js`, `tests.js`, `progress.js`, `settings.js`. Still no libraries and nothing from the network.
+
+**Added to the data:** each `job` has `kind` (the held kind, or ""). `GET /api/jobs` takes `sort` (`newest` or `fit`) and answers `groups: {ready, held, submitted, unscreened, dropped, all}`, the count per tab for the same search and system.

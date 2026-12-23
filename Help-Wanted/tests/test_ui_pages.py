@@ -84,58 +84,98 @@ def page(browser, site):
 
 
 def go(page, view, text):
-    page.evaluate("(h) => { location.hash = h }", f"#/{view}")
-    page.locator("main", has_text=text).wait_for(timeout=5000)
+    page.locator("main h1").wait_for(timeout=5000)
+    page.evaluate("(h) => { document.querySelector('main h1').dataset.old = 1; location.hash = h }", f"#/{view}")
+    page.locator("main:has(h1:not([data-old]))", has_text=text).wait_for(timeout=5000)   # the new page, not the one before it
     return page.locator("main").inner_text()
 
 
-def test_every_section_opens_and_hostile_text_stays_text(page, site):
-    page.locator("main", has_text="Ready to apply").wait_for()
+def test_every_page_opens_and_hostile_text_stays_text(page, site):
+    page.locator("main", has_text="What needs you").wait_for()
     assert "key=" not in page.url
-    for view, text in (("jobs", "5 jobs"), ("held", "Check your inbox"), ("submitted", "Sent automatically (1)"), ("questions", "Why us?"),
-                       ("tests", "Essay Co"), ("resumes", "materials/SWE.pdf"), ("progress", "1 of 2 done"), ("settings", "Workday"),
-                       ("overview", "Latest activity")):
-        assert "Something went wrong" not in go(page, view, text)
+    for view, text in (("jobs", "5 jobs"), ("needs?tab=check_inbox", "Inbox Co"), ("needs?tab=essay", "Why us?"), ("sent", "Sent by the program"),
+                       ("tests", "Essay Co"), ("resumes", "SWE.pdf"), ("progress", "1 of 2 requirements done"), ("settings", "Workday"),
+                       ("home", "Where your jobs stand")):
+        assert "Try again" not in go(page, view, text)
     assert HOSTILE in go(page, "jobs?group=ready", "2 jobs")
-    assert HOSTILE in go(page, f"job/{site.jobs['Sent Co']}", "your setup")
+    assert HOSTILE in go(page, f"job/{site.jobs['Sent Co']}", "Your setup")
+    page.locator("main img").scroll_into_view_if_needed()
     assert page.locator("main img").count() == 1 and page.locator("main img").evaluate("(i) => i.decode().then(() => i.naturalWidth)") == 1
     assert "run" != page.title()
+
+
+def test_old_addresses_lead_to_the_new_pages(page):
+    for old, heading in (("overview", "Home"), ("submitted", "Sent"), ("held?kind=essay", "Essays"), ("questions", "Questions"), ("nonsense", "Home")):
+        page.evaluate("(h) => { location.hash = h }", f"#/{old}")
+        page.get_by_role("heading", level=1, name=heading, exact=True).wait_for(timeout=5000)
+
+
+def test_questions_come_one_at_a_time_and_a_legal_one_is_never_filled_in(page, site):
+    ask = lambda label, options, value, source, company="Ready Co": approvals.propose(
+        {"label": label, "kind": "radio", "options": options}, company, "Intern", site.jobs["Ready Co"], value, source)
+    ask("Which office do you prefer?", ["Austin", "Boston"], "Austin", "model")
+    ask("Are you legally authorized to work in the United States?", ["Yes", "No"], "Yes", "setup answers")
+    go(page, "needs?tab=questions", "Question 1 of 2")
+    texts = {}
+    for _ in range(2):
+        heading = page.locator(".needs-question").inner_text()
+        texts[heading] = page.locator("main input:checked").count()
+        assert page.locator(".needs-question").count() == 1
+        page.get_by_role("button", name="Later").click()
+    assert texts == {"Which office do you prefer?": 1, "Are you legally authorized to work in the United States?": 0}
+    assert len(approvals.pending()) == 2   # putting a question off changes nothing
 
 
 def test_a_question_is_answered_on_the_page(page, site):
     label = "Which office do you prefer?"
     approvals.propose({"label": label, "kind": "radio", "options": ["Austin", "Boston"]}, "Ready Co", "Intern", site.jobs["Ready Co"], "", "none")
-    go(page, "questions", label)
-    save = page.get_by_role("button", name="Save answer")
+    go(page, "needs?tab=questions", label)
     page.get_by_label("Boston").check()
-    assert save.is_disabled()   # how widely it may be used isn't chosen yet
-    page.get_by_label("This company").check()
+    save = page.get_by_role("button", name="Save and next")
     save.click()
-    page.get_by_text("Done. No questions are waiting.").wait_for()
+    page.locator(".note.bad", has_text="use this answer again").wait_for()   # how widely it may be used isn't chosen yet
+    assert len(approvals.pending()) == 1
+    page.get_by_label("Only for Ready Co").check()
+    save.click()
+    page.get_by_role("heading", name="All done, thank you").wait_for()
     assert approvals.pending() == []
     assert [(a["value"], a["scope"]) for a in json.loads((config.DATA_DIR / "approved.json").read_text())["items"]] == [("Boston", "company")]
 
 
+def test_search_finds_jobs_while_typing_and_back_brings_the_list_again(page, site):
+    go(page, "jobs", "5 jobs")
+    page.get_by_label("Search company, title or place").press_sequentially("sent")
+    page.locator("main", has_text="1 job").get_by_role("link", name="Sent Co intern", exact=True).wait_for()
+    page.locator(".jobs .job").nth(1).wait_for(state="detached")
+    assert page.evaluate("location.hash") == "#/jobs?q=sent"
+    page.get_by_role("link", name="Sent Co intern", exact=True).click()
+    page.get_by_role("heading", level=1, name="Sent Co intern").wait_for()
+    page.go_back()
+    page.get_by_role("heading", level=1, name="All jobs").wait_for()
+    assert page.get_by_label("Search company, title or place").input_value() == "sent" and page.locator(".jobs .job").count() == 1
+
+
 def test_the_workday_password_is_saved_and_never_shown(page, site):
-    go(page, "settings", "No password is saved yet")
+    go(page, "settings", "No password yet")
     form = page.locator("section", has=page.get_by_role("heading", name="Workday"))
-    form.get_by_label("Email").fill("alex@example.com")
-    form.get_by_label("New password", exact=True).fill(PASSWORD)
-    form.get_by_label("New password again").fill(PASSWORD)
+    form.get_by_label("Email", exact=True).fill("alex@example.com")
+    form.get_by_label("New password").fill(PASSWORD)
+    form.get_by_label("Type it again").fill(PASSWORD)
     form.get_by_role("button", name="Save Workday settings").click()
     form.get_by_text("Workday settings saved.").wait_for()
     assert accounts._workday() == ("alex@example.com", PASSWORD) and accounts.read()["workday"]["create_accounts"] is False
-    assert "A password is saved" in form.inner_text()
+    assert "Password saved" in form.inner_text()
     assert page.evaluate("[...document.querySelectorAll('input')].every((i) => i.type !== 'password' || i.value === '')")
     page.reload()
-    page.locator("main", has_text="A password is saved").wait_for()
+    page.locator("main", has_text="Password saved").wait_for()
     assert PASSWORD not in page.content() and PASSWORD not in page.evaluate("fetch('/api/settings').then((r) => r.text())")
 
 
 def test_a_job_that_may_be_sent_already_is_not_queued_with_one_click(page, site):
     go(page, f"job/{site.jobs['Inbox Co']}", "Put back in the queue")
+    assert page.locator("main button").all_inner_texts()[0] == "It was sent"   # deciding comes before anything else
     page.get_by_role("button", name="Put back in the queue").click()
-    page.get_by_text("may already have been sent").wait_for()
+    page.get_by_text("may already have been sent. Check your inbox first").wait_for()
     db = DB(config.DB_PATH)
     assert db.get(site.jobs["Inbox Co"])["stage"] == "manual"
     page.get_by_role("button", name="Yes, it was not sent").click()
@@ -147,9 +187,9 @@ def test_a_job_that_may_be_sent_already_is_not_queued_with_one_click(page, site)
 def test_nothing_on_a_job_page_submits(page, site, monkeypatch):
     started = []
     monkeypatch.setattr(runs, "start_dry_run", lambda *a: started.append(a))
-    go(page, f"job/{site.jobs['Ready Co']}", "What you can do")
+    go(page, f"job/{site.jobs['Ready Co']}", "Record a decision")
     names = page.locator("main button").all_inner_texts()
-    assert names == ["Dry run", "Put back in the queue", "Make it next in line", "Skip for good", "I applied by hand"]
-    page.get_by_role("button", name="Dry run").click()
-    page.get_by_text("Dry run started").wait_for()
+    assert names == ["Try a practice run", "I applied myself", "Put back in the queue", "Do this one next", "Never apply"]
+    page.get_by_role("button", name="Try a practice run").click()
+    page.get_by_text("Practice run started").wait_for()
     assert started == [(site.jobs["Ready Co"], False, "Ready Co: Ready Co intern")]

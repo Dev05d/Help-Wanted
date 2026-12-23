@@ -36,6 +36,10 @@ def add(company, title="Software Intern", stage="eligible", reason="", active=Tr
     return job_id(url)
 
 
+def job_id_of(company):
+    return next(j["id"] for j in data.jobs(q=company)["jobs"])
+
+
 def attempt(jid, status, mode="dry_run", reason="", answers=(), shots=()):
     db = DB(config.DB_PATH)
     db.add_attempt(jid, mode, status, reason, list(answers), list(shots), "")
@@ -49,7 +53,7 @@ def ask(jid, label, kind="radio", options=YN, value="", source="none"):
 def test_every_group_and_held_kind():
     want = {}
     want[add("Ready Co")] = ("ready", "Ready")
-    want[add("New Co", stage="new")] = ("unscreened", "Not screened yet")
+    want[add("New Co", stage="new")] = ("unscreened", "Not checked yet")
     want[add("Manual Co", stage="manual", reason="NO_OPTION: no such option")] = ("held", "Apply by hand")
     want[add("Unsure Co", stage="unsure")] = ("held", "Needs a look")
     want[add("Cover Co", stage="skip", reason=f"{reasons.COVER_LETTER}: required")] = ("held", "Needs a cover letter")
@@ -111,7 +115,11 @@ def test_automatic_and_by_hand():
     assert [i["job"]["id"] for i in out["unclear"]] == [unsure]
     counts = data.overview()["counts"]
     assert (counts["submitted"], counts["automatic"], counts["by_hand"]) == (3, 1, 2)
-    assert data.job(robot)["job"]["how"] == "automatic" and data.job(own)["job"]["status"] == "Submitted by you"
+    assert data.job(robot)["job"]["how"] == "automatic" and data.job(own)["job"]["status"] == "Sent by you"
+
+    data.mark(unsure, "applied")   # the program clicked Submit; the owner only found the confirmation
+    assert data.job(unsure)["job"]["how"] == "automatic"
+    assert unsure in {i["job"]["id"] for i in data.submissions()["automatic"]}
 
 
 def test_search_paging_and_unknown():
@@ -123,10 +131,16 @@ def test_search_paging_and_unknown():
     assert [j["company"] for j in data.jobs(q="%")["jobs"]] == ["Percent % Co"]
     assert [j["company"] for j in data.jobs(q="_")["jobs"]] == ["Under_score Co"]
     assert [j["company"] for j in data.jobs(q="boise")["jobs"]] == ["Plain Co"]
+    assert data.jobs(q="co", group="ready")["groups"] == {"all": 3, "ready": 3, "held": 0, "submitted": 0, "unscreened": 0, "dropped": 0}
+    db = DB(config.DB_PATH)
+    db.update(job_id_of("Plain Co"), fit=90)
+    db.update(job_id_of("Under_score Co"), fit=40)
+    db.close()
+    assert [j["company"] for j in data.jobs(group="ready", sort="fit")["jobs"]] == ["Plain Co", "Under_score Co", "Percent % Co"]
     second = data.jobs(page=2)
     assert (second["total"], second["pages"], len(second["jobs"])) == (104, 2, 4)
     assert data.jobs(system="greenhouse", group="ready")["total"] == 3 and second["systems"] == ["greenhouse"]
-    for bad in ({"page": "x"}, {"page": 0}, {"group": "everything"}):
+    for bad in ({"page": "x"}, {"page": 0}, {"group": "everything"}, {"sort": "company"}):
         with pytest.raises(ValueError):
             data.jobs(**bad)
     with pytest.raises(LookupError):
@@ -166,13 +180,13 @@ def test_job_detail_tests_and_screenshots(home, tmp_path):
     (shots / "note.txt").write_text("x")
     jid = add("Shot Co")
     attempt(jid, "failed", shots=[])
-    attempt(jid, "dry_run", answers=[{"label": "Name", "value": "Alex", "basis": "profile", "error": None},
+    attempt(jid, "dry_run", answers=[{"label": "Name", "value": ["Alex", "Al"], "basis": "profile", "error": None},
                                      {"label": "City", "value": "x", "basis": "model", "error": "no option"}],
             shots=[str(shots / "ok.png"), str(shots / "link.png"), str(shots / "../../../../secret.png"),
                    str(shots / "note.txt"), str(shots / "gone.png")])
 
     first = data.job(jid)["attempts"][0]
-    assert first["screenshots"] == 5 and first["answers"][0]["error"] == ""
+    assert first["screenshots"] == 5 and first["answers"][0]["error"] == "" and first["answers"][0]["value"] == "Alex, Al"
     assert data.screenshot_file(str(first["id"]), "0") == (shots / "ok.png").resolve()
     for n in (1, 2, 3, 4, 5, -1):
         with pytest.raises(LookupError):

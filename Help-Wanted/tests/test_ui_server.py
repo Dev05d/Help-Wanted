@@ -163,7 +163,7 @@ def test_pages_call_the_data_functions(web, data):
     send(web, "GET", "/api/job?id=j1")
     assert send(web, "POST", "/api/question", {"id": "q", "action": "approve", "value": ["a"], "scope": "job"}).status == 200
     assert send(web, "POST", "/api/mark", {"id": "j1", "decision": "next"}).status == 200
-    assert data.calls[-4:] == [("jobs", "held", "ashby", "a b", 2), ("job", "j1"),
+    assert data.calls[-4:] == [("jobs", "held", "ashby", "a b", 2, "newest"), ("job", "j1"),
                                ("answer_question", "q", "approve", ["a"], "job"), ("mark", "j1", "next")]
     assert send(web, "GET", "/api/jobs?page=x").status == 400
 

@@ -9,27 +9,18 @@
 </head>
 <body>
 <a class="skip" href="#main" id="skip">Skip to content</a>
-<header>
-  <div class="bar"><a class="name" href="#/overview">Help Wanted</a></div>
-  <nav aria-label="Main">
-    <ul>
-      <li><a href="#/overview" data-view="overview">Overview</a></li>
-      <li><a href="#/jobs" data-view="jobs">Jobs</a></li>
-      <li><a href="#/held" data-view="held">Held</a></li>
-      <li><a href="#/submitted" data-view="submitted">Submitted</a></li>
-      <li><a href="#/questions" data-view="questions">Questions</a></li>
-      <li><a href="#/tests" data-view="tests">Tests</a></li>
-      <li><a href="#/resumes" data-view="resumes">Resumes</a></li>
-      <li id="nav-progress"><a href="#/progress" data-view="progress">Progress</a></li>
-      <li><a href="#/settings" data-view="settings">Settings</a></li>
-    </ul>
-  </nav>
+<header class="side">
+  <div class="side-top">
+    <a class="name" href="#/home">Help Wanted</a>
+    <button type="button" class="menu-button quiet" id="menu-button" aria-expanded="false" aria-controls="menu">Menu</button>
+  </div>
+  <nav id="menu" aria-label="Main"></nav>
+  <p id="run-line" class="run-line" role="status" aria-live="polite"></p>
 </header>
-<p id="run-line" class="run-line" role="status" aria-live="polite"></p>
-<p id="announce" class="announce" role="status" aria-live="polite"></p>
+<p id="announce" class="unseen" role="status" aria-live="polite"></p>
 <main id="main" tabindex="-1">
   <noscript><p>This page needs JavaScript.</p></noscript>
 </main>
-<script src="/app.js"></script>
+<script type="module" src="/app.js"></script>
 </body>
 </html>

@@ -24,7 +24,9 @@ log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 # request path → (file in STATIC, content type): a request path is never turned into a file name
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/index.html": ("index.html", "text/html; charset=utf-8"),
-         "/style.css": ("style.css", "text/css; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8")}
+         "/style.css": ("style.css", "text/css; charset=utf-8"),
+         **{f"/{name}.js": (f"{name}.js", "text/javascript; charset=utf-8") for name in (
+             "app", "core", "home", "needs", "jobs", "job", "sent", "resumes", "tests", "progress", "settings")}}
 MAX_BODY = 64 * 1024
 HEADERS = {
     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
@@ -98,7 +100,7 @@ def _file(path: Path, suffix: str, kind: str) -> tuple[bytes, str]:
 API = {
     ("GET", "/api/overview"): lambda q: _data().overview(),
     ("GET", "/api/jobs"): lambda q: _data().jobs(q.get("group", ""), q.get("system", ""), q.get("q", ""),
-                                                  _number(q.get("page", "1"))),
+                                                  _number(q.get("page", "1")), q.get("sort", "newest")),
     ("GET", "/api/job"): lambda q: _data().job(q.get("id", "")),
     ("GET", "/api/held"): lambda q: _data().held(),
     ("GET", "/api/submissions"): lambda q: _data().submissions(),
