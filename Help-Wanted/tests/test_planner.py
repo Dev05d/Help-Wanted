@@ -441,6 +441,21 @@ def test_everyday_consents_follow_the_same_switch(on, monkeypatch):
     assert (_values(plan), plan.ask) == (({"t": "No", "c": True}, []) if on else ({}, [texts["label"], true["label"]]))   # an optional one stays blank
 
 
+@pytest.mark.parametrize("label, own, want", [
+    ("Other website", "https://alex.example", "https://alex.example"), ("Other Website (optional)", "https://alex.example", "https://alex.example"),
+    ("Personal website or portfolio URL", "https://alex.example", "https://alex.example"), ("Portfolio / Website", "https://alex.example", "https://alex.example"),
+    ("Please provide a link to your portfolio", "https://alex.example", "https://alex.example"), ("Other links", "https://alex.example", "https://alex.example"),
+    ("Blog or personal site", "https://alex.example", "https://alex.example"), ("Link to your favorite blog", "https://alex.example", None),
+    ("Website", "", "https://github.com/alex"), ("Other website", "", None),   # the GitHub page usually has a box of its own
+    ("Company website", "https://alex.example", None), ("What do you think of our website?", "https://alex.example", None),
+    ("Portfolio password", "https://alex.example", None), ("Website of your current employer", "https://alex.example", None)])
+def test_a_box_for_a_website_gets_the_saved_one(label, own, want):
+    profile = copy.deepcopy(config.profile())
+    profile["links"].update(website=own, github="https://github.com/alex")
+    plan = _plan([_f("w", "text", label, required=False)], profile=profile)
+    assert _values(plan) == ({"w": want} if want else {}) and not plan.ask
+
+
 WHY = "What are you most proud of building? Feel free to share a link or demo."
 
 

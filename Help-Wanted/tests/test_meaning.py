@@ -255,6 +255,17 @@ def test_the_form_filler_uses_it_only_when_turned_on(monkeypatch):
     assert not off.items and len(off.ask) == 2
 
 
+def test_an_optional_question_that_setup_answers_is_filled_too():
+    class Model:
+        def json_chat(self, *a, **kw):
+            raise AssertionError("an optional question must not reach the model")
+    degree = f("What degree are you currently pursuing?", options=["Associate's Degree", "Bachelor's Degree", "Master's Degree", "Other"], required=False)
+    fields = [degree, f("What is your favorite color?", "text", [], required=False, id="c"),
+              f("Are you authorized to work in the country of your residence?", required=False, id="l")]
+    plan = answers.plan(fields, Model(), {**copy.deepcopy(config.profile()), **STUDENT}, ROW, config.ROOT / "materials/SWE.pdf")
+    assert [(i.field["id"], i.value) for i in plan.items] == [("q", "Bachelor's Degree")] and not plan.ask
+
+
 def test_it_is_off_unless_the_setting_says_true(monkeypatch):
     monkeypatch.undo()
     for name in ("simple_answers", "match_meaning"):

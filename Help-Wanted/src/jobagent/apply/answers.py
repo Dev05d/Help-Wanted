@@ -73,6 +73,17 @@ _IDENTITY = [
      lambda p: p["links"].get("website") or p["links"].get("github") or ""),
 ]
 _TEXTUAL = {"text", "email", "tel", "url"}
+_SITE = re.compile(r"\b(websites?|web ?site|portfolio|home ?page|blog|personal (site|page|link|url))\b|^(other|additional) (links?|urls?)\b")
+_SITE_WORDS = set("""a an the your personal other additional professional own any website websites web site portfolio homepage home page link links url
+urls blog address or and to please provide share enter add include optional if applicable have you of for online""".split())
+
+
+def _own_site(label: str, links: dict) -> str:
+    """The saved website for a box that asks for just that, in any wording. "Other website" never gets the GitHub page:
+    that usually has a box of its own on the same form."""
+    if not _SITE.search(label) or set(label.split()) - _SITE_WORDS or label == "websites":   # Workday's optional section
+        return ""
+    return links.get("website") or ("" if re.search(r"\b(other|additional)\b", label) else links.get("github") or "")
 _COUNTRY = re.compile(r"^(phone |mobile )?country( phone)?( code)?$|^(phone )?(country|dial(ing)?) code$")
 
 _SPONSOR = re.compile(r"(?i)sponsor")
@@ -355,6 +366,8 @@ def _deterministic(f: dict, profile: dict, row) -> Item | None:
         for pattern, get in _IDENTITY:
             if re.search(pattern, label):
                 return Item(f, get(profile), "fact")
+        if (site := _own_site(label, profile["links"])):
+            return Item(f, site, "fact")
     opts = [o for o in f.get("options") or [] if o]
     if f["kind"] in CHOICE_KINDS and row is not None and _APPLIED_BEFORE.search(label) \
             and not re.search(r"\bif (yes|so)\b|\bwhen\b|\bwhich\b", label):
@@ -861,7 +874,9 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
         elif not repeated and (value := approvals.find(f, company, job)) is not None:
             _approved(out, f, value, row, profile)
         elif not f.get("required") and is_empty(f):
-            continue  # optional and blank stays blank
+            if not repeated:
+                _by_meaning(out, f, profile, row)   # an everyday fact from setup, else optional and blank stays blank
+            continue
         elif _NO_AI.search(label):
             (out.open_ended if f.get("required") else out.ask).append(label)  # optional but pre-filled: have a look
         elif repeated:
