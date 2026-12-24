@@ -471,3 +471,13 @@ def test_automated_calls_about_the_application_are_the_same_consent():
     field = {"label": "I consent to receive automated calls from Acme about my application", "kind": "checkbox_single", "options": [], "required": True}
     assert legal.consent_answer(field, "Acme") is not None
     assert legal.consent_answer({**field, "label": field["label"] + " and its marketing partners"}, "Acme") is None
+
+
+@pytest.mark.parametrize("extra, agreed", [
+    ("", True), (" I was never subsequently convicted.", False), (" I will subsequently repay any costs.", False),
+    (" If later selected, I will relocate.", False), (" I authorize Acme to contact my references.", False)])
+def test_my_answers_are_true_may_name_what_happens_to_someone_already_hired(extra, agreed):
+    label = ("I certify that my answers to Acme on this form are correct to the best of my knowledge, and I understand that any omissions may "
+             "lead to disqualification or, if subsequently employed or later selected, my dismissal." + extra)
+    field = {"label": label, "kind": "combobox", "options": ["Yes", "No"], "required": True}
+    assert (legal.consent_answer(field, "Acme") == "Yes") is agreed
