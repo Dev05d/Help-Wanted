@@ -3,6 +3,7 @@ import { add, api, cameFrom, count, el, empty, button, pageHead, pollRun, watchR
 import { view as home } from "/home.js";
 import { view as needs } from "/needs.js";
 import { view as essays } from "/essays.js";
+import { view as classifier } from "/classifier.js";
 import { view as jobs } from "/jobs.js";
 import { view as job } from "/job.js";
 import { view as sent } from "/sent.js";
@@ -16,8 +17,8 @@ const main = document.getElementById("main");
 const menu = document.getElementById("menu");
 const menuButton = document.getElementById("menu-button");
 
-const VIEWS = { home, needs, essays, jobs, job, sent, resumes, tests, problems, progress, settings };
-const TITLES = { home: "Home", needs: "Needs you", essays: "Essays", jobs: "All jobs", job: "Job", sent: "Sent", resumes: "Resumes", tests: "Tests",
+const VIEWS = { home, needs, essays, classifier, jobs, job, sent, resumes, tests, problems, progress, settings };
+const TITLES = { home: "Home", needs: "Needs you", essays: "Essays", classifier: "Classifier test", jobs: "All jobs", job: "Job", sent: "Sent", resumes: "Resumes", tests: "Tests",
   problems: "Problems", progress: "Progress", settings: "Settings" };
 const MOVED = { overview: "home", held: "needs", questions: "needs", submitted: "sent" };
 const KINDS = [["questions", "Questions"], ["check_inbox", "Check your inbox"], ["unsure", "Take a look"],
@@ -46,7 +47,7 @@ function drawMenu(at) {
     line("essays", c.essay),
     line("jobs", c.found),
     line("sent", c.submitted)),
-  el("ul", { class: "second" }, line("resumes"), line("tests"), line("problems", troubles), hasPlan ? line("progress") : null, line("settings")));
+  el("ul", { class: "second" }, line("resumes"), line("tests"), line("classifier"), line("problems", troubles), hasPlan ? line("progress") : null, line("settings")));
 }
 
 async function refreshMenu(at) {

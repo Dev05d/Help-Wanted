@@ -67,6 +67,8 @@ applying:
                        # (apply/meaning.py). Essays, preferences and export-control questions are always asked
   classifier: false    # true: a small local model (llm.sort_model) sorts required questions the code doesn't know by what
                        # they mean, code checks its choice, and the answer comes from setup. Unsure: you are asked
+                       # log: fills in nothing; `apply --dry-run` shows the browser, and every dry run writes open questions down for the
+                       # "Classifier test" page, where you mark what it would have answered
   max_per_day:         # hard limit on Submit clicks a day, confirmed or not (empty: no limit; 0: submit nothing)
   max_attempts_per_batch: 100   # most jobs tried per batch, so a run of failures can't go on forever
   max_refills: 6       # when the queue runs dry, screen this many more rounds (screening.per_run each)

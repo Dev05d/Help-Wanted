@@ -324,3 +324,18 @@ def test_problems_are_listed_with_details_to_copy(page, site):
     first.get_by_role("button", name="Copy report").click()
     first.locator(".note", has_text="Report").wait_for()
     assert "RuntimeError: boom" in first.inner_text() and page.locator("main img").count() == 0 and page.title() != "run"
+
+
+def test_the_classifier_test_page_marks_an_answer(page):
+    from jobagent import classifier_log
+    row = {"id": "greenhouse:77", "company": "Log Co", "title": "Intern", "locations": "[]"}
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    classifier_log.record([{"label": HOSTILE, "kind": "radio", "options": ["Blue", "Red"]}, {"label": "Favourite bird?", "kind": "text"}], row)
+    ident = classifier_log.entries()["questions"][-1]["id"]
+    approvals._write(classifier_log.ANSWERS, [{"id": ident, "value": "Blue", "sure": 0.92}])
+    text = go(page, "classifier", "Blue")
+    assert "92% sure" in text and "Log Co" in text and page.title() != "run"
+    page.get_by_label("If it's wrong, the right answer (optional)").first.fill("Red")
+    page.get_by_role("button", name="Wrong", exact=True).click()
+    page.locator("main", has_text="0.0% right").wait_for(timeout=5000)
+    assert classifier_log.entries()["questions"][-1]["mark"] == {"right": False, "answer": "Red"}

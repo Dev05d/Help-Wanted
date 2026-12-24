@@ -31,7 +31,7 @@ import re
 
 from pathlib import Path
 
-from . import config, pipeline, report, sites
+from . import classifier_log, config, pipeline, report, sites
 from .db import DB
 
 DRY_RUN_NOTICE = ("Dry run: Submit is never clicked, but each employer's page is opened, your resume is uploaded and your "
@@ -294,11 +294,12 @@ def main(argv: list[str] | None = None) -> None:
                 print("--target 0: nothing to apply to.")
                 return
             _announce(mode, args.target if args.target is not None else len(args.ids) if args.ids else cap)
-            if mode == "submit":  # an emailed code needs a window the applicant can reach
+            watched = mode == "submit" or classifier_log.on()   # an emailed code, or the classifier's test, needs a window the applicant sees
+            if watched:
                 from .apply import browser
                 if not browser.chrome_installed():
-                    raise SystemExit("Google Chrome isn't installed, and a real submission needs a visible window. Nothing was opened.")
-            results = runner.run_apply(db, mode, args.target, args.ids, headless=False if args.headed or mode == "submit" else None,
+                    raise SystemExit("Google Chrome isn't installed, and a real submission or a run for the classifier's test needs a visible window. Nothing was opened.")
+            results = runner.run_apply(db, mode, args.target, args.ids, headless=False if args.headed or watched else None,
                                        allow_accounts=args.allow_accounts, workers=args.workers)
             review = runner.write_review(results, mode)
             report.write_shortlist(db, cap)

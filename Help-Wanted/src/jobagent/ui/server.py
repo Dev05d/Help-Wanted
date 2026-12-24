@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from .. import config, pipeline
+from .. import classifier_log, config, pipeline
 from . import accounts, runs
 
 log = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/index.html": ("index.html", "text/html; charset=utf-8"),
          "/style.css": ("style.css", "text/css; charset=utf-8"),
          **{f"/{name}.js": (f"{name}.js", "text/javascript; charset=utf-8") for name in (
-             "app", "core", "home", "run", "needs", "essays", "jobs", "job", "sent", "resumes", "tests", "problems", "progress", "settings")}}
+             "app", "core", "home", "run", "needs", "essays", "classifier", "jobs", "job", "sent", "resumes", "tests", "problems", "progress", "settings")}}
 MAX_BODY = 64 * 1024
 HEADERS = {
     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
@@ -64,6 +64,11 @@ def _question(body: dict) -> dict:
 
 def _mark(body: dict) -> dict:
     _data().mark(_text(body, "id"), _text(body, "decision"))
+    return {"ok": True}
+
+
+def _classifier_mark(body: dict) -> dict:
+    classifier_log.mark(_text(body, "id"), body.get("value"), _flag(body, "right"), _text(body, "answer"))
     return {"ok": True}
 
 
@@ -127,6 +132,7 @@ API = {
     ("GET", "/api/held"): lambda q: _data().held(),
     ("GET", "/api/submissions"): lambda q: _data().submissions(),
     ("GET", "/api/questions"): lambda q: _data().questions(),
+    ("GET", "/api/classifier"): lambda q: classifier_log.entries(),
     ("GET", "/api/tests"): lambda q: _data().tests(),
     ("GET", "/api/resumes"): lambda q: _data().resumes(),
     ("GET", "/api/progress"): lambda q: _data().progress(),
@@ -138,6 +144,7 @@ API = {
     ("POST", "/api/run/stop"): _stop_run,
     ("POST", "/api/question"): _question,
     ("POST", "/api/mark"): _mark,
+    ("POST", "/api/classifier/mark"): _classifier_mark,
     ("POST", "/api/settings/workday"): _workday,
     ("POST", "/api/settings/gmail"): _gmail,
     ("POST", "/api/settings/gmail/test"): lambda body: accounts.test_gmail(),

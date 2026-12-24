@@ -20,7 +20,7 @@ from typing import Callable
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from .. import approvals, config, control, history, pipeline, problems, reasons, resume, sites
+from .. import approvals, classifier_log, config, control, history, pipeline, problems, reasons, resume, sites
 from ..db import FORGET_INBOX, DB
 from ..llm import LLM, Throttled
 from ..report import md, md_link
@@ -259,6 +259,19 @@ def _uploaded(page: Page, path: Path | None) -> bool:
         return False
 
 
+def _note_for_classifier(ctx: ApplyContext, plan, todo: list[dict], row) -> None:
+    """Log-only mode, dry runs only: the required questions the program can't answer go into the classifier's test log. The plan is
+    only read, and no fault in here may touch the form."""
+    if ctx.mode != "dry_run" or not classifier_log.on():
+        return
+    try:
+        open_, about = {*plan.ask, *plan.unknown}, answers.about_others(todo)   # what the plan itself left open, nothing else
+        classifier_log.record([f for f in todo if f.get("required") and (f.get("label") or f["id"]) in open_ and f["id"] not in about
+                               and not answers.is_essay(f)], row)
+    except Exception as e:  # noqa: BLE001 - only the note is lost
+        log.warning("   The classifier's test notes couldn't be made (%s); the form isn't affected", type(e).__name__)
+
+
 def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: ApplyContext, resume_pdf: Path, qa: list) -> None:
     done, handled, errors = set(), set(), []
     for pass_no in range(3):  # later passes pick up conditional questions revealed by earlier answers
@@ -274,6 +287,7 @@ def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: App
         forms.load_dropdown_options(page, todo)
         ctx.field_options.update({(f["label"], f.get("nth", 0)): f["options"] for f in todo if f.get("options")})
         plan = answers.plan(todo, ctx.llm, ctx.profile, row, resume_pdf, ctx.answer_cache)
+        _note_for_classifier(ctx, plan, todo, row)
         if plan.conflicts:
             raise Blocked("Stopped: a work-authorization answer doesn't match your profile: " + "; ".join(plan.conflicts[:3]))
         if plan.cover_letter_required:

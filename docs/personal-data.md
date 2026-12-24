@@ -23,6 +23,7 @@ Paths are from the top of the project.
 | `Help-Wanted/data/dashboard-answers.json` | Answers you gave on the review page | The review page |
 | `Help-Wanted/data/ui/` | Output of runs started in the front end: companies and questions | `jobagent ui` |
 | `Help-Wanted/data/classifier/` | Real form questions with the companies that ask them, their meanings, test results, and a copy of the waiting list from 2026-12-23. `sandbox/real/` (since 2026-12-24): the applicant's setup and resume as text for the local models, an answer key and answers made from them, and links to `config/` and `materials/` | Building and testing the classifier (`docs/classifier.md`) |
+| `Help-Wanted/data/classifier-log.json`, `classifier-answers.json`, `classifier-marks.json` | Questions from practice runs with their company, what the classifier would have answered (your details included), and what you marked right or wrong | Dry runs with `applying.classifier: log`, the classifier's test run, and the Classifier test page |
 | `Help-Wanted/data/screenshots/` | Pictures of filled forms, with everything on them | Every form |
 | `Help-Wanted/data/browser-profile/` | Cookies and sign-ins of the program's browser, also in `browser-profile-1` and so on | The browser |
 | `Help-Wanted/data/problems/` | Reports of applications that couldn't be finished: company, job, the form's questions and the error. Answers and contact details are blanked out, but check before sharing one | Every run |
