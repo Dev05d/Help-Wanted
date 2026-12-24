@@ -6,7 +6,6 @@ const TODO = [
   ["questions", (n) => `${plural(n, "question")} to answer`, "These jobs wait until you answer.", "Answer questions"],
   ["check_inbox", (n) => `${plural(n, "application")} to check in your inbox`,
     "Submit was clicked but not confirmed. Look for an email before anything else.", "Check inbox"],
-  ["essay", (n) => `${plural(n, "job")} ${n === 1 ? "asks" : "ask"} for an essay`, "You write it and send the application.", "See essays"],
   ["unsure", (n) => `${plural(n, "job")} to take a look at`, "The program couldn't decide whether you qualify.", "Take a look"],
   ["cover_letter", (n) => `${plural(n, "job")} ${n === 1 ? "needs" : "need"} a cover letter`, "The form requires one.", "See cover letters"],
   ["manual", (n) => `${plural(n, "job")} to apply to by hand`, "The program couldn't finish these.", "See the list"],
@@ -30,6 +29,14 @@ function todoPanel(data) {
       linkButton(`#/needs?tab=${kind}`, label, kind === "questions")));
   return panel("What needs you", rows.length ? el("ul", { class: "todo" }, rows)
     : el("p", { class: "soft", text: "You're all caught up. Nothing is waiting for you." }));
+}
+
+function essayPanel(data) {
+  const n = data.counts.essay;
+  return n ? panel("Essays", el("ul", { class: "todo" }, el("li", null,
+    el("div", null, el("h3", { text: `${plural(n, "job")} ${n === 1 ? "asks" : "ask"} for an essay` }),
+      el("p", { class: "soft", text: "They don't hold anything else up. You write it and send the application." })),
+    linkButton("#/essays", "See essays")))) : null;
 }
 
 function pathPanel(data) {
@@ -142,7 +149,7 @@ function beginning() {
 export async function view(page, carried) {
   const [data, status] = await Promise.all([api("/api/overview"), api("/api/run")]);
   if (!page.alive()) return;
-  const body = data.counts.found ? [todoPanel(data), pathPanel(data), latelyPanel(data)]
+  const body = data.counts.found ? [todoPanel(data), essayPanel(data), pathPanel(data), latelyPanel(data)]
     : [beginning(), data.questions ? todoPanel(data) : null];
   const running = runPanel();
   page.draw(add(el("div", { class: "home" }), [pageHead("Home", summary(data)), running.node, body, setup(data.run)]));

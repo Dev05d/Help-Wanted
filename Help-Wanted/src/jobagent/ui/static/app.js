@@ -2,6 +2,7 @@
 import { add, api, cameFrom, count, el, empty, button, pageHead, pollRun, watchRun } from "/core.js";
 import { view as home } from "/home.js";
 import { view as needs } from "/needs.js";
+import { view as essays } from "/essays.js";
 import { view as jobs } from "/jobs.js";
 import { view as job } from "/job.js";
 import { view as sent } from "/sent.js";
@@ -15,11 +16,11 @@ const main = document.getElementById("main");
 const menu = document.getElementById("menu");
 const menuButton = document.getElementById("menu-button");
 
-const VIEWS = { home, needs, jobs, job, sent, resumes, tests, problems, progress, settings };
-const TITLES = { home: "Home", needs: "Needs you", jobs: "All jobs", job: "Job", sent: "Sent", resumes: "Resumes", tests: "Tests",
+const VIEWS = { home, needs, essays, jobs, job, sent, resumes, tests, problems, progress, settings };
+const TITLES = { home: "Home", needs: "Needs you", essays: "Essays", jobs: "All jobs", job: "Job", sent: "Sent", resumes: "Resumes", tests: "Tests",
   problems: "Problems", progress: "Progress", settings: "Settings" };
 const MOVED = { overview: "home", held: "needs", questions: "needs", submitted: "sent" };
-const KINDS = [["questions", "Questions"], ["essay", "Essays"], ["check_inbox", "Check your inbox"], ["unsure", "Take a look"],
+const KINDS = [["questions", "Questions"], ["check_inbox", "Check your inbox"], ["unsure", "Take a look"],
   ["cover_letter", "Cover letters"], ["manual", "Apply by hand"]];
 
 /* ---- the menu ---------------------------------------------------------------------------------------------------- */
@@ -42,6 +43,7 @@ function drawMenu(at) {
     kinds.length ? el("li", null, el("ul", { class: "sub" }, kinds.map(([kind, label]) => el("li", null,
       el("a", { href: `#/needs?tab=${kind}`, "aria-current": at.name === "needs" && tab === kind ? "page" : null },
         label, el("span", { class: kind === "questions" ? "badge need" : "badge", text: count(held[kind]) })))))) : null,
+    line("essays", c.essay),
     line("jobs", c.found),
     line("sent", c.submitted)),
   el("ul", { class: "second" }, line("resumes"), line("tests"), line("problems", troubles), hasPlan ? line("progress") : null, line("settings")));
@@ -78,6 +80,7 @@ function route() {
   } catch { /* a broken address stays as it is */ }
   if (first === "questions") params.set("tab", "questions");
   if (first === "held" && params.get("kind")) params.set("tab", params.get("kind"));
+  if (["needs", "held"].includes(first) && params.get("tab") === "essay") return { raw, name: "essays", arg, params };   // its old address
   const name = (Object.hasOwn(MOVED, first) && MOVED[first]) || (Object.hasOwn(VIEWS, first) ? first : "home");
   return { raw, name, arg, params };
 }

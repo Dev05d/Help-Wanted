@@ -107,7 +107,8 @@ The owner found the first version stern: "make the UI nicer to look at and more 
 | Menu | Address | Holds |
 |---|---|---|
 | Home | `#/home` | What needs the owner, where the jobs stand, what happened lately |
-| Needs you | `#/needs?tab=` `questions`, `essay`, `check_inbox`, `unsure`, `cover_letter`, `manual` | Everything held, by kind |
+| Needs you | `#/needs?tab=` `questions`, `check_inbox`, `unsure`, `cover_letter`, `manual` | Everything held, by kind |
+| Essays | `#/essays` | Jobs whose form asks for an essay, apart from what needs the owner |
 | All jobs | `#/jobs?group=&system=&q=&sort=&page=`, `#/job/ID` | Search, tabs with counts, one page per job |
 | Sent | `#/sent` | Automatic, by the owner, unclear |
 | Resumes, Tests, Progress, Settings | `#/resumes`, `#/tests`, `#/progress`, `#/settings` | As before |
@@ -116,4 +117,4 @@ Old addresses (`overview`, `held`, `questions`, `submitted`) lead to the new one
 
 **Files:** `core.js` (building blocks, requests, the running job), `app.js` (menu and addresses), and one module per page: `home.js`, `needs.js`, `jobs.js`, `job.js`, `sent.js`, `resumes.js`, `tests.js`, `progress.js`, `settings.js`. Still no libraries and nothing from the network.
 
-**Added to the data:** each `job` has `kind` (the held kind, or ""). `GET /api/jobs` takes `sort` (`newest` or `fit`) and answers `groups: {ready, held, submitted, unscreened, dropped, all}`, the count per tab for the same search and system.
+**Added to the data:** each `job` has `kind` (the held kind, or ""). `GET /api/jobs` takes `sort` (`newest` or `fit`) and answers `groups: {ready, held, essay, submitted, unscreened, dropped, all}`, the count per tab for the same search and system.

@@ -1,10 +1,9 @@
-/* Needs you: everything that is waiting for the owner, by kind. Questions come one at a time. */
+/* Needs you: everything that is waiting for the owner, by kind, except essays (essays.js). Questions come one at a time. */
 import { add, announce, api, button, count, el, empty, fold, jobHref, jobList, jobRow, linkButton, list, newId, noteLine,
-  outside, pageHead, panel, places, plural, shown, tabs, working } from "/core.js";
+  pageHead, panel, plural, shown, tabs, working } from "/core.js";
 
 const KINDS = [
   ["questions", "Questions", "Answer one question at a time, so the program can finish these forms."],
-  ["essay", "Essays", "The program leaves essays to you: write and send them on the employer's page, then mark the job as applied on its page here."],
   ["check_inbox", "Check your inbox", "These may already be sent, so look for a confirmation email before you do anything else."],
   ["unsure", "Take a look", "The program couldn't tell whether you qualify, so read each posting and decide on the job's page."],
   ["cover_letter", "Cover letters", "These need a cover letter, so write one, apply on the employer's page, then mark the job as applied."],
@@ -33,19 +32,6 @@ function jobPanel(kind, jobs) {
       el("p", { text: "If a message says your application arrived, open the job and press 'It was sent'. If there is none, check on the employer's page before you apply again, so it isn't sent twice." })) : null,
     panel(null, jobList(jobs.map((job) => jobRow(job, { note: reason(job.reason) })))),
   ];
-}
-
-function essayPanels(essays) {
-  if (!essays.length) return panel(null, empty("No essays are waiting."));
-  return essays.map(({ job, questions }) => el("section", { class: "panel needs-essay" },
-    el("h2", { text: job.company || "Company unknown" }),
-    el("p", null, el("a", { class: "job-title", href: jobHref(job.id) }, job.title || "Untitled job"),
-      places(job.locations) ? el("span", { class: "soft", text: ` · ${places(job.locations)}` }) : null),
-    list(questions).length ? el("ul", null, list(questions).map((text) => el("li", { class: "pre", text })))
-      : el("p", { class: "soft", text: "Open the form to see what it asks." }),
-    el("div", { class: "actions" },
-      outside(job.url, "Open the form", `Open the form for ${job.title} at ${job.company} in a new tab`, "button"),
-      el("a", { href: jobHref(job.id), "aria-label": `Job page for ${job.title} at ${job.company}` }, "Job page"))));
 }
 
 /* ---- one question ------------------------------------------------------------------------------------------------ */
@@ -311,15 +297,13 @@ export async function view(page) {
   if (!page.alive()) return;
   const jobs = Object.fromEntries(list(held.groups).map((g) => [g.kind, list(g.jobs)]));
   const questions = list(asked.questions);
-  const essays = list(asked.essays);
   const counts = Object.fromEntries(KINDS.map(([kind]) => [kind, (jobs[kind] || []).length]));
   counts.questions = questions.length || counts.questions;
-  counts.essay = essays.length;
 
   const wanted = page.at.params.get("tab");
   const found = KINDS.find(([kind]) => kind === wanted) || KINDS.find(([kind]) => counts[kind]);
   if (!found) {
-    page.draw(pageHead("Needs you", "Everything that waits for you shows up here."),
+    page.draw(pageHead("Needs you", "Everything that waits for you shows up here. Essays have a page of their own."),
       panel(null, empty("Nothing needs you right now.", linkButton("#/jobs", "See all jobs"))));
     return;
   }
@@ -333,8 +317,6 @@ export async function view(page) {
   let body;
   if (current === "questions" && (questions.length || !jobs.questions?.length)) {
     body = questionFlow(page, questions, (n) => { counts.questions = n; drawTabs(); });
-  } else if (current === "essay") {
-    body = essayPanels(essays);
   } else {
     body = jobPanel(current, jobs[current] || []);
   }

@@ -93,7 +93,7 @@ def go(page, view, text):
 def test_every_page_opens_and_hostile_text_stays_text(page, site):
     page.locator("main", has_text="What needs you").wait_for()
     assert "key=" not in page.url
-    for view, text in (("jobs", "5 jobs"), ("needs?tab=check_inbox", "Inbox Co"), ("needs?tab=essay", "Why us?"), ("sent", "Sent by the program"),
+    for view, text in (("jobs", "5 jobs"), ("needs?tab=check_inbox", "Inbox Co"), ("essays", "Why us?"), ("sent", "Sent by the program"),
                        ("tests", "Essay Co"), ("problems", "No problems recorded"), ("resumes", "SWE.pdf"), ("progress", "1 of 2 requirements done"), ("settings", "Workday"),
                        ("home", "Where your jobs stand")):
         assert "Try again" not in go(page, view, text)
@@ -104,8 +104,18 @@ def test_every_page_opens_and_hostile_text_stays_text(page, site):
     assert "run" != page.title()
 
 
+def test_essays_are_apart_from_what_needs_you(page):
+    page.locator("main", has_text="What needs you").wait_for()
+    menu = page.locator("#menu")
+    assert menu.locator("a[href='#/essays']").count() == 1 and menu.locator("a[href*='tab=essay']").count() == 0
+    waiting = page.locator("section", has=page.get_by_role("heading", name="What needs you", exact=True)).inner_text()
+    assert "essay" not in waiting.lower()
+    assert "Essay Co" in go(page, "essays", "Why us?") and "Essay Co" in go(page, "jobs?group=essay", "Essay Co")
+    assert "Essay Co" not in go(page, "needs?tab=check_inbox", "Inbox Co")
+
+
 def test_old_addresses_lead_to_the_new_pages(page):
-    for old, heading in (("overview", "Home"), ("submitted", "Sent"), ("held?kind=essay", "Essays"), ("questions", "Questions"), ("nonsense", "Home")):
+    for old, heading in (("overview", "Home"), ("submitted", "Sent"), ("held?kind=essay", "Essays"), ("needs?tab=essay", "Essays"), ("questions", "Questions"), ("nonsense", "Home")):
         page.evaluate("(h) => { location.hash = h }", f"#/{old}")
         page.get_by_role("heading", level=1, name=heading, exact=True).wait_for(timeout=5000)
 

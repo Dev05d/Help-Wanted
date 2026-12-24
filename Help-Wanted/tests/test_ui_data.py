@@ -51,6 +51,20 @@ def ask(jid, label, kind="radio", options=YN, value="", source="none"):
     return approvals.propose({"label": label, "kind": kind, "options": list(options)}, "Acme", "Intern", jid, value, source)
 
 
+def test_an_essay_job_waits_in_its_own_list_and_not_with_its_questions():
+    essay, other = add("Essay Co", reason=f"{reasons.ESSAY}: kept: Why us?"), add("Other Co")
+    for jid in (essay, other):
+        attempt(jid, "needs_approval", reason=f"{reasons.NEEDS_APPROVAL}: 1 wait: Pick one")
+    ask(essay, "Only the essay form asks this")
+    ask(other, "Both ask this")
+    ask(essay, "Both ask this")
+    assert [(j["company"], j["group"]) for j in data.jobs(group="essay")["jobs"]] == [("Essay Co", "essay")]
+    assert [e["job"]["company"] for e in data.questions()["essays"]] == ["Essay Co"]
+    assert "Essay Co" not in {j["company"] for g in data.held()["groups"] for j in g["jobs"]} and "essay" not in {g["kind"] for g in data.held()["groups"]}
+    assert [q["label"] for q in data.questions()["questions"]] == ["Both ask this"] and data.overview()["questions"] == 1
+    assert len(data.job(essay)["questions"]) == 2   # nothing is lost: the job's own page still shows them
+
+
 def test_every_group_and_held_kind():
     want = {}
     want[add("Ready Co")] = ("ready", "Ready")
@@ -58,13 +72,13 @@ def test_every_group_and_held_kind():
     want[add("Manual Co", stage="manual", reason="NO_OPTION: no such option")] = ("held", "Apply by hand")
     want[add("Unsure Co", stage="unsure")] = ("held", "Needs a look")
     want[add("Cover Co", stage="skip", reason=f"{reasons.COVER_LETTER}: required")] = ("held", "Needs a cover letter")
-    want[add("Essay Co", stage="skip", reason=f"{reasons.ESSAY}: kept: Why us?")] = ("held", "Has an essay question")
+    want[add("Essay Co", stage="skip", reason=f"{reasons.ESSAY}: kept: Why us?")] = ("essay", "Has an essay question")
     want[add("Inbox Co", stage="manual", reason=f"{reasons.AFTER_CLICK}: clicked")] = ("held", "Check your inbox")
     attempt(cut := add("Cut Co"), "submitting", "submit")
     want[cut] = ("held", "Check your inbox")
     dry = add("Dry Essay Co", reason="fits")
     attempt(dry, "skip", reason=f"{reasons.ESSAY_NO_AI}: write it yourself: Tell us a story; And another")
-    want[dry] = ("held", "Has an essay question")
+    want[dry] = ("essay", "Has an essay question")
     attempt(letter := add("Dry Cover Co", reason="fits"), "skip", reason=f"{reasons.COVER_LETTER}: the form requires a cover letter")
     want[letter] = ("held", "Needs a cover letter")
     asking, answered = add("Ask Co"), add("Answered Co")
@@ -81,9 +95,9 @@ def test_every_group_and_held_kind():
     assert got == want
     over = data.overview()
     assert over["counts"]["found"] == len(want) and over["counts"]["open"] == len(want) - 1
-    assert over["counts"]["held"] == 9 and over["counts"]["ready"] == 2
+    assert over["counts"]["held"] == 7 and over["counts"]["essay"] == 2 and over["counts"]["ready"] == 2
     assert {h["kind"]: h["count"] for h in over["held"]} == {
-        "questions": 1, "essay": 2, "check_inbox": 2, "unsure": 1, "cover_letter": 2, "manual": 1}
+        "questions": 1, "check_inbox": 2, "unsure": 1, "cover_letter": 2, "manual": 1}
     groups = {g["kind"]: g["jobs"] for g in data.held()["groups"]}
     assert groups["questions"][0]["reason"] == "1 wait: Pick one"
     assert [e["questions"] for e in data.questions()["essays"] if e["job"]["id"] == dry] == [["Tell us a story", "And another"]]
@@ -132,7 +146,7 @@ def test_search_paging_and_unknown():
     assert [j["company"] for j in data.jobs(q="%")["jobs"]] == ["Percent % Co"]
     assert [j["company"] for j in data.jobs(q="_")["jobs"]] == ["Under_score Co"]
     assert [j["company"] for j in data.jobs(q="boise")["jobs"]] == ["Plain Co"]
-    assert data.jobs(q="co", group="ready")["groups"] == {"all": 3, "ready": 3, "held": 0, "submitted": 0, "unscreened": 0, "dropped": 0}
+    assert data.jobs(q="co", group="ready")["groups"] == {"all": 3, "ready": 3, "held": 0, "essay": 0, "submitted": 0, "unscreened": 0, "dropped": 0}
     db = DB(config.DB_PATH)
     db.update(job_id_of("Plain Co"), fit=90)
     db.update(job_id_of("Under_score Co"), fit=40)

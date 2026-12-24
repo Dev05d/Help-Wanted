@@ -20,7 +20,7 @@ from ..rules import canonical_key, coop_title, is_us_location
 log = logging.getLogger("jobagent")
 
 PAGE = 100
-GROUPS = ("ready", "held", "submitted", "unscreened", "dropped")
+GROUPS = ("ready", "held", "essay", "submitted", "unscreened", "dropped")
 RECENT = 12
 ESSAYS = (reasons.ESSAY, reasons.ESSAY_NO_AI)
 KEPT = (*ESSAYS, reasons.COVER_LETTER)
@@ -28,7 +28,6 @@ HELD_STAGES = ("manual", "unsure", "blocked", "failed", "unconfirmed")
 UNSCREENED = ("new", "pending", "error")
 KINDS = {
     "questions": ("Questions for you", "Answer these and the job goes back in the queue.", "Waiting for your answers"),
-    "essay": ("Essays", "The form has an essay question. You write it and send it.", "Has an essay question"),
     "check_inbox": ("Check your inbox", "These may already have been sent. Look for a confirmation first.", "Check your inbox"),
     "unsure": ("Needs a look", "Screening couldn't decide whether you qualify.", "Needs a look"),
     "cover_letter": ("Cover letters", "The form requires a cover letter.", "Needs a cover letter"),
@@ -62,7 +61,8 @@ def _waiting() -> set[str]:
 
 
 def _place(job, last, waiting: set) -> tuple[str, str]:
-    """The job's group and, when held, its kind."""
+    """The job's group and, when it waits for the applicant, its kind. Essays are a group of their own, not something that is held up
+   ."""
     stage, why = job["stage"], job["reason"]
     tried = last["reason"] if last else ""
     status = last["status"] if last else ""
@@ -80,10 +80,10 @@ def _place(job, last, waiting: set) -> tuple[str, str]:
     # possibly sent comes first: nothing else matters until the inbox is checked
     if cut_off or status == "unconfirmed" or reasons.has(why, reasons.AFTER_CLICK):
         kind = "check_inbox"
+    elif essay:   # before its questions: answering them wouldn't get the form sent
+        return "essay", "essay"
     elif asked:
         kind = "questions"
-    elif essay:
-        kind = "essay"
     elif reasons.has(why, reasons.COVER_LETTER) or reasons.has(tried, reasons.COVER_LETTER):
         kind = "cover_letter"
     else:
@@ -114,6 +114,8 @@ def _status(job, group: str, kind: str, how: str) -> str:
         return "Sent by the program" if how == "automatic" else "Sent by you"
     if group == "held":
         return KINDS[kind][2]
+    if group == "essay":
+        return "Has an essay question"
     if group == "ready":
         return "Ready"
     if group == "unscreened":
@@ -155,7 +157,7 @@ class _Jobs:
         group, kind = self.places[jid]
         last, how = self.latest.get(jid), self.how(jid)
         why = row["reason"]
-        if group == "held" and row["stage"] == "eligible" and last:
+        if group in ("held", "essay") and row["stage"] == "eligible" and last:
             why = last["reason"]  # what holds it is in the attempt, not in the screening reason
         posted = ""
         if row["date_posted"]:
@@ -186,19 +188,19 @@ def overview() -> dict:
         jobs = _Jobs(conn)
         recent = _query(conn, "SELECT job_id, at, mode, status, reason FROM attempts ORDER BY id DESC LIMIT ?", (RECENT,))
         fetched = _query(conn, "SELECT MAX(last_seen) FROM jobs")
-    counts = dict.fromkeys(("found", "open", "ready", "held", "submitted", "automatic", "by_hand", "unscreened", "dropped"), 0)
+    counts = dict.fromkeys(("found", "open", "ready", "held", "essay", "submitted", "automatic", "by_hand", "unscreened", "dropped"), 0)
     held = dict.fromkeys(KINDS, 0)
     for r in jobs.rows:
         group, kind = jobs.places[r["id"]]
         counts["found"] += 1
         counts["open"] += bool(r["active"])
         counts[group] += 1
-        if kind:
+        if group == "held":
             held[kind] += 1
         if how := jobs.how(r["id"]):
             counts[how] += 1
     return {"counts": counts, "held": [{"kind": k, "title": KINDS[k][0], "count": n} for k, n in held.items()],
-            "questions": len(approvals.pending()),
+            "questions": sum(not _essays_only(q, jobs.places) for q in approvals.pending()),
             "recent": [{"at": a["at"], "job": jobs.job(jobs.by_id[a["job_id"]]), "mode": a["mode"], "status": a["status"],
                         "reason": _clean(a["reason"])} for a in recent if a["job_id"] in jobs.by_id],
             "run": _run_settings(), "last_fetch": (fetched[0][0] if fetched else "") or ""}
@@ -376,6 +378,12 @@ def _essay_questions(*why: str | None) -> list[str]:
     return []
 
 
+def _essays_only(question: dict, places: dict) -> bool:
+    """Asked only for jobs that wait for an essay: it stays on their own pages, since answering it wouldn't get them sent."""
+    groups = [places.get(j["job_id"], ("", ""))[0] for j in question["jobs"]]
+    return bool(groups) and set(groups) == {"essay"}
+
+
 def questions() -> dict:
     with _db() as conn:
         all_jobs = _Jobs(conn)
@@ -383,9 +391,9 @@ def questions() -> dict:
     for r in all_jobs.rows:
         last = all_jobs.latest.get(r["id"])
         tried = last["reason"] if last else None
-        if all_jobs.places[r["id"]][0] == "held" and (reasons.has(tried, *ESSAYS) or reasons.has(r["reason"], *ESSAYS)):
+        if all_jobs.places[r["id"]][0] == "essay":
             essays.append({"job": all_jobs.job(r), "questions": _essay_questions(tried, r["reason"])})
-    return {"questions": _questions(), "essays": essays}
+    return {"questions": [q for q in _questions() if not _essays_only(q, all_jobs.places)], "essays": essays}
 
 
 def answer_question(id: str, action: str, value=None, scope: str = "") -> None:
@@ -488,7 +496,7 @@ def resumes() -> dict:
     keys = resume.keys()
     used: dict[str, int] = {}
     for r in all_jobs.rows:
-        if all_jobs.places[r["id"]][0] in ("ready", "held"):
+        if all_jobs.places[r["id"]][0] in ("ready", "held", "essay"):
             key = f"tailored/{r['id']}" if f"tailored/{r['id']}" in keys else r["resume"]
             used[key] = used.get(key, 0) + 1
     out = {"types": [], "tailored": []}

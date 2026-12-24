@@ -1,7 +1,7 @@
 /* All jobs: search as you type, one tab per group, site and order, and the list a page at a time. */
 import { api, button, count, el, empty, jobList, jobRow, list, noteLine, pageHead, plural, systemName, tabs, linkButton } from "/core.js";
 
-const GROUPS = [["", "All"], ["ready", "Ready"], ["held", "Needs you"], ["submitted", "Sent"], ["unscreened", "Not checked yet"],
+const GROUPS = [["", "All"], ["ready", "Ready"], ["held", "Needs you"], ["essay", "Essays"], ["submitted", "Sent"], ["unscreened", "Not checked yet"],
   ["dropped", "Dropped"]];
 const ORDERS = [["newest", "Newest"], ["fit", "Best match"]];
 

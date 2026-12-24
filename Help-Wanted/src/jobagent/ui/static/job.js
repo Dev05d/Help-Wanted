@@ -79,7 +79,7 @@ function waiting(job, questions) {
   return el("div", { class: "callout" },
     el("p", null, el("strong", { text })),
     job.reason && kind !== "questions" ? el("div", { class: "small" }, long(job.reason, "Why")) : null,
-    label ? el("p", null, el("a", { href: `#/needs?tab=${kind}` }, label)) : null);
+    label ? el("p", null, el("a", { href: kind === "essay" ? "#/essays" : `#/needs?tab=${kind}` }, label)) : null);
 }
 
 function details(job) {

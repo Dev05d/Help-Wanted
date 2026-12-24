@@ -26,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/index.html": ("index.html", "text/html; charset=utf-8"),
          "/style.css": ("style.css", "text/css; charset=utf-8"),
          **{f"/{name}.js": (f"{name}.js", "text/javascript; charset=utf-8") for name in (
-             "app", "core", "home", "run", "needs", "jobs", "job", "sent", "resumes", "tests", "problems", "progress", "settings")}}
+             "app", "core", "home", "run", "needs", "essays", "jobs", "job", "sent", "resumes", "tests", "problems", "progress", "settings")}}
 MAX_BODY = 64 * 1024
 HEADERS = {
     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
