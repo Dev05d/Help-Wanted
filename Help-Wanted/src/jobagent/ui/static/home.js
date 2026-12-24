@@ -1,4 +1,5 @@
-import { add, ago, api, count, el, facts, fold, jobHref, linkButton, list, pageHead, panel, plural, when } from "/core.js";
+import { add, ago, api, count, el, facts, fold, jobHref, linkButton, list, pageHead, panel, plural, watchRun, when } from "/core.js";
+import { runPanel } from "/run.js";
 
 /* What can wait on the owner, most useful first. [kind, title(n), why, button] */
 const TODO = [
@@ -51,7 +52,7 @@ function pathPanel(data) {
 /* ---- lately ------------------------------------------------------------------------------------------------------ */
 
 const PRACTICE = { dry_run: "filled in", needs_approval: "waiting for your answers", skip: "skipped", blocked: "stopped",
-  failed: "didn't work", retry: "will try again later" };
+  failed: "didn't work", retry: "will try again later", unfinished: "not finished before it stopped", not_sent: "not sent" };
 const REAL = { ...PRACTICE, not_sent: "not sent", daily_limit: "not sent, the daily limit was reached" };
 
 /* one activity as a sentence with a link to the job; only a confirmed submission is ever called sent */
@@ -138,10 +139,17 @@ function beginning() {
       step("Come back here and reload the page.")));
 }
 
-export async function view(page) {
-  const data = await api("/api/overview");
+export async function view(page, carried) {
+  const [data, status] = await Promise.all([api("/api/overview"), api("/api/run")]);
   if (!page.alive()) return;
   const body = data.counts.found ? [todoPanel(data), pathPanel(data), latelyPanel(data)]
     : [beginning(), data.questions ? todoPanel(data) : null];
-  page.draw(add(el("div", { class: "home" }), [pageHead("Home", summary(data)), body, setup(data.run)]));
+  const running = runPanel();
+  page.draw(add(el("div", { class: "home" }), [pageHead("Home", summary(data)), running.node, body, setup(data.run)]));
+  running.update(status);
+  if (carried && carried.focus) running.focus();
+  watchRun((run, finished) => {
+    if (finished && run.kind !== "code_tests") page.again({ focus: running.node.contains(document.activeElement) });   // the counts changed
+    else running.update(run);
+  });
 }

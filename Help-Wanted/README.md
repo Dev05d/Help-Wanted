@@ -124,7 +124,9 @@ uv run jobagent apply --submit          # really submit in a visible window (als
 uv run jobagent apply --id <ID> --headed   # one job, with the browser window visible
 uv run jobagent handover --id <ID>      # REAL: fills the form in Chrome, you check it and click Submit
 uv run jobagent daily                   # the full daily job, as a dry run (--submit for real; --max 0 applies to nothing)
-uv run jobagent ui                      # open the front end in your browser
+uv run jobagent daily --resume          # go on with the last run where it stopped
+uv run jobagent ui                      # open the front end in your browser; start and stop runs there
+uv run jobagent problems [ID]           # what went wrong in applications that couldn't be finished
 uv run jobagent review                  # answer the new questions waiting for you
 uv run jobagent dashboard               # confirm and save the answers given on the dashboard page
 
@@ -140,7 +142,9 @@ A dry run never clicks Submit, but it does open the employer's page, upload your
 **Real submission needs two keys:** `applying.mode: submit` in `config/settings.yaml` *and* `--submit` on the command. Either one alone submits nothing. There is no daily limit unless you set `applying.max_per_day`.
 
 - **Batches.** `apply --submit` keeps going until it has submitted `applying.batch_size` applications. It runs `applying.workers` browsers in parallel and never applies to two jobs at the same company at the same time. A failed job is skipped and the next one is tried. When the queue runs dry, it screens more postings. Adjust a single run with `--target N` and `--workers N`.
-- **Front end.** `jobagent ui` opens a page that only this computer can reach. It shows every job with its link, what is held and why, what was sent automatically, your resumes, essay questions, tests and progress. You can answer questions, start a dry run of one job, and change the Gmail and Workday email and passwords there. It never shows a saved password and can't submit an application.
+- **Front end.** `jobagent ui` opens a page that only this computer can reach. It shows every job with its link, what is held and why, what was sent automatically, your resumes, essay questions, tests and progress. You can answer questions, start a dry run of one job, and change the Gmail and Workday email and passwords there. It never shows a saved password.
+- **Start and stop.** "Run the program" on the front end's Home page starts a practice or a real run, with the browser window shown or hidden, and shows a live log. A real run still needs `applying.mode: submit`, and asks you first. Stop ends it at the next safe point; afterwards you can continue where it stopped or start over.
+- **Problems.** Every application that couldn't be finished leaves a report on the Problems page: the step, the page, the error and what happened before. Answers and contact details are left out.
 - **New questions.** They wait in the front end or in `jobagent review`; the model only suggests. The job stays queued and is tried again once its questions are answered.
 - **Legal answers** (work authorization, sponsorship, citizenship, clearance, convictions, self-identification and the like) come only from you, never from the model.
 - **Unconfirmed submissions.** If Submit was clicked and no success page appeared, the job is blocked and never retried. Check your inbox first.
@@ -157,9 +161,9 @@ A dry run never clicks Submit, but it does open the employer's page, upload your
 
 To leave a form, close its tab and answer `no`. Any other answer counts as "may have been sent", and the job isn't offered again until you say so. A form with a new question, an essay or a failed check isn't handed over. It works on Greenhouse and Ashby and needs Google Chrome. Ashby saves answers on its site while they are typed, even if you never submit.
 
-## Running it every day
+## A whole run
 
-`uv run jobagent daily` is a dry run unless you give it both keys. It runs these steps in order:
+Start and stop it by hand in the front end, or in a terminal. `uv run jobagent daily` is a dry run unless you give it both keys. It runs these steps in order:
 
 1. Fetches new postings.
 2. Screens the last 24 hours first.
@@ -168,7 +172,9 @@ To leave a form, close its tab and answer `no`. Any other answer counts as "may 
 
 With `daily.scan_inbox: true` it also scans your inbox before and after, and the report starts with the inbox briefing.
 
-There are two ways to run it on a schedule:
+If a run was stopped or cut off, `--resume` continues it: finished applications are left alone, and an unfinished one is filled again from a clean form.
+
+If you would rather have a schedule, there are two ways:
 
 - **macOS launchd.** `ops/install_schedule.sh` runs it at 9:00 every day; `ops/uninstall_schedule.sh` removes the schedule. The log is written to `data/launchd.log`.
 - **A scheduled task in your agent harness.** For example, a daily task in the Claude Code desktop app runs `uv run jobagent daily` and posts the report's manual-apply links in a new chat.

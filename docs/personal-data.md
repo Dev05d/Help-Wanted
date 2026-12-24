@@ -15,6 +15,7 @@ Paths are from the top of the project.
 | `Help-Wanted/config/settings.yaml` | Your time zone, resume types and blocked companies | You, from the example file |
 | `Help-Wanted/config/resumes/` | Your resumes as structured text: jobs, clubs, projects, schools | `jobagent` reads your PDFs |
 | `Help-Wanted/materials/` | Resume and transcript files | You |
+| `Help-Wanted/graphify-out/` | A map of the code (graphify), no private files | Only if you made one |
 | `Help-Wanted/data/jobagent.db` | Jobs found, where you applied, the answers given on each form, and details from scanned emails until they are deleted | Every run |
 | `Help-Wanted/data/approved.json` | Answers you approved, with the company | `jobagent ui`, `review` or `dashboard` |
 | `Help-Wanted/data/pending.json` | Questions waiting for you, with suggested answers | Every run |
@@ -23,6 +24,7 @@ Paths are from the top of the project.
 | `Help-Wanted/data/ui/` | Output of runs started in the front end: companies and questions | `jobagent ui` |
 | `Help-Wanted/data/screenshots/` | Pictures of filled forms, with everything on them | Every form |
 | `Help-Wanted/data/browser-profile/` | Cookies and sign-ins of the program's browser, also in `browser-profile-1` and so on | The browser |
+| `Help-Wanted/data/problems/` | Reports of applications that couldn't be finished: company, job, the form's questions and the error. Answers and contact details are blanked out, but check before sharing one | Every run |
 | `Help-Wanted/data/launchd.log` | Output of scheduled runs on a Mac: companies and questions | The schedule |
 | `Help-Wanted/applications.csv` | Every company and role you applied to, with the result | Every submission |
 | `Help-Wanted/manual_apply.md` | Jobs left for you, with links and reasons | Every run |

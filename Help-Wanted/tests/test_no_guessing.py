@@ -95,10 +95,10 @@ def test_a_dropdown_without_the_answer_stays_empty(page, label, value, options):
     assert page.locator("input").input_value() == ""
 
 
-def test_an_unlisted_school_still_takes_other(page):
+def test_a_school_that_is_not_listed_is_never_entered_as_other(page):
     f = _combo(page, ["Boston College", "Other"], "School")
-    assert forms.fill_field(page, f, "University of Michigan", lambda v: None) is None
-    assert page.locator("input").input_value() == "Other"
+    assert "NO_OPTION" in forms.fill_field(page, f, "University of Michigan", lambda v: None)
+    assert page.locator("input").input_value() == ""
 
 
 def test_a_click_that_picks_nothing_is_reported(page):

@@ -129,7 +129,7 @@ def append_run_log(fs: FetchStats | None, ss: ScreenStats | None, shortlist_path
         for _, o in results:
             counts[o.status] = counts.get(o.status, 0) + 1
         names = {"submitted": "submitted", "dry_run": "filled (dry run)", "skip": "skipped", "blocked": "needs you",
-                 "unconfirmed": "unconfirmed", "failed": "failed", "not_sent": "not sent"}
+                 "unconfirmed": "unconfirmed", "failed": "failed", "not_sent": "not sent", "unfinished": "not finished", "retry": "to retry"}
         mode_label = {"submit": "Real submissions", "hand_over": "Filled for you to send"}.get(mode, "Dry run (nothing submitted)")
         lines.append(f"- {mode_label}, {len(results)} job(s): " + " / ".join(f"{names[k]} {v}" for k, v in counts.items()))
         need = [(r, o) for r, o in results if o.status in ("blocked", "unconfirmed", "failed")]

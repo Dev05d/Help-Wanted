@@ -163,7 +163,7 @@ def test_an_emailed_code_is_not_entered_off_the_list(browser, monkeypatch, caplo
     monkeypatch.setattr(runner, "click_button", lambda page, btn: page.goto("https://evil.example/code"))
     monkeypatch.setattr(runner, "_enter_code", lambda *a: entered.append(a))
     monkeypatch.setattr(runner, "CODE_MINUTES", 0.05)
-    adapter = SimpleNamespace(root=None, is_success=lambda snap, before=None: False, email_code_needed=lambda page, snap: True,
+    adapter = SimpleNamespace(root=None, is_success=lambda snap, before=None: False, email_code_needed=lambda page, snap, before: True,
                               email_code=lambda ctx, since: "ABCD1234")
     ctx = SimpleNamespace(db_path=None, submit_clicked=False, headed=person, mailbox=None if person else object(), row={"company": "Acme"})
     with pytest.raises(sites.Blocked if person else adapters.Unconfirmed, match=None if person else "AFTER_CLICK"):

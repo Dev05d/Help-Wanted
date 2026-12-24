@@ -39,7 +39,7 @@ def calls(monkeypatch, tmp_path):
 def daily_calls(calls, monkeypatch):
     calls["daily_modes"] = []
 
-    def run_daily(db, most, workers, mode):
+    def run_daily(db, most, workers, mode, resume=False, headless=None):
         calls["daily_modes"].append((most, mode))
         path = config.DB_PATH.parent / "d.md"
         path.write_text("report")

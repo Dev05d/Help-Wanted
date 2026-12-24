@@ -26,7 +26,7 @@ const DECISIONS = [
 ];
 
 const resultWords = (status) => (status === "submitting" ? "Stopped at Submit, unclear" : resultName(status));
-const RESULT_KIND = { submitted: "sent", dry_run: "ready", needs_approval: "need", unconfirmed: "need", submitting: "need",
+const RESULT_KIND = { submitted: "sent", dry_run: "ready", needs_approval: "need", unconfirmed: "need", unfinished: "need", submitting: "need",
   blocked: "bad", failed: "bad" };
 
 /* long text goes behind a fold */
@@ -166,7 +166,9 @@ export async function view(page, carried) {
   /* the main action */
   const practice = ["greenhouse", "ashby"].includes(job.system);
   const note = noteLine();
-  if (carried && carried.ran) note.say(carried.ran, "good");
+  if (carried && carried.ran) note.say(carried.ran, carried.bad ? "bad" : "good");
+  const broke = carried && carried.log ? [el("pre", { class: "log", tabindex: "0", "aria-label": "The last lines of the run", text: carried.log }),
+    el("p", null, el("a", { href: "#/problems" }, "See Problems"))] : null;
   const posting = outside(job.url, "Open the posting", `Open the posting for ${title} at ${job.company} in a new tab`,
     practice ? null : job.group === "ready" ? "button main" : "button");
   let startedHere = Boolean(carried && carried.startedHere);
@@ -196,7 +198,7 @@ export async function view(page, carried) {
       : list(job.locations).join("; ")].filter(Boolean).join(" · "), " ", statusTag(job)]),
     waiting(job, list(data.questions)),   // what it waits for comes before anything the owner could start
     job.kind === "check_inbox" ? decide.node : null,   // it may be sent already, so settling that comes before anything else
-    el("div", { class: "job-top" }, action, note),
+    el("div", { class: "job-top" }, action, note, broke),
     job.kind && job.kind !== "check_inbox" ? decide.node : null,
     history(attempts),
     details(job),
@@ -215,11 +217,17 @@ export async function view(page, carried) {
       return;
     }
     if (!page.alive()) return;
-    if (list(fresh.attempts)[0]?.id !== newest) {
-      await page.again({ ran: "The practice run has finished. Its result is under \"What happened\".",
-        refocus: document.activeElement === start });
+    const latest = list(fresh.attempts)[0];
+    const recorded = latest?.id !== newest;
+    const error = Boolean(run.exit && !run.stopping);
+    const short = run.stopping || (recorded && ["failed", "unfinished"].includes(latest?.status));
+    const ran = error ? "The practice run stopped with an error. The last lines it printed are below."
+      : short ? `The practice run ${run.stopping ? "was stopped. It " : ""}didn't get to the end.${recorded ? " See \"What happened\"." : ""}`
+        : "The practice run has finished. Its result is under \"What happened\".";
+    if (recorded || error) {
+      await page.again({ ran, bad: error || short, log: error ? list(run.log).slice(-8).join("\n") : "", refocus: document.activeElement === start });
     } else if (startedHere) {
-      note.say("The practice run has finished, but it recorded nothing new for this job.");
+      note.say(short ? ran : "The practice run has finished, but it recorded nothing new for this job.");
     }
   });
 }

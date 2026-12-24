@@ -181,8 +181,8 @@ def test_a_real_submit_waits_for_the_applicant_to_type_the_code(world, applicant
     monkeypatch.setattr(runner, "_enter_code", lambda *a: codes.append(a))
     needed = runner.adapter_for("greenhouse").__class__.email_code_needed
 
-    def person(self, page, snap):
-        if not needed(self, page, snap):
+    def person(self, page, snap, before):
+        if not needed(self, page, snap, before):
             return False
         if typed:
             page.evaluate("""() => { const boxes = document.querySelectorAll('#security-code input');

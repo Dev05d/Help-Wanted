@@ -81,6 +81,8 @@ def load(path: Path) -> History:
             status = "skipped (essay, rule changed)"  # 2026-10-30: essays are written by the LLM now, so these may be retried
         if row.get("url"):
             hist.by_url[canonical_key(row["url"])].append((i, status))
+        if status == SKIPPED and reasons.closed(row.get("failure_reason")):
+            continue   # that posting was closed; the same job under a new link is a new chance
         hist.by_name[company_title_key(row.get("company") or "", row.get("title") or "")].append((i, status))
     return hist
 

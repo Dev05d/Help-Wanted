@@ -1,12 +1,12 @@
-"""The unattended daily run (`jobagent daily`), started each morning by a scheduled Claude conversation:
+"""The whole run (`jobagent daily`), started and stopped by hand in the front end (owner, 2026-12-23: no schedule for now):
 
 new listings from both GitHub lists → hard rules → LLM screening → applications → daily_reports/YYYY-MM-DD.md.
 Applications are a dry run unless applying.mode is submit AND the command has --submit. The inbox is read with the
 model only when daily.scan_inbox is true.
 Jobs posted in the last 24 hours are screened first and applied to first; older ones (up to max_age_days) are screened
 in the background while the applications run.
-The report ends with every job that still needs a person (link + reason), plus the questions only the user can answer;
-the scheduled conversation shows that list to the user.
+The report ends with every job that still needs a person (link + reason), plus the questions only the user can answer.
+A run that was stopped or crashed can be continued: `jobagent daily --resume`.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, pipeline, reasons, report
+from . import config, control, pipeline, problems, reasons, report
 from .rules import DAY
 from .db import DB
 
@@ -32,7 +32,8 @@ def _company_words(company: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", company.lower()) if len(w) > 2 and w not in _GENERIC][:2]
 
 
-def run_daily(db: DB, max_submissions: int | None = None, workers: int | None = None, mode: str = "dry_run") -> Path:
+def run_daily(db: DB, max_submissions: int | None = None, workers: int | None = None, mode: str = "dry_run", resume: bool = False,
+              headless: bool | None = None) -> Path:
     cfg = config.settings().get("daily") or {}
     started = datetime.now(timezone.utc)
     from . import inbox
@@ -49,33 +50,41 @@ def run_daily(db: DB, max_submissions: int | None = None, workers: int | None = 
                 log.info("The inbox has %d open task(s) (listed in today's briefing)", len(pending))
         except Exception as e:  # the inbox is a report, never a reason to skip the day's applications
             log.warning("Inbox scan failed: %s", e)
-    log.info("Fetching new jobs...")
-    fs = pipeline.fetch(db)
-    limit = cfg.get("screen_limit", 120)
-    log.info("%d new job(s); screening those posted in the last 24 hours first...", fs.new)
-    ss = pipeline.screen_pending(db, limit, llm, posted_after=time.time() - DAY)
-    backlog = pipeline.BacklogScreen(db.path, max(0, limit - ss.attempted), llm)
-    backlog.start()
-    log.info("Applying now (jobs posted today first); older postings are screened in the background")
-
     from .apply import runner
+    if resume and db.run_jobs(runner.unfinished_run(db, mode)["id"]):   # it had got as far as applying: go straight on
+        fs, ss, backlog = pipeline.FetchStats(), pipeline.ScreenStats(), None
+    else:
+        log.info("Fetching new jobs...")
+        fs = pipeline.fetch(db)
+        limit = cfg.get("screen_limit", 120)
+        log.info("%d new job(s); screening those posted in the last 24 hours first...", fs.new)
+        ss = pipeline.screen_pending(db, limit, llm, posted_after=time.time() - DAY)
+        backlog = pipeline.BacklogScreen(db.path, 0 if control.stop_requested() else max(0, limit - ss.attempted), llm)
+        backlog.start()
+        log.info("Applying now (jobs posted today first); older postings are screened in the background")
+
     note, results, review = "", [], None
     most = max_submissions if max_submissions is not None else cfg.get("max_submissions")
-    if most is None:
+    if most is None and not resume:   # a continued run keeps the number it was started with
         most = sys.maxsize  # no daily limit: go on until the queue is empty
-    if most <= 0:
+    if most is not None and most <= 0:
         note = "The daily limit is 0, so nothing was applied to."  # the runner would read 0 as "use the default"
     else:
         try:
             results = runner.run_apply(db, mode, most, workers=workers if workers is not None else cfg.get("workers"),
-                                       llm=llm, screening=backlog)
+                                       llm=llm, screening=backlog, resume=resume, headless=headless)
             review = runner.write_review(results, mode)
+            if getattr(results, "ended", "finished") != "finished":
+                note = f"This run did not get to the end: {results.why}."
+                if (last := db.last_run()) is not None and last["state"] in ("stopped", "crashed"):
+                    note += " To go on where it stopped, press Continue on the page or run `uv run jobagent daily --resume` (with --submit if it was a real run)."
         except runner.AlreadyRunning as e:
             note = str(e)
-    if backlog.is_alive():
-        log.info("Applications finished, waiting for background screening...")
-    backlog.join()
-    ss.merge(backlog.stats)
+    if backlog is not None:
+        if backlog.is_alive():
+            log.info("Applications finished, waiting for background screening...")
+        backlog.join()
+        ss.merge(backlog.stats)
     cap = config.settings()["applying"].get("batch_size", 20)
     report.write_shortlist(db, cap)
     report.write_manual_list(db)
@@ -125,8 +134,10 @@ def write_report(db: DB, fs, ss, results: list, emails: list | None, started: da
                  note: str = "", brief: list[str] | None = None, mode: str = "dry_run") -> Path:
     md, link = report.md, report.md_link
     day = datetime.now().strftime("%Y-%m-%d")
-    by = {k: [(r, o) for r, o in results if o.status == k] for k in ("submitted", "skip", "blocked", "failed", "unconfirmed", "retry")}
-    need = by["blocked"] + by["failed"]
+    by = {k: [(r, o) for r, o in results if o.status == k] for k in ("submitted", "skip", "blocked", "failed", "unconfirmed", "retry", "unfinished")}
+    # these keep their place in the queue: applying by hand as well would send the application twice
+    held = [(r, o) for r, o in by["blocked"] if reasons.has(o.reason, reasons.NEEDS_APPROVAL, reasons.DAILY_LIMIT)] + by["unfinished"]
+    need = [(r, o) for r, o in by["blocked"] + by["failed"] if (r, o) not in held]
     needs_writing = (reasons.ESSAY, reasons.ESSAY_NO_AI, reasons.COVER_LETTER)
     essays = [(r, o) for r, o in by["skip"] if reasons.has(o.reason, *needs_writing)]
     other_skips = [(r, o) for r, o in by["skip"] if not reasons.has(o.reason, *needs_writing)]
@@ -168,13 +179,15 @@ def write_report(db: DB, fs, ss, results: list, emails: list | None, started: da
         f"- Postings older than {config.settings().get('max_age_days')} days, no longer screened or applied to: {stale}",
         f"- Applications: **{len(by['submitted'])} submitted**, {len(need) + len(possibly)} need you, "
         f"{len(essays)} need writing, {len(other_skips)} skipped for other reasons"
-        + (f", **{len(by['unconfirmed'])} unconfirmed** (Submit clicked, result unknown)" if by["unconfirmed"] else "") + (f", {len(by['retry'])} not reached because of rate limits (next run)" if by["retry"] else ""),
+        + (f", {len(held)} waiting in the queue" if held else "") + (f", **{len(by['unconfirmed'])} unconfirmed** (Submit clicked, result unknown)" if by["unconfirmed"] else "") + (f", {len(by['retry'])} not reached because of rate limits (next run)" if by["retry"] else ""),
         "- Gmail confirmations: not read (not configured, or reading failed)" if emails is None else
         f"- Application confirmations received in Gmail during the run: {len(emails)}" if emails else "- No application confirmations in Gmail yet during the run",
     ]
     if mode != "submit":
         filled = sum(o.status == "dry_run" for _, o in results)
         out.append(f"- Dry run: nothing was submitted; {filled} form(s) filled on the employers' pages")
+    if (broken := sum(o.status in problems.RESULTS for _, o in results if not reasons.has(o.reason, reasons.NEEDS_APPROVAL, reasons.DAILY_LIMIT))):
+        out.append(f"- {broken} application(s) went wrong; what happened is on the Problems page (`uv run jobagent problems`)")
     if note:
         out.append(f"- ⚠ {md(note)}")
     for title, rows in fs.errors.items():
@@ -188,6 +201,10 @@ def write_report(db: DB, fs, ss, results: list, emails: list | None, started: da
     out += ["", f"## ❗ Apply by hand ({len(need)})", ""]
     out += [f"{i}. {link(r['company'] + ' — ' + r['title'], r['url'])} — {md(o.reason[:140])} (ID `{md(r['id'])}`)"
             for i, (r, o) in enumerate(need, 1)] or ["None today."]
+    if held:
+        out += ["", f"## ⏳ Still in the queue, don't apply by hand ({len(held)})", "",
+                "Answer the waiting questions (`uv run jobagent ui`); the program goes on with these itself.", ""]
+        out += [f"- {link(r['company'] + ' — ' + r['title'], r['url'])} — {md(o.reason[:140])} (ID `{md(r['id'])}`)" for r, o in held]
     if possibly:
         out += ["", f"## ❓ Recorded as not submitted, but the inbox has a confirmation from this company ({len(possibly)}; check the inbox before deciding)", ""]
         out += [f"{i}. {link(r['company'] + ' — ' + r['title'], r['url'])} — {md(o.reason[:100])} (ID `{md(r['id'])}`)"

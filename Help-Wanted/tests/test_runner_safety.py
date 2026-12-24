@@ -86,7 +86,7 @@ class World:
     def is_success(self, snap, before=None):
         return "received" in snap.text and (before is None or "received" not in before.text)
 
-    def email_code_needed(self, page, snap):
+    def email_code_needed(self, page, snap, before):
         return self.code
 
     def email_code(self, ctx, since):

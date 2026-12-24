@@ -11,7 +11,7 @@ import types
 import pytest
 
 import jobagent.ui
-from jobagent import config
+from jobagent import config, control, pipeline
 from jobagent.ui import accounts, runs, server
 from tests.conftest import REPO
 
@@ -40,7 +40,7 @@ def data(monkeypatch, home):
     fake = types.ModuleType("jobagent.ui.data")
     fake.calls = []
     for name in ("overview", "jobs", "job", "held", "submissions", "questions", "tests", "resumes", "progress",
-                 "answer_question", "mark"):
+                 "answer_question", "mark", "last_run", "problems", "problem"):
         setattr(fake, name, lambda *a, _name=name: fake.calls.append((_name, *a)) or {"from": _name})
     fake.job = lambda jid: fake.calls.append(("job", jid)) or {"from": "job", "job": {
         "id": jid, "company": "Acme", "title": "Intern", "system": "workday" if jid == "wd" else "ashby"}}
@@ -385,3 +385,80 @@ def test_a_closed_tab_prints_nothing(web, capsys, fault, printed):
     except Exception:
         web.handle_error(None, ("127.0.0.1", 1))
     assert bool(capsys.readouterr().err) is printed
+
+
+def start(web, mode="practice", **more):
+    body = {"mode": mode, "show": False, "resume": False, "most": None, "confirm": False, **more}
+    return send(web, "POST", "/api/run/start", body)
+
+
+def test_a_run_is_started_with_what_was_chosen(web, data, popen):
+    base = [sys.executable, "-m", "jobagent.cli", "daily"]
+    popen.gate.set()
+    assert start(web).status == 200
+    finished()
+    assert start(web, show=True, most=5).status == 200
+    finished()
+    assert start(web, "real", confirm=True, most=500).status == 200
+    finished()
+    assert popen.commands == [base + ["--dry-run", "--hidden"], base + ["--dry-run", "--headed", "--max", "5", "--workers", "1"],
+                              base + ["--submit", "--hidden", "--max", "500"]]
+    got = json.loads(send(web, "GET", "/api/run").body)
+    assert (got["kind"], got["title"], got["last"], got["stopping"]) == ("run", "Real run", {"from": "last_run"}, False)
+
+
+@pytest.mark.parametrize("change", [{"mode": "submit"}, {"mode": None}, {"show": "yes"}, {"resume": 1}, {"confirm": "true"}, {"most": 0},
+                                    {"most": 501}, {"most": True}, {"most": "5"}, {"most": 1.5}, {"mode": "real"}])
+def test_a_bad_or_unconfirmed_run_starts_nothing(web, data, popen, change):
+    r = start(web, **change)
+    assert r.status == 400 and not popen.commands
+    if change == {"mode": "real"}:
+        assert "confirmed" in error(r)
+
+
+def test_only_one_run_also_counting_the_terminal(web, data, popen, monkeypatch):
+    monkeypatch.setattr(pipeline, "apply_running", lambda: True)
+    assert start(web).status == 409 and not popen.commands
+    monkeypatch.setattr(pipeline, "apply_running", lambda: False)
+    assert start(web).status == 200
+    assert start(web).status == 409 and len(popen.commands) == 1
+
+
+def test_a_run_is_continued_only_in_its_own_mode(web, data, popen):
+    data.last_run = lambda: {"state": "finished", "mode": "dry_run"}
+    assert start(web, resume=True).status == 400
+    data.last_run = lambda: {"state": "interrupted", "mode": "dry_run"}
+    assert start(web, "real", resume=True, confirm=True).status == 400 and not popen.commands
+    assert start(web, resume=True).status == 200
+    assert popen.commands[0][-3:] == ["--dry-run", "--hidden", "--resume"]
+
+
+def test_stop_asks_the_run_and_stop_at_once_ends_it(web, data, popen, home):
+    assert send(web, "POST", "/api/run/stop", {"force": False}).status == 400
+    start(web)
+    assert send(web, "POST", "/api/run/stop", {"force": "no"}).status == 400 and not (home / "data/stop-run").exists()
+    assert send(web, "POST", "/api/run/stop", {"force": False}).status == 200
+    assert (home / "data/stop-run").read_text() == str(2**30)  # the process ID of the run
+    got = json.loads(send(web, "GET", "/api/run").body)
+    assert got["running"] and got["stopping"]
+    assert send(web, "POST", "/api/run/stop", {"force": True}).status == 200  # the fake group ends when signalled
+    assert not finished()["running"] and not (home / "data/stop-run").exists()
+
+
+def test_code_tests_cannot_be_stopped_this_way_and_a_run_shows_a_long_log(web, data, popen, home):
+    send(web, "POST", "/api/code-tests")
+    assert send(web, "POST", "/api/run/stop", {"force": False}).status == 400
+    popen.gate.set()
+    finished()
+    popen.output["--hidden"] = "".join(f"line {i}\n" for i in range(300))
+    start(web)
+    assert finished()["log"] == [f"line {i}" for i in range(100, 300)]
+    control.clear()
+
+
+def test_problem_routes(web, data):
+    assert json.loads(send(web, "GET", "/api/problems").body) == {"from": "problems"}
+    assert json.loads(send(web, "GET", "/api/problem?id=abc").body) == {"from": "problem"}
+    assert data.calls[-1] == ("problem", "abc")
+    for name in ("run.js", "problems.js"):
+        assert name in {file for file, _ in server.FILES.values()}

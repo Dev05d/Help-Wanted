@@ -1,11 +1,12 @@
 """What the local pages read and change, on a small made-up database (fictional applicant, made-up companies)."""
 import json
 import sqlite3
+import sys
 import time
 
 import pytest
 
-from jobagent import approvals, config, history, reasons, resume
+from jobagent import approvals, config, history, pipeline, problems, reasons, resume
 from jobagent.db import DB
 from jobagent.models import Posting
 from jobagent.rules import job_id
@@ -305,3 +306,52 @@ def test_progress(home):
     assert got["available"] and got["phases"] == [{"number": "3.1", "name": "Trial", "goal": "Try it", "status": "In progress"}]
     assert got["requirements"] == {"done": 1, "total": 2} and got["todo"] == ["Run it at the site"]
     assert [r["description"] for r in got["recent"]] == ["newer", "older"]
+
+
+def test_the_last_run_and_how_it_ended(monkeypatch):
+    never = {"state": "never", "mode": "", "started": "", "ended": "", "target": None, "finished": 0, "unfinished": 0, "counted": 0}
+    assert data.last_run() == never  # no database at all
+    config.DATA_DIR.mkdir(parents=True)
+    sqlite3.connect(config.DB_PATH).close()
+    assert data.last_run() == never  # a database from before runs were kept
+    db = DB(config.DB_PATH)
+    assert data.last_run() == never
+    run = db.start_run("submit", 5)
+    db.run_job(run, "a", True, True)
+    db.run_job(run, "b", False)
+    got = data.last_run()  # still says running, and nothing holds the browser
+    assert (got["state"], got["mode"], got["target"], got["finished"], got["unfinished"], got["counted"]) == ("interrupted", "submit", 5, 1, 1, 1)
+    assert got["started"] and got["ended"] == ""
+    monkeypatch.setattr(pipeline, "apply_running", lambda: True)
+    assert data.last_run()["state"] == "running"
+    for state in ("stopped", "crashed", "finished"):
+        db.set_run(run, state)
+        assert data.last_run()["state"] == state and data.last_run()["ended"]
+    for target in (sys.maxsize, 2_000_000):
+        db.start_run("dry_run", target)
+        assert data.last_run()["target"] is None
+    db.close()
+
+
+@pytest.mark.parametrize("status", ["unfinished", "not_sent"])
+def test_an_application_that_was_not_finished_keeps_the_job_in_its_place(status):
+    jid = add("Half Co", reason="fits")
+    attempt(jid, status, "submit", f"{reasons.ESSAY}: words that must not hold it")
+    assert [(j["id"], j["group"]) for j in data.jobs()["jobs"]] == [(jid, "ready")]
+    assert data.job(jid)["attempts"][0]["status"] == status and data.submissions()["unclear"] == []
+
+
+def test_problem_reports_are_listed_and_read_by_id():
+    assert data.problems() == []
+    row = {"id": "j1", "company": "Made Up Co", "title": "Intern", "resume": "SWE", "ats": "ashby", "url": "https://jobs.ashbyhq.com/x/1"}
+    first = problems.save(row, "dry_run", "failed", "The page changed: run `uv run jobagent daily` again", None, doing="Filling: Email",
+                          trail=["Page 1: 2 question(s)"], error=RuntimeError("boom"))
+    listed = data.problems()
+    assert [(p["id"], p["result"], p["times"], p["job"]["company"], p["doing"]) for p in listed] == [
+        (first, "failed", 1, "Made Up Co", "Filling: Email")]
+    assert "jobagent" not in listed[0]["reason"] and "error" not in listed[0]
+    found = data.problem(first)
+    assert found["report"]["steps"] == ["Page 1: 2 question(s)"] and "boom" in found["text"]
+    for bad in ("", "../credentials", "20260101-000000-none"):
+        with pytest.raises(LookupError):
+            data.problem(bad)

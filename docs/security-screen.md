@@ -294,7 +294,7 @@ Tested in `test_workday_account.py` on a made-up page. **Not yet tried on a real
 
 - It listens on this computer only, and every request needs a random key made at each start. Requests that come from other websites are refused.
 - A saved password is never sent to the page. It only says whether one is saved.
-- Nothing on it can submit an application or change the submit setting. The strongest action is a dry run of one job.
+- Nothing on it can change the submit setting. A single job can only get a dry run. Since later that day a whole real run can be started there, on the owner's request (section 14).
 - Text from job pages is shown as plain text and can't run as code.
 
 Tested in `test_ui_server.py`, `test_ui_data.py` and `test_ui_pages.py`. Known risk: any program running under your own account can already read the same files, and the front end doesn't change that. The passwords are still plain text on disk (A22).
@@ -306,4 +306,16 @@ Tested in `test_ui_server.py`, `test_ui_data.py` and `test_ui_pages.py`. Known r
 - A box about another person, such as "First name of the employee who referred you", got the applicant's own name, email or link. It now stays blank, and a required one is asked.
 - After an earlier application to the same company, "Have you applied for a security clearance before?" got "Yes". Applying for a clearance, a visa or OPT no longer counts as applying to the company. The clearance question uses its own setup answer.
 
-**Open.** With `applying.accept_policies` on, a checkbox that joins a policy with a statement of fact ("I acknowledge the privacy policy and that I am a U.S. citizen") is ticked without comparing the fact with setup (`legal.policy_agreement`). The check before Submit doesn't catch it.
+**Fixed later that day** (section 14). With `applying.accept_policies` on, a checkbox that joins a policy with a statement of fact ("I acknowledge the privacy policy and that I am a U.S. citizen") was ticked without comparing the fact with setup (`legal.policy_agreement`). The check before Submit didn't catch it.
+
+## 14. Fixes after the audit (2026-12-23)
+
+What was wrong and what happens now is in `docs/audit-2026-12-23.md`. What matters for safety:
+
+- **Facts beside a policy.** The owner's yes to policies covers the policy only. A fact joined to it is compared with setup, before filling and again before Submit.
+- **Your last word.** "Never apply" and "I applied myself" are read again in the same database step that records the click on Submit, so one can't slip in between.
+- **A real run can be started from the page.** It needs the same two keys as before (`applying.mode: submit` and the choice "Real", which passes `--submit`), plus a confirmation that the server checks. All rules in section 12 apply to the new requests.
+- **Stopping** never happens between the click on Submit and its result, unless "Stop at once" is chosen. Then the application is recorded as "may have been sent" and never repeated.
+- **Problem reports** leave out contact details and answers. They still name companies and questions, so they stay in the git-ignored `data/`, readable only by you.
+
+Tested with the made-up applicant and made-up pages: `test_audit_fixes.py`, `test_runs.py`, `test_ui_server.py`, `test_ui_pages.py`. Not tested on a real employer's site.

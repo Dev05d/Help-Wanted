@@ -1,6 +1,7 @@
 """Fetch → hard filter → LLM screen. Each step updates the DB; report.py turns it into files."""
 from __future__ import annotations
 
+import fcntl
 import json
 import logging
 import threading
@@ -9,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import config, history
+from . import config, control, history, reasons
 from .db import DB, row_to_posting
 from .llm import LLM
 from .rules import (DAY, applicant_schools, apply_order, blocked_company, company_title_key, coop_title, csv_category,
@@ -86,6 +87,8 @@ def refilter(db: DB) -> dict[str, int]:
     marks = ",".join("?" * len(REEVALUATED))
     taken: dict[str, str] = {}
     for r in db.rows(f"stage NOT IN ({marks})", REEVALUATED, order="date_posted DESC"):
+        if reasons.closed(r["reason"]) or not r["active"] and r["stage"] in QUEUED and not reasons.has(r["reason"], reasons.AFTER_CLICK):
+            continue   # closed before anything was sent: the same job posted again is looked at afresh
         taken.setdefault(company_title_key(r["company"], r["title"]), r["id"])
 
     counts: dict[str, int] = {}
@@ -137,6 +140,12 @@ def screen_pending(db: DB, limit: int | None = None, llm: LLM | None = None, ids
     with ThreadPoolExecutor(max_workers=workers or sc["workers"]) as pool:
         futures = {pool.submit(screen, r, llm, profile, term, sc["jd_max_chars"]): r for r in rows}
         for fut in as_completed(futures):
+            if control.stop_requested():   # the rest stays unscreened, for the next time
+                for f in futures:
+                    f.cancel()
+            if fut.cancelled():
+                stats.attempted -= 1
+                continue
             r = futures[fut]
             attempts = r["screen_attempts"] + 1
             now = datetime.now().isoformat(timespec="seconds")
@@ -203,6 +212,11 @@ def score_fit(db: DB, llm: LLM | None = None) -> int:
     with ThreadPoolExecutor(max_workers=sc["workers"]) as pool:
         futures = {pool.submit(rate_fit, r, llm, profile, term, sc["jd_max_chars"]): r for r in rows}
         for fut in as_completed(futures):
+            if control.stop_requested():
+                for f in futures:
+                    f.cancel()
+            if fut.cancelled():
+                continue
             r = futures[fut]
             try:
                 fit = fut.result()
@@ -230,12 +244,29 @@ def queue_order(db: DB, rows: list) -> list:
     return apply_order(rows, time.time(), pinned(db))
 
 
+def apply_running() -> bool:
+    """A run holds the browser right now, started here or in a terminal (runner._apply_lock)."""
+    try:
+        with (config.DATA_DIR / "apply.lock").open("r") as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+
+
 def mark(db: DB, jid: str, decision: str, reason: str | None) -> None:
     """Manual override: queue a job again (apply), put it first in the next run (next), never apply (skip), or record
     that you applied by hand (applied)."""
     r = db.get(jid)
     if r is None:
         raise SystemExit(f"Job not found: {jid}")
+    if not db.conn.in_transaction:
+        db.conn.execute("BEGIN IMMEDIATE")   # one after the other with the run's own look right before Submit
+    if any(a["job_id"] == jid for a in db.latest_attempts("submitting")) and apply_running():
+        db.conn.rollback()
+        raise SystemExit("This application is being sent right now, so it is too late to change that. Wait for the result, then record what happened.")
     stage = {"apply": "eligible", "next": "eligible", "skip": "skip", "applied": "applied"}[decision]
     db.update(jid, stage=stage, reason=reason or f"marked by hand as {decision}")
     if decision in ("apply", "next"):  # your decision clears earlier unconfirmed / failed rows, never a submitted one

@@ -645,7 +645,7 @@ def test_unoffered_major_keeps_the_current_pick_on_this_page(monkeypatch):
     p = lambda i, shown: audit.Problem("Discipline" if i < 2 else "Degree", shown, "AI", "Artificial Intelligence", i)  # noqa: E731
     settled: dict = {}
     assert audit.fix_here(page, items, [p(0, "Computer Science")], settled)
-    assert settled == {("discipline", "Computer Science"): True}
+    assert settled == {("discipline", 0, "Computer Science"): True}
     assert not audit.fix_here(page, items, [p(1, "(blank)")], {})
     assert not audit.fix_here(page, items, [p(2, "Bachelor's Degree")], {})
 

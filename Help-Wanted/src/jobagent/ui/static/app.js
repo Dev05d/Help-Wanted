@@ -7,6 +7,7 @@ import { view as job } from "/job.js";
 import { view as sent } from "/sent.js";
 import { view as resumes } from "/resumes.js";
 import { view as tests } from "/tests.js";
+import { view as problems } from "/problems.js";
 import { view as progress } from "/progress.js";
 import { view as settings } from "/settings.js";
 
@@ -14,9 +15,9 @@ const main = document.getElementById("main");
 const menu = document.getElementById("menu");
 const menuButton = document.getElementById("menu-button");
 
-const VIEWS = { home, needs, jobs, job, sent, resumes, tests, progress, settings };
+const VIEWS = { home, needs, jobs, job, sent, resumes, tests, problems, progress, settings };
 const TITLES = { home: "Home", needs: "Needs you", jobs: "All jobs", job: "Job", sent: "Sent", resumes: "Resumes", tests: "Tests",
-  progress: "Progress", settings: "Settings" };
+  problems: "Problems", progress: "Progress", settings: "Settings" };
 const MOVED = { overview: "home", held: "needs", questions: "needs", submitted: "sent" };
 const KINDS = [["questions", "Questions"], ["essay", "Essays"], ["check_inbox", "Check your inbox"], ["unsure", "Take a look"],
   ["cover_letter", "Cover letters"], ["manual", "Apply by hand"]];
@@ -25,6 +26,7 @@ const KINDS = [["questions", "Questions"], ["essay", "Essays"], ["check_inbox", 
 
 let hasPlan = true;
 let numbers = null;
+let troubles = 0;
 
 function drawMenu(at) {
   const line = (name, badge) => el("li", null, el("a", { href: `#/${name}`, "aria-current": (at.name === name && !(name === "needs" && at.params.get("tab"))) || (at.name === "job" && name === "jobs") ? "page" : null },
@@ -42,7 +44,7 @@ function drawMenu(at) {
         label, el("span", { class: kind === "questions" ? "badge need" : "badge", text: count(held[kind]) })))))) : null,
     line("jobs", c.found),
     line("sent", c.submitted)),
-  el("ul", { class: "second" }, line("resumes"), line("tests"), hasPlan ? line("progress") : null, line("settings")));
+  el("ul", { class: "second" }, line("resumes"), line("tests"), line("problems", troubles), hasPlan ? line("progress") : null, line("settings")));
 }
 
 async function refreshMenu(at) {
@@ -51,6 +53,9 @@ async function refreshMenu(at) {
   } catch {
     return;   // the page itself says what is wrong
   }
+  try {
+    troubles = (await api("/api/problems")).length;
+  } catch { /* the Problems page says what is wrong */ }
   if (route().raw === at.raw) drawMenu(at);
 }
 

@@ -333,5 +333,6 @@
   const body = text(document.body);
   const excerpt = body.length > 8000 ? body.slice(0, 4000) + ' … ' + body.slice(-4000) : body;
   return { fields, buttons, errors: errors.slice(0, 15), captcha, url: location.href, title: document.title, text: excerpt,
+           code_prompts: (body.match(/(security|verification) code/gi) || []).length,
            frames: frames.filter((f) => f.h > 40).map((f) => `${f.host} ${f.w}x${f.h}`).slice(0, 6) };
 }

@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlsplit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from .. import sites
+from .. import reasons, sites
 from ..rules import normalize_url
 from ..sites import Blocked
 from .forms import EDU_SECTION, WORK_SECTION, Snapshot, best_option
@@ -214,7 +214,7 @@ class Adapter:
         snap = snapshot(page, None)
         dismiss_cookies(page, snap)
         if self.is_closed(snap):
-            raise Skip("The job is closed or no longer accepts applications")
+            raise Skip(f"{reasons.CLOSED}: the job is closed or no longer accepts applications")
         if not [f for f in snap.fields if f["kind"] != "file"]:
             apply_btn = next((b for b in snap.buttons if self.APPLY.match(b["text"])), None)
             if apply_btn:
@@ -308,7 +308,9 @@ class Adapter:
         m = _APPLIED.search(snap.text[:3000])
         return None if m is None else (m.group(1) or "")
 
-    def email_code_needed(self, page: Page, snap: Snapshot) -> bool:
+    def email_code_needed(self, page: Page, snap: Snapshot, before: Snapshot) -> bool:
+        """The site asks for an emailed code, which it only does once the filled form was sent. `before`: the page as it
+        was just before Submit."""
         return False
 
     def recover(self, page: Page, snap: Snapshot) -> bool:
@@ -367,7 +369,7 @@ class Greenhouse(Adapter):
         snap = snapshot(page, None)
         dismiss_cookies(page, snap)
         if self.is_closed(snap):
-            raise Skip("The job is closed or no longer accepts applications")
+            raise Skip(f"{reasons.CLOSED}: the job is closed or no longer accepts applications")
 
     def prepare(self, page: Page, ctx) -> bool:
         """Education / employment blocks: "Add another" until every school and job on the resume has one."""
@@ -391,10 +393,12 @@ class Greenhouse(Adapter):
                      for k in sections_on_page(snap) if targets.get(k) and not counts.get(k)]
         return problems + entry_problems(snap, ctx)
 
-    def email_code_needed(self, page: Page, snap: Snapshot) -> bool:
-        # the prompt shows up next to the submit button, far below a long job description
-        # Playwright evaluates this regex in JavaScript: use re.IGNORECASE, not an inline (?i)
-        return page.get_by_text(re.compile(r"security code|verification code", re.IGNORECASE)).count() > 0
+    def email_code_needed(self, page: Page, snap: Snapshot, before: Snapshot) -> bool:
+        # a box that wasn't there before Submit, and new words about a code: a job description may say "security code" too
+        old = {f["id"] for f in before.fields}
+        new = [f for f in snap.fields if f["kind"] in ("text", "number", "tel") and f["id"] not in old]
+        return bool(new) and (snap.code_prompts > before.code_prompts
+                              or any(re.search(r"(?i)(security|verification) code", f.get("label") or "") for f in new))
 
     def email_code(self, ctx, since: datetime) -> str | None:
         if ctx.mailbox is None:
@@ -587,7 +591,7 @@ class Workday(Adapter):
         snap = snapshot(page, None)
         dismiss_cookies(page, snap)
         if self.is_closed(snap):
-            raise Skip("The job is closed or no longer accepts applications")
+            raise Skip(f"{reasons.CLOSED}: the job is closed or no longer accepts applications")
         for _ in range(10):  # the job page renders grey placeholders first (Palo Alto Networks: >4 s)
             apply = page.locator('[data-automation-id="adventureButton"]').first
             if not apply.count():

@@ -104,20 +104,46 @@ _US_STATE_NAMES = re.compile(
 )
 
 
-def is_us_location(loc: str) -> bool:
-    """True for U.S. (or ambiguous) locations; the LLM double-checks ambiguous ones against the JD."""
+# Foreign cities the lists name without a country. Checked after the state, so "Vancouver, WA" stays.
+_NON_US_CITY = re.compile(
+    r"\b(Toronto|Montr[eé]al|Vancouver|Ottawa|Calgary|Edmonton|Winnipeg|Mississauga|Markham|Kitchener|Burnaby|Qu[eé]bec|Ontario|"
+    r"British Columbia|Alberta|Manchester, UK|Edinburgh|Glasgow|Belfast|Cork|Galway|Gurgaon|Gurugram|Noida|New Delhi|Mumbai|Pune|Chennai|Kolkata|"
+    r"Guangzhou|Hangzhou|Osaka|Kyoto|Busan|Hsinchu|Bangkok|Thailand|Jakarta|Manila|Kuala Lumpur|Hanoi|Ho Chi Minh|Brisbane|Perth|"
+    r"Auckland|New Zealand|Hamburg|Frankfurt|Stuttgart|Cologne|Lyon|Toulouse|Madrid|Barcelona|Lisbon|Porto|Milan|Rome|Geneva|Lausanne|"
+    r"Vienna|Austria|Brussels|Belgium|Rotterdam|Eindhoven|Copenhagen|Stockholm|Gothenburg|Oslo|Norway|Helsinki|Finland|Tallinn|Estonia|"
+    r"Riga|Latvia|Vilnius|Lithuania|Warsaw|Krak[oó]w|Wroc[lł]aw|Gda[nń]sk|Prague|Budapest|Bucharest|Cluj|Sofia|Bulgaria|Belgrade|Serbia|Zagreb|"
+    r"Athens, Greece|Greece|Istanbul|Turkey|Kyiv|Ukraine|Herzliya|Haifa|Jerusalem|Cairo|Egypt|Nairobi|Kenya|Lagos|Nigeria|Cape Town|"
+    r"Johannesburg|South Africa|Riyadh|Saudi Arabia|Doha|Qatar|Abu Dhabi|Pakistan|Karachi|Lahore|Bangladesh|Dhaka|Sri Lanka|Colombo|"
+    r"Mexico City|Guadalajara|Monterrey|S[aã]o Paulo|Rio de Janeiro|Buenos Aires|Argentina|Santiago|Chile|Bogot[aá]|Colombia|Lima, Peru|Peru|Costa Rica)\b",
+    re.I)
+# U.S. cities the lists name without a state
+_US_CITY = re.compile(
+    r"\b(NYC|SF|Bay Area|Silicon Valley|Manhattan|Brooklyn|San Francisco|San Jose|Palo Alto|Mountain View|Menlo Park|Sunnyvale|Santa Clara|Cupertino|"
+    r"Redwood City|San Mateo|Oakland|Los Angeles|Santa Monica|San Diego|Irvine|Seattle|Bellevue|Redmond|Austin|Dallas|Houston|San Antonio|"
+    r"Chicago|Boston|Philadelphia|Pittsburgh|Atlanta|Miami|Orlando|Tampa|Denver|Boulder|Phoenix|Salt Lake City|Las Vegas|Detroit|Ann Arbor|"
+    r"Minneapolis|Milwaukee|St\.? Louis|Kansas City|Nashville|Charlotte|Raleigh|Durham, NC|Baltimore|Washington,? D\.?C\.?|Arlington|Reston|McLean)\b", re.I)
+
+
+def us_sign(loc: str) -> bool | None:
+    """True: the place says it is in the U.S. False: it is known to be elsewhere. None: it doesn't say."""
     s = loc.strip()
     if _US.search(s):
         return True
     if _NON_US.search(s):
         return False
-    m = re.search(r",\s*([A-Z]{2})\b", s)
-    if m:
+    if m := re.search(r",\s*([A-Z]{2})\b", s):
         return m.group(1) in US_STATES
     if _US_STATE_NAMES.search(s):
         return True
-    # "Remote", "Hybrid", "3 locations", bare city names: both lists are U.S.-focused, keep them.
-    return True
+    if _NON_US_CITY.search(s):
+        return False
+    return True if _US_CITY.search(s) else None
+
+
+def is_us_location(loc: str) -> bool:
+    """True for U.S. (or ambiguous) locations; the LLM double-checks ambiguous ones against the JD. "Remote", "Hybrid",
+    "3 locations" and unknown places are kept: both lists are U.S.-focused."""
+    return us_sign(loc) is not False
 
 
 # ---------------------------------------------------------------- hard filters
@@ -126,15 +152,21 @@ _INTERN = re.compile(r"(?i)intern|co-?op|apprentice")
 _FULLTIME = re.compile(r"(?i)\bnew\s*grad|\bfull[\s-]?time\b|\bentry[\s-]level\b")
 _UNDERGRAD = re.compile(r"(?i)\bundergrad")
 _PHD = re.compile(r"(?i)\bph\.?\s?d\b")
-_MASTERS = re.compile(r"(?i)master|\bm\.?s\.?\b|graduate student")
+_MASTERS = re.compile(r"(?i)master|\bm\.?s\.?\b|\bgraduate[\s-]+(student|intern|level|research|technical)")
+_GRAD_TOO = re.compile(r"(?i)\b(?<!under)(?<!under-)(?<!under )grad(uate)?s?\b(?!\s*(?:year|date|class))")
 _BACHELOR = re.compile(r"(?i)\bundergrad|\bbachelor|\bb\.?s\.?\b")
-_OTHER_TERM = re.compile(r"(?i)\b(fall|autumn|winter|spring|summer)\s*'?(20)?(2[5-9])\b")
+_SEASON = r"(?:fall|autumn|winter|spring|summer)"
+# "Fall 2027", and both terms of "Summer/Fall 2027" or "Spring or Summer 2027"
+_OTHER_TERM = re.compile(rf"(?i)\b({_SEASON}(?:\s*(?:/|&|-|,|\bor\b|\band\b)\s*{_SEASON})*)\s*'?(20)?(2[5-9])\b")
 _GRAD_CONTEXT = re.compile(r"(?i)grad|class of")
 
 
 # Roles reserved for one school's students, or for attendees of a diversity conference / program
-_ONE_SCHOOL = re.compile(r"\b(?:University of [A-Z][\w&.-]*(?: [A-Z][\w&.-]*)?|[A-Z][\w&.-]* (?:State )?University)\b")
-_EVENT_ONLY = re.compile(r"(?i)society of women engineers|\bswe conference|grace hopper|\bghc\b|\bnsbe\b|\bshpe\b|\bsase\b|"
+# ("University Internship" and "University Recruiting" name no school)
+_ONE_SCHOOL = re.compile(r"\b(?:University of [A-Z][\w&.-]*(?: [A-Z][\w&.-]*)?|[A-Z][\w&.-]* (?:State )?University)\b"
+                         r"(?!\s+(?i:interns?|internships?|graduates?|grads?|students?|programs?|hires?|hiring|recruit\w*|talent|relations|co-?ops?)\b)")
+_EVENT_ONLY = re.compile(r"(?i)society of women engineers|\bswe conference|grace hopper|\bghc\b|\bnsbe\b|\bshpe\b|"
+                         r"\bsase\b(?=.*\b(?:conference|convention|career fair|expo|members?)\b)|"   # else a security product area
                          r"\bostem\b|afrotech|women in (?:stem|tech|engineering)|hbcu|\bveterans? program")
 
 
@@ -187,7 +219,7 @@ def hard_filter(p: Posting, term: str = "Summer 2027", level: str = "master", ci
     t = p.title
     if _FULLTIME.search(t) and not _INTERN.search(t):
         return "not an internship (job title)"
-    if level != "bachelor" and _UNDERGRAD.search(t):
+    if level != "bachelor" and _UNDERGRAD.search(t) and not _GRAD_TOO.search(t):
         return "undergraduates only (job title)"
     if level == "bachelor" and (_PHD.search(t) or _MASTERS.search(t)) and not _BACHELOR.search(t):
         return "graduate students only (job title)"
@@ -201,8 +233,8 @@ def hard_filter(p: Posting, term: str = "Summer 2027", level: str = "master", ci
         return f"for a specific group or event (title contains {m.group(0)})"
     want_season, want_year = term.lower().split()[0], term[-2:]
     terms_in_title = [
-        (m.group(1).lower(), m.group(3))
-        for m in _OTHER_TERM.finditer(t)
+        (season, m.group(3))
+        for m in _OTHER_TERM.finditer(t) for season in re.findall(_SEASON, m.group(1).lower())
         if not _GRAD_CONTEXT.search(t[max(0, m.start() - 20): m.start()])  # "Grad Year: Spring 2028" is not a term
     ]
     if terms_in_title and (want_season, want_year) not in terms_in_title:

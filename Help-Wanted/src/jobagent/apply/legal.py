@@ -172,13 +172,82 @@ _MORE = re.compile(
 _AGREES = re.compile(r"(yes )?(i )?(have read )?(and )?(fully )?(agree|accept|acknowledge|consent|understand|confirm)\b|yes$|i have read\b")
 
 
-def policy_agreement(field: dict):
+# ---- statements about the applicant that ride along with a policy ("... and that I am a U.S. citizen") ------------------
+# The owner, 2026-12-23: these come from setup. The box is ticked only when setup says every one of them is true.
+_AM = r"(?:\bi am|\bi m|\band am|\band)(?: (?:currently|legally|lawfully|also|either))*"
+_CITIZEN_WORD = r"(?:an? )?(?:u s|us|united states) citizen"
+_RIDERS = [(key, re.compile(pattern)) for key, pattern in (
+    ("citizen_or_resident", rf"{_AM} {_CITIZEN_WORD} or (?:an? )?(?:(?:u s|us|united states|lawful|legal) )*permanent resident\b"),
+    ("citizen", rf"{_AM} (?:{_CITIZEN_WORD}|a citizen of (?:the )?(?:united states(?: of america)?|u s|usa))\b"),
+    ("us_person", rf"{_AM} (?:an? )?(?:u s|us|united states) person\b"),
+    ("adult", rf"{_AM} (?:(?:at least|over|over the age of) 18(?: years?)?(?: (?:of age|old))?|18(?: years?)?(?: (?:of age|old))? (?:or|and) (?:older|over|above))\b"),
+    ("authorized", rf"{_AM} (?:authori[sz]ed|eligible) to work in (?:the )?(?:united states|u s|usa)\b"),
+    ("clearance", r"\bi (?:currently )?(?:hold|have|possess|maintain) an? (?:(?:active|current|valid) )*(?:(?:u s|us) )?(?:government )?(?:security )?clearance\b"),
+    ("never_fired", r"\bi have never been (?:terminated|fired|dismissed|discharged)(?: (?:from|by) (?:any|an|a|my) (?:(?:previous|prior|former|past) )?"
+                    r"(?:job|employer|employment|position))?(?: for cause)?\b"),
+    ("vaccinated", r"\bi (?:am|have been) (?:fully )?vaccinated(?: against covid 19)?\b"),
+    ("repays", r"\b(?:i )?(?:agree |promise )?to (?:repay|reimburse) (?:the |any |all )?training (?:costs?|expenses|fees)(?: if i (?:leave|resign|quit)(?: early)?)?\b"),
+)]
+# the start of the setup question that settles it, and the answer that makes the statement true
+_RIDER_ASKS = {"us_person": ("are you a u s person", "yes"), "adult": ("are you at least 18", "yes"),
+               "never_fired": ("have you ever been fired", "no"), "vaccinated": ("are you vaccinated against covid 19", "yes"),
+               "repays": ("would you repay training costs", "yes"), "clearance": ("do you hold a u s security clearance", None)}
+_ABOUT_ME = re.compile(r"\bi (?:(?:hereby|also|further|currently|fully|voluntarily|freely|expressly|specifically|explicitly|do|have) )*+"
+                       r"(?!e\b|agree|accept|acknowledge|consent|understand|confirm|certify|authori[sz]e|give|gave|grant|provide|permit|allow|submit|appl(?:y|ied)\b|"
+                       r"click|check|select|may\b|can\b|want|wish|would|(?:carefully )?read\b|reviewed|received|understood|been (?:given|provided|informed|notified|made aware)|"
+                       r"had (?:the|an) opportunity|am (?:submitting|applying|providing|aware|agreeing|consenting|acknowledging|giving|entitled|not required|under no)|"
+                       r"will (?:comply|abide|adhere|follow|keep|maintain|not disclose|be (?:contacted|notified|asked|informed)|receive))\w+")
+# the same without "I": "... and that my family members do not work here". What happens to "my data" is the policy itself.
+_ABOUT_MINE = re.compile(r"\bmy (?!(?:personal |own |application |candidate |applicant |job |private |sensitive )*(?:data|information|details|application|rights?|privacy|consent|"
+                         r"choices?|submission|signature|agreement|acceptance|acknowledge?ment|permission|resume|cv|profile|records?|account|email|request|use|candidacy|answers?|responses?)\b)\w+|"
+                         r"\b(?:of mine|none of my|relatives?|family|spouse|household)\b")
+_PLEDGE = re.compile(r"\b(?:agree\w*|commit|promise|willing|able|available) to (?:work|repay|reimburse|pay|relocate|travel|assign|undergo|take|start|attend)\b|"
+                     r"\brepay\w*|\breimburs\w*|\bvaccinat\w*|\bimmuni[sz]\w*|\bterminated\b|\bfired\b|\binventions?\b|"
+                     r"\b(?:belongs?|assigned) to the (?:company|employer)\b|\bon ?site\b|\b(?:u s|us|united states) (?:citizen|person)\b|\byears (?:old|of age)\b")
+
+
+def _rider_true(key: str, profile: dict, said: dict) -> bool | None:
+    """What setup says about one such statement; None when it doesn't settle it."""
+    work = profile.get("work_authorization") or {}
+    if key in _RIDER_ASKS:
+        ask, want = _RIDER_ASKS[key]
+        got = next((norm(a) for q, a in said.items() if norm(q).startswith(ask)), "")
+        if key == "clearance":   # "Secret, inactive" doesn't settle "an active clearance"
+            return False if got in ("no", "none") else None
+        return got == want if got in ("yes", "no") else None
+    value = {"citizen": lambda: _us_citizen(work), "citizen_or_resident": lambda: work.get("us_citizen_or_permanent_resident"),
+             "authorized": lambda: work.get("authorized_to_work_in_us")}[key]()
+    return value if isinstance(value, bool) else None
+
+
+def riders(text, profile: dict | None, said: dict | None = None) -> tuple[str, dict[str, bool | None]]:
+    """(the text without the statements about the applicant this file knows, for each one whether setup says it is true).
+    `said`: the setup questions in plain words, with their answers."""
+    text, found = norm(text or ""), {}
+    for key, pattern in _RIDERS:
+        text, hits = pattern.subn(" rider ", text)
+        if hits:
+            found[key] = _rider_true(key, profile or {}, said or {})
+    text = " ".join(text.split())
+    if found and re.search(r"\brider (?:or|unless|if|but|except|without|who|with|on|at|in|for|under|as|until)\b|"
+                           r"\b(?:not|never|unless|if|whether)\b.*\brider\b", text):
+        found["condition"] = None   # a condition or a second choice: another statement
+    return text, found
+
+
+def policy_agreement(field: dict, profile: dict | None = None, said: dict | None = None):
     """The value that agrees, when this field only asks for agreement to a policy or notice (privacy, data use, GDPR,
-    arbitration, NDA, terms of use); None for anything that asks or promises more."""
+    arbitration, NDA, terms of use); None for anything that asks or promises more. A statement about the applicant beside
+    the policy has to be true by setup, every word of it."""
     label, options, kind = norm(field.get("label") or ""), list(field.get("options") or []), field.get("kind")
     every = " | ".join([label, *map(norm, options)])
-    said = " | ".join([label, *(norm(o) for o in options if not re.search(r"\b(not|no|decline|disagree)\b", norm(o)))])
-    if not _POLICY.search(every) or _MORE.search(said):
+    said_text = " | ".join([label, *(norm(o) for o in options if not re.search(r"\b(not|no|decline|disagree)\b", norm(o)))])
+    if not _POLICY.search(every):
+        return None
+    rest, facts = riders(said_text, profile, said)
+    sensitive = {"authorization", "clearance", "export", "record", "secret"} - ({"export"} if facts.get("us_person") else set())
+    if not all(facts.values()) or _MORE.search(rest) or _ABOUT_ME.search(rest) or _ABOUT_MINE.search(rest) or _PLEDGE.search(rest) \
+            or categories(rest) & sensitive:
         return None
     if "consent" not in categories(field.get("label"), options):
         return None   # "Do you have experience with GDPR?"
@@ -214,6 +283,13 @@ with addition specific one am applying applied may match matches fit skills expe
 required""".split())
 
 
+_TITLE_CASE = re.compile(r"(?<![.?!:] )(?<!^)\b(?:To|Be|And|For|Considered|Receive|That|My|Is|Other)\b")
+# The owner, 2026-12-23: automated calls get a yes only where the form can't be sent without it, otherwise no
+_CALLS = re.compile(r"\b(?:automated|autodialed|auto dialed|pre ?recorded|phone|telephone)(?: \w+){0,2} calls?\b|\bautomated calls?\b")
+_EVERY_CALL = _EVERY_JOB | set("""receive receiving automated autodialed auto dialed prerecorded pre recorded artificial voice calls call phone telephone
+number contact contacted mobile cell about from regarding""".split())
+
+
 def _said(field: dict, allowed: set[str], company: str, names_too: bool = False) -> bool:
     """Nothing in the label but the allowed words and the company's name. `names_too`: other capitalized names as well, for
     a company that calls itself something else ("the RV Tech team"); never for a statement about the applicant."""
@@ -221,7 +297,8 @@ def _said(field: dict, allowed: set[str], company: str, names_too: bool = False)
     text = f" {norm(label)} "
     for name in filter(None, (norm(company), norm(company).split(" ")[0])):
         text = text.replace(f" {name} ", " ")
-    names = {w for word in re.findall(r"(?<![.?!:] )(?<!^)\b[A-Z][\w&.]*", label) for w in norm(word).split()} if names_too else set()
+    names = {w for word in re.findall(r"(?<![.?!:] )(?<!^)\b[A-Z][\w&.]*", label) for w in norm(word).split()} \
+        if names_too and not _TITLE_CASE.search(label) else set()   # In Title Case every word would pass for a name
     return set(text.split()) <= allowed | names - _LOUD
 
 
@@ -255,6 +332,11 @@ def consent_answer(field: dict, company: str = ""):
         return None
     if _TEXTS.search(text):
         return None if _TRUE.search(text) or _OTHER_JOBS.search(text) else _pick(field, False)
+    if _CALLS.search(text):
+        if not field.get("required") or not _said(field, _EVERY_CALL, company):
+            return None
+        refuses = any(re.search(r"\b(no|not|don t|decline|disagree)\b", norm(o)) for o in options)
+        return _pick(field, not refuses)
     if re.search(r"\bnot (true|accurate|correct|complete|truthful)\b|\bdo not (certify|agree|consent)\b", text):
         return None
     if _TRUE.search(text) and _said(field, _EVERY_TRUE, company) or _OTHER_JOBS.search(text) and _said(field, _EVERY_JOB, company, names_too=True):

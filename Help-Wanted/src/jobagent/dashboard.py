@@ -158,14 +158,16 @@ def take(path: Path, ask=input) -> tuple[int, int]:
         if wrong is None or not wrong <= set(range(1, len(confirm) + 1)):
             print("Nothing from this list was saved.")
             wrong = set(range(1, len(confirm) + 1))
-        still = {e["id"] for e in approvals.pending()}   # the same command may have finished in another window meanwhile
+        before = {e["id"] for e in approvals.pending()}   # the same command may have finished in another window meanwhile
         for n, (entry, value, scope) in enumerate(confirm, 1):
             if n in wrong:
                 left += 1
-                if entry["id"] not in still:
+                if entry["id"] not in before:
                     print(f"Number {n} was already saved in another window. Tell Claude it is wrong so it can be removed.")
-            elif entry["id"] in still:
+            elif entry["id"] in {e["id"] for e in approvals.pending()}:   # "every company" for one can settle the next
                 approvals.approve(entry["id"], value, scope)
+                saved += 1
+            elif entry["id"] in before:
                 saved += 1
     print(f"{saved} saved, {len(approvals.pending())} still waiting.")
     return saved, left

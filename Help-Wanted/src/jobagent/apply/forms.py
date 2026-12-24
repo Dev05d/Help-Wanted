@@ -70,6 +70,7 @@ class Snapshot:
     title: str
     text: str
     frames: list[str]           # visible iframes ("host WxH"), for diagnosing stuck submits
+    code_prompts: int = 0       # how often the visible page says "security code" or "verification code"
 
 
 def snapshot(page: Page, root: str | None = None) -> Snapshot:
@@ -423,12 +424,14 @@ def _set_input_checked(page: Page, jid: str, want: bool = True) -> None:
         el.evaluate("e => e.click()")
 
 
-def _search_terms(value: str) -> list[str]:
-    """Type-ahead searches are often prefix matches: try the value, then without a leading article, then shorter."""
+def _search_terms(value: str, school: bool = False) -> list[str]:
+    """Type-ahead searches are often prefix matches: try the value, then without a leading article, then shorter. A school
+    is also searched by its other names in profile.yaml."""
     terms = [value, re.sub(r"(?i)^(the|a|an)\s+", "", value)]
     words = terms[-1].split()
     if len(words) > 3:
         terms.append(" ".join(words[:3]))
+    terms += school_names(value) if school else []
     return list(dict.fromkeys(t for t in terms if t))
 
 
@@ -453,19 +456,17 @@ def broader_majors(value: str) -> list[str]:
 
 
 def _fill_combobox(page: Page, f: dict, value: str) -> str | None:
-    """Pick an option in a custom dropdown / type-ahead. Only for a school or a major that was searched for and isn't
-    there: "Other" / "Not listed" (school), or the broader field it belongs to (major), both true statements."""
+    """Pick an option in a custom dropdown / type-ahead. A major that was searched for and isn't there may become the broader
+    field it belongs to. A school is only ever the applicant's own, never "Other" (owner, 2026-12-23): not found, the job stops."""
     label = f.get("label") or ""
     school = bool(_SCHOOL_LABEL.search(label))
     seen: list[str] = []
     err = _fill_combobox_once(page, f, value, school, seen)
+    if err and school and not seen:   # nothing was offered at all: a slow or failed search, not a missing school
+        page.wait_for_timeout(2000)
+        err = _fill_combobox_once(page, f, value, school, seen)
     if not err or not reasons.has(err, reasons.NO_OPTION) or _resembles(value, seen, label):
         return err  # something like it is listed (two campuses): "not listed" would be false
-    if school and norm(value) not in {norm(u) for u in UNLISTED_SCHOOL}:
-        for fallback in UNLISTED_SCHOOL:
-            page.keyboard.press("Escape")
-            if _fill_combobox_once(page, f, fallback, True, []) is None:
-                return None
     if not school and _MAJOR_LABEL.search(label):
         for broader in broader_majors(value):
             page.keyboard.press("Escape")
@@ -521,7 +522,7 @@ def _fill_combobox_once(page: Page, f: dict, value: str, school: bool, seen: lis
     before = loc.input_value() if f.get("editable") else None
     match = school_match if school else best_option
     known = match(value, f.get("options") or [])  # from the whole list, when it was read
-    for term in _search_terms(value) if f.get("editable") else [value]:
+    for term in _search_terms(value, school) if f.get("editable") else [value]:
         loc.scroll_into_view_if_needed(timeout=5000)
         loc.click(timeout=5000)
         if f.get("editable"):
@@ -643,21 +644,18 @@ def skill_match(want: str, options: list[str]) -> str | None:
 
 def _fill_prompt(page: Page, f: dict, value: str, strict: bool = False) -> str | None:
     """Workday prompt: pick the matching option (searching for it if need be), and confirm the selection shows it.
-    A school that isn't in the list becomes "Other" (Workday's own instruction for unlisted schools)."""
+    A school is only ever the applicant's own, as in _fill_combobox."""
     label = f.get("label") or ""
     school = bool(_SCHOOL_LABEL.search(label))
     if not strict:
         _clear_wrong_pills(page, f, value)
     seen: list[str] = []
     err = _fill_prompt_once(page, f, value, strict, school, seen)
+    if err and school and not seen:
+        page.wait_for_timeout(2000)
+        err = _fill_prompt_once(page, f, value, strict, school, seen)
     if not err or strict or _resembles(value, seen, label):
         return err
-    if school and norm(value) not in {norm(u) for u in UNLISTED_SCHOOL}:
-        for fallback in UNLISTED_SCHOOL:
-            page.keyboard.press("Escape")
-            page.wait_for_timeout(400)
-            if _fill_prompt_once(page, f, fallback, False, True, []) is None:
-                return None
     if not school and _MAJOR_LABEL.search(label):
         # Visa's Workday "Field of Study" prompt has no "Artificial Intelligence" either (the dropdown case is above)
         for broader in broader_majors(value):
@@ -766,7 +764,7 @@ def _fill_prompt_once(page: Page, f: dict, value: str, strict: bool, school: boo
         if opt is None and depth and clicked and clicked not in texts and not strict:
             opt = _under_heading(f.get("label") or "", value, texts)
         if opt is None and depth == 0:  # not in the first list: search for it
-            for term in _search_terms(value):
+            for term in _search_terms(value, school):
                 loc.fill(term[:40])
                 loc.press("Enter")
                 # school lists are searched on the server and can take a few seconds

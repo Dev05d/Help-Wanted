@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import BrowserContext, Page, sync_playwright
 
 from .. import config
@@ -49,6 +50,14 @@ class BrowserSession:
 
     def new_page(self) -> Page:
         return self.context.new_page()
+
+    def alive(self) -> bool:
+        """False once the browser has crashed or was closed."""
+        try:
+            self.context.new_page().close()
+            return True
+        except PlaywrightError:
+            return False
 
     def __exit__(self, *exc) -> None:
         if self.stopped:

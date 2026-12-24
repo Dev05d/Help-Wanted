@@ -125,13 +125,20 @@ def read(label, company: str = "") -> tuple[set[str], set[str]] | None:
     return tokens, left
 
 
+_ANYWHERE = re.compile(r"|remote|hybrid|on ?site|flexible|various|multiple(?: locations)?|\d+ (?:more )?locations?")
+
+
 def _in_us(row) -> bool:
-    """Every place the posting lists is in the U.S., and at least one says so."""
+    """At least one place says it is in the U.S., and no other one could be anywhere else. A bare "Toronto", or a name nobody
+    here knows, is not the U.S. (owner, 2026-12-23: U.S. jobs only)."""
     try:
         places = json.loads(row["locations"] or "[]")
     except (KeyError, IndexError, TypeError, ValueError):
         return False
-    return bool(places) and isinstance(places, list) and all(isinstance(p, str) and p.strip() and rules.is_us_location(p) for p in places)
+    if not isinstance(places, list) or not all(isinstance(p, str) for p in places):
+        return False
+    signs = [rules.us_sign(p) for p in places if not _ANYWHERE.fullmatch(norm(p))]
+    return bool(signs) and all(s is True for s in signs)
 
 
 def _places(row) -> set[str]:
@@ -452,11 +459,14 @@ def concepts(label, company: str = "") -> frozenset[str] | None:
         return None
     for word in _company_words(company):
         text = text.replace(f" {word} ", " ")
+    # "this job" is only the job applied for; "current employer", "current position" and "job type" are different questions
+    text = re.sub(rf" (?:this|the|our|that) (?:open )?{_ROLE}(?= )", " ", text)
+    text = re.sub(r"\b(?:position|role|job)\b", "JOB", text)
     for pattern, word in _SAME:
         text = pattern.sub(f" {word} ", text)
     # "can you" and "do you", "will you" and "did you" ask different things: the first of them stays
     lead = re.search(r"\b(how many|how much|how long|how|when|where|who|why|can|could|will|would|did|have|are|do|is)\b", text)
-    words = {re.sub(r"(?<=[a-z]{3})s$", "", w) if w.islower() else w for w in text.split() if w not in _PLAIN}
+    words = {re.sub(r"(?<=[a-z]{3})s$", "", w) if w.islower() else w for w in text.split() if w not in _PLAIN - {"employer", "kind", "type"}}
     return frozenset(words | {f"<{lead.group(1)}>"} if lead and lead.group(1) not in ("are", "do", "is") else words) if words else None
 
 

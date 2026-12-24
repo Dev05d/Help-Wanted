@@ -79,7 +79,7 @@ export const systemName = (system) => SYSTEMS[system] || system || "Unknown";
 
 export const modeName = (mode) => ({ dry_run: "Practice run", submit: "Real run", hand_over: "Handed to you" }[mode] || mode || "Attempt");
 const RESULTS = { submitted: "Submitted", dry_run: "Filled in", needs_approval: "Waiting for your answers", skip: "Skipped", blocked: "Stopped",
-  failed: "Failed", unconfirmed: "Unclear", submitting: "Submitting", retry: "Try again later", not_sent: "Not sent", daily_limit: "Daily limit reached" };
+  failed: "Failed", unfinished: "Not finished", unconfirmed: "Unclear", submitting: "Submitting", retry: "Try again later", not_sent: "Not sent", daily_limit: "Daily limit reached" };
 export const resultName = (status) => RESULTS[status] || status || "Unknown";
 
 /* ---- links ------------------------------------------------------------------------------------------------------- */
@@ -246,6 +246,20 @@ let watcher = null;
 /* A page that cares calls this once per visit: callback(run, justFinished). Leaving the page ends it. */
 export const watchRun = (callback) => { watcher = callback; };
 
+/* how a run that was just watched ended, in one sentence; only a run that got to the end has "finished" */
+export function ending(run) {
+  if (run.kind === "code_tests") return "The program checks have finished.";
+  const what = run.kind === "run" ? "The run" : "The practice run";
+  if (run.stopping) return `${what} was stopped.`;
+  if (run.exit) return `${what} stopped with an error.`;
+  const last = run.last || {};
+  if (run.kind === "run" && Date.parse(last.ended) >= Date.parse(run.started) - 1000) {   // this run's own record
+    if (last.state === "stopped") return "The run was stopped.";
+    if (last.state === "crashed") return "The run stopped before it was finished.";
+  }
+  return `${what} has finished.`;
+}
+
 export async function pollRun() {
   window.clearTimeout(timer);
   const mine = ++asked;
@@ -261,11 +275,13 @@ export async function pollRun() {
   if (mine !== asked) return;
   const finished = Boolean(run && run.running && !next.running);
   run = next;
-  const line = !run.running ? "" : run.kind === "code_tests" ? "The program checks are running" : `Practice run: ${run.title}`;
+  const line = !run.running ? "" : run.kind === "code_tests" ? "The program checks are running"
+    : run.kind === "run" ? `${run.title} is going` : `Practice run: ${run.title}`;
   if (runLine.textContent !== line) runLine.textContent = line;
-  if (finished) announce(run.kind === "code_tests" ? "The program checks have finished." : "The practice run has finished.");
+  if (finished) announce(ending(run));
   if (watcher) watcher(run, finished);
   if (run.running) timer = window.setTimeout(pollRun, 2000);
+  else if (watcher && run.last?.state === "running") timer = window.setTimeout(pollRun, 5000);   // one started in a terminal
 }
 
 /* call right after starting a run, so its end is noticed even if it is quick */

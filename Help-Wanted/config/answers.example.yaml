@@ -215,3 +215,12 @@
 - match: "(obtain|eligible for|able to (get|obtain)).*clearance"
   ask: "Could you obtain a U.S. security clearance? (skip if you aren't sure)"
   answer: FILL_IN
+- match: "(ever|never) been (terminated|fired|dismissed|discharged)|asked to (leave|resign)"
+  ask: "Have you ever been fired from a job?"
+  answer: FILL_IN
+- match: "vaccinat"
+  ask: "Are you vaccinated against COVID-19? (skip to be asked each time)"
+  answer: FILL_IN
+- match: "(repay|reimburse).*training"
+  ask: "Would you repay training costs if you leave a job early? (skip to be asked each time)"
+  answer: FILL_IN

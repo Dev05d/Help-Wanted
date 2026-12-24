@@ -1,4 +1,5 @@
-"""One background run at a time: a dry run of one job, or the code tests. Never a submission."""
+"""One background run at a time: the whole run (`jobagent daily`), a dry run of one job, or the code tests. Only `start_run` with
+`real` can submit, and only the page's confirmed real run calls it that way."""
 from __future__ import annotations
 
 import json
@@ -11,9 +12,10 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from .. import config
+from .. import config, control
 
 PROJECT = Path(__file__).resolve().parents[3]  # the code and its tests, wherever JOBAGENT_HOME points
+_RUNS = ("run", "dry_run")  # the kinds that can be asked to stop, and show a longer log
 _ALONE = ("test_handover.py", "test_end_to_end.py", "test_inbox_deletion.py")  # slow files, each in its own process
 _SUMMARY = re.compile(r"(?m)^.*\b\d+ (?:passed|failed|errors?|skipped|deselected)\b.* in ([\d.]+)s.*$")  # pytest's last line
 
@@ -23,7 +25,7 @@ class Busy(Exception):
 
 
 _lock = threading.Lock()
-_IDLE = {"running": False, "kind": "", "title": "", "started": "", "exit": None}
+_IDLE = {"running": False, "kind": "", "title": "", "started": "", "exit": None, "stopping": False}
 _state = dict(_IDLE)
 _logs: list[Path] = []
 _procs: list[subprocess.Popen] = []
@@ -55,6 +57,40 @@ def start_dry_run(job_id: str, show: bool, title: str = "") -> None:
     _start("dry_run", title or f"job {job_id}", [("run.log", command)], config.ROOT, dict(os.environ))
 
 
+def start_run(real: bool, show: bool, resume: bool, most: int | None) -> None:
+    """Fetch, screen and apply. `resume` goes on with the last run; `most` is None or 1 to 500 applications."""
+    if not all(isinstance(flag, bool) for flag in (real, show, resume)):
+        raise ValueError("That choice isn't valid.")
+    if most is not None and not (type(most) is int and 1 <= most <= 500):
+        raise ValueError("The number of applications must be a whole number from 1 to 500.")
+    command = [sys.executable, "-m", "jobagent.cli", "daily", "--submit" if real else "--dry-run", "--headed" if show else "--hidden"]
+    command += ["--resume"] if resume else []
+    command += ["--max", str(most)] if most else []
+    command += ["--workers", "1"] if show else []  # one window to watch
+    _start("run", "Real run" if real else "Practice run", [("run.log", command)], config.ROOT, dict(os.environ))
+
+
+def ask_stop() -> None:
+    """Ask the run to stop at its next safe point; it looks for its own process ID."""
+    with _lock:
+        if not (_state["running"] and _state["kind"] in _RUNS):
+            raise ValueError("There is no run to stop.")
+        control.ask_to_stop(_procs[0].pid)
+        _state["stopping"] = True
+
+
+def force_stop() -> None:
+    """End the run at once. An application that was at Submit is recorded as "may have been sent" by the next run."""
+    with _lock:
+        if not (_state["running"] and _state["kind"] in _RUNS):
+            raise ValueError("There is no run to stop.")
+        _state["stopping"] = True
+        procs, watcher = list(_procs), _watcher
+    _kill(procs)
+    if watcher:
+        watcher.join(timeout=10)
+
+
 def start_code_tests() -> None:
     tests = PROJECT / "tests"
     rest = sorted(f"tests/{p.name}" for p in tests.glob("test_*.py") if p.name not in _ALONE)
@@ -83,7 +119,7 @@ def _start(kind: str, title: str, jobs: list[tuple[str, list[str]]], cwd: Path, 
         except OSError:
             _kill(_procs)
             raise
-        _state.update(running=True, kind=kind, title=title, started=_now(), exit=None)
+        _state.update(running=True, kind=kind, title=title, started=_now(), exit=None, stopping=False)
         _watcher = threading.Thread(target=_watch, args=(kind, folder, list(_procs), list(_logs)), daemon=True)
         _watcher.start()
 
@@ -98,6 +134,8 @@ def _watch(kind: str, folder: Path, procs: list, logs: list[Path]) -> None:
     try:
         if kind == "code_tests":
             _record_tests(folder, codes, logs)
+        else:
+            control.clear()
     finally:
         with _lock:
             _state.update(running=False, exit=code)
@@ -136,11 +174,11 @@ def _record_tests(folder: Path, codes: list[int], logs: list[Path]) -> None:
     os.replace(tmp, folder / "code-tests.json")
 
 
-def _tail(path: Path) -> list[str]:
+def _tail(path: Path, lines: int = 40) -> list[str]:
     try:
         with path.open("rb") as f:
             f.seek(max(0, f.seek(0, os.SEEK_END) - 65536))
-            return f.read().decode("utf-8", "replace").splitlines()[-40:]
+            return f.read().decode("utf-8", "replace").splitlines()[-lines:]
     except OSError:
         return []
 
@@ -148,11 +186,12 @@ def _tail(path: Path) -> list[str]:
 def status() -> dict:
     with _lock:
         state, logs = dict(_state), list(_logs)
+    most = 200 if state["kind"] in _RUNS else 40
     if len(logs) > 1:  # several processes: a share of the 40 lines for each
         log = [line for path in logs for line in _tail(path)[-(40 // len(logs)):]]
     else:
-        log = _tail(logs[0]) if logs else []
-    return {**state, "log": log[-40:]}
+        log = _tail(logs[0], most) if logs else []
+    return {**state, "log": log[-most:]}
 
 
 def _signal(proc: subprocess.Popen, sig: int) -> None:

@@ -9,6 +9,7 @@ from .. import http
 from ..models import Posting
 
 _TAG = re.compile(r"<[^>]+>")
+_COLUMNS = ("Company", "Position", "Location", "Posting", "Age")
 _HREF = re.compile(r'href="([^"]+)"')
 
 
@@ -16,9 +17,10 @@ def _plain(cell: str) -> str:
     return html.unescape(_TAG.sub("", cell)).replace("**", "").strip()
 
 
-def _age_days(cell: str) -> int:
-    m = re.match(r"(\d+)\s*d", cell.strip())
-    return int(m.group(1)) if m else 0
+def _age_days(cell: str) -> int | None:
+    """"5h", "3d", "2w", "2mo", "1y" in days; None when it says nothing this program can read."""
+    m = re.fullmatch(r"(\d+)\s*(h|d|w|mo|y)[a-z]*\.?(?: ago)?", cell.strip().lower())
+    return int(int(m.group(1)) * {"h": 0, "d": 1, "w": 7, "mo": 30.5, "y": 365}[m.group(2)]) if m else None
 
 
 def parse(md: str, section: str, now: float | None = None) -> list[Posting]:
@@ -29,7 +31,7 @@ def parse(md: str, section: str, now: float | None = None) -> list[Posting]:
     nxt = md.find("\n## ", start + len(section))
     body = md[start: nxt if nxt > 0 else len(md)]
 
-    out, header = [], None
+    out, header, rows = [], None, 0
     for line in body.splitlines():
         line = line.strip()
         if not line.startswith("|"):
@@ -37,10 +39,15 @@ def parse(md: str, section: str, now: float | None = None) -> list[Posting]:
                 header = None
             continue
         cells = [c.strip() for c in line.strip("|").split("|")]
-        if cells and cells[0] == "Company":
+        if set(line) <= set("|-: "):
+            continue
+        if header is None:   # the first row of a table names its columns
+            if missing := [c for c in _COLUMNS if c not in cells]:
+                raise ValueError(f"The SpeedyApply table has no column named {', '.join(missing)}; its layout may have changed")
             header = cells
             continue
-        if not header or len(cells) != len(header) or set(line) <= set("|-: "):
+        rows += 1
+        if len(cells) != len(header):
             continue
         row = dict(zip(header, cells))
         href = _HREF.search(row.get("Posting", ""))
@@ -54,8 +61,11 @@ def parse(md: str, section: str, now: float | None = None) -> list[Posting]:
             url=html.unescape(href.group(1)),
             locations=[location] if location else [],
             category="Software",
-            date_posted=int(now - _age_days(row.get("Age", "")) * 86400),
+            # an age that can't be read is "no date", never "posted today"
+            date_posted=int(now - age * 86400) if (age := _age_days(_plain(row["Age"]))) is not None else 0,
         ))
+    if not out:
+        raise ValueError(f"No jobs could be read from the SpeedyApply list ({rows} row(s) found); its layout may have changed")
     return out
 
 

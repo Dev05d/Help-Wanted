@@ -69,6 +69,7 @@ export async function view(page) {
   const runs = el("div", null, practice(data));
   const result = el("div");
   const note = noteLine();
+  const runNote = noteLine();
   const logText = el("pre", { class: "log", tabindex: "0", "aria-label": "What the checks are printing" });
   const logBox = fold("Show what the checks printed", logText);
   logBox.hidden = true;
@@ -113,6 +114,7 @@ export async function view(page) {
       }
     }
     if (finished) {
+      if (run.kind !== "code_tests" && run.exit && !run.stopping) runNote.say("The run stopped with an error. Problems has the details.", "bad");
       api("/api/tests").then((fresh) => {
         if (!page.alive()) return;
         data = fresh;
@@ -134,5 +136,5 @@ export async function view(page) {
       note, logBox),
     panel("Practice runs",
       el("p", { class: "soft", text: "Forms filled in on real company sites. Nothing was sent." }),
-      runs));
+      runNote, runs));
 }

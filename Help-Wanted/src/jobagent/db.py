@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS attempts (
     job_id      TEXT NOT NULL,
     at          TEXT NOT NULL,
     mode        TEXT NOT NULL,      -- dry_run | submit
-    status      TEXT NOT NULL,      -- submitted | dry_run | skip | blocked | unconfirmed | failed | retry,
+    status      TEXT NOT NULL,      -- submitted | dry_run | skip | blocked | unconfirmed | failed | retry | unfinished | not_sent,
                                     -- or submitting: written just before a real submit click, superseded by the
                                     -- outcome row (still the job's latest row = the run died mid-submit)
     reason      TEXT,
@@ -79,6 +79,21 @@ CREATE TABLE IF NOT EXISTS inbox_items (     -- recruiting emails that may need 
 );
 CREATE INDEX IF NOT EXISTS attempts_job ON attempts(job_id, id);
 CREATE INDEX IF NOT EXISTS inbox_status ON inbox_items(status, received);
+CREATE TABLE IF NOT EXISTS runs (            -- runs through the queue, so that an unfinished one can be continued
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    mode        TEXT NOT NULL,               -- dry_run | submit
+    target      INTEGER NOT NULL,            -- how many applications it should make
+    started     TEXT NOT NULL,
+    ended       TEXT,
+    state       TEXT NOT NULL                -- running (also after a power cut) | stopped | crashed | finished
+);
+CREATE TABLE IF NOT EXISTS run_jobs (        -- the applications a run has begun: finished or not, nothing in between
+    run_id      INTEGER NOT NULL,
+    job_id      TEXT NOT NULL,
+    finished    INTEGER NOT NULL,
+    counted     INTEGER NOT NULL DEFAULT 0,  -- it used up one of `target`
+    PRIMARY KEY (run_id, job_id)
+);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -145,6 +160,26 @@ class DB:
         latest = "SELECT MAX(id) FROM attempts GROUP BY job_id"
         return self.conn.execute(f"SELECT * FROM attempts WHERE status = ? AND id IN ({latest}) ORDER BY id",
                                  (status,)).fetchall()
+
+    def start_run(self, mode: str, target: int) -> int:
+        run = self.conn.execute("INSERT INTO runs (mode, target, started, state) VALUES (?, ?, ?, 'running')", (mode, target, _now())).lastrowid
+        self.conn.commit()
+        return run
+
+    def set_run(self, run: int, state: str) -> None:
+        self.conn.execute("UPDATE runs SET state = ?, ended = ? WHERE id = ?", (state, None if state == "running" else _now(), run))
+        self.conn.commit()
+
+    def last_run(self) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+
+    def run_job(self, run: int, job_id: str, finished: bool, counted: bool = False) -> None:
+        self.conn.execute("INSERT INTO run_jobs VALUES (?, ?, ?, ?) ON CONFLICT(run_id, job_id) DO UPDATE SET "
+                          "finished = excluded.finished, counted = excluded.counted", (run, job_id, int(finished), int(counted)))
+        self.conn.commit()
+
+    def run_jobs(self, run: int) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM run_jobs WHERE run_id = ?", (run,)).fetchall()
 
     def meta(self, key: str, value: str | None = None) -> str | None:
         """Read a value from the meta table, or store one when `value` is given."""

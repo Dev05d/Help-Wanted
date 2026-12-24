@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from .. import config
+from .. import config, pipeline
 from . import accounts, runs
 
 log = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/index.html": ("index.html", "text/html; charset=utf-8"),
          "/style.css": ("style.css", "text/css; charset=utf-8"),
          **{f"/{name}.js": (f"{name}.js", "text/javascript; charset=utf-8") for name in (
-             "app", "core", "home", "needs", "jobs", "job", "sent", "resumes", "tests", "progress", "settings")}}
+             "app", "core", "home", "run", "needs", "jobs", "job", "sent", "resumes", "tests", "problems", "progress", "settings")}}
 MAX_BODY = 64 * 1024
 HEADERS = {
     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
@@ -90,6 +90,28 @@ def _code_tests(body: dict) -> dict:
     return {"ok": True}
 
 
+def _start_run(body: dict) -> dict:
+    mode, confirm = _text(body, "mode"), _flag(body, "confirm")
+    if mode not in ("practice", "real"):
+        raise ValueError("The run must be practice or real.")
+    show, resume, real = _flag(body, "show"), _flag(body, "resume"), mode == "real"
+    if real and not confirm:
+        raise ValueError("A real run sends applications, so it must be confirmed.")
+    if pipeline.apply_running():
+        raise runs.Busy("A run is already going. Wait for it to finish.")
+    if resume:
+        last = _data().last_run()
+        if last["state"] not in ("stopped", "crashed", "interrupted") or last["mode"] != ("submit" if real else "dry_run"):
+            raise ValueError("There is no unfinished run of this kind to continue.")
+    runs.start_run(real, show, resume, body.get("most"))
+    return {"ok": True}
+
+
+def _stop_run(body: dict) -> dict:
+    runs.force_stop() if _flag(body, "force") else runs.ask_stop()
+    return {"ok": True}
+
+
 def _file(path: Path, suffix: str, kind: str) -> tuple[bytes, str]:
     if path.suffix.lower() != suffix or not path.is_file():
         raise LookupError("That file isn't there.")
@@ -109,7 +131,11 @@ API = {
     ("GET", "/api/resumes"): lambda q: _data().resumes(),
     ("GET", "/api/progress"): lambda q: _data().progress(),
     ("GET", "/api/settings"): lambda q: accounts.read(),
-    ("GET", "/api/run"): lambda q: runs.status(),
+    ("GET", "/api/run"): lambda q: {**runs.status(), "last": _data().last_run()},
+    ("GET", "/api/problems"): lambda q: _data().problems(),
+    ("GET", "/api/problem"): lambda q: _data().problem(q.get("id", "")),
+    ("POST", "/api/run/start"): _start_run,
+    ("POST", "/api/run/stop"): _stop_run,
     ("POST", "/api/question"): _question,
     ("POST", "/api/mark"): _mark,
     ("POST", "/api/settings/workday"): _workday,

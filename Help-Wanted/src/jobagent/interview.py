@@ -202,9 +202,27 @@ def parse(q: Question, typed: str):
     return typed
 
 
+def _current(q: Question):
+    """The value saved for this question now, also one written as a block ("- Name" lines below the key)."""
+    if q.file.name != "settings.yaml":
+        return _value(_read(q.file)[q.line])
+    return (yaml.safe_load(q.file.read_text(encoding="utf-8")).get("applying") or {}).get(_LINE.match(_read(q.file)[q.line]).group(3))
+
+
+def _names(value) -> list[str]:
+    return [str(x) for x in value] if isinstance(value, list) else [str(value)] if value else []
+
+
 def save(q: Question, value) -> None:
     lines = _read(q.file)
     m = _LINE.match(lines[q.line])
+    if q.file.name == "settings.yaml":   # the block under the key belongs to the old value
+        end = q.line + 1
+        while end < len(lines) and re.match(rf"{m.group(1)}(- | )", lines[end]) and not (_LINE.match(lines[end]) and re.match(rf"{m.group(1)}\w", lines[end])):
+            end += 1
+        while end > q.line + 1 and not lines[end - 1].strip().startswith("-"):
+            end -= 1   # a comment after the block stays
+        del lines[q.line + 1:end]
     lines[q.line] = f"{m.group(1)}{m.group(2) or ''}{m.group(3)}: {json.dumps(value, ensure_ascii=False)}" + \
         (_SET if q.file.name == "settings.yaml" else "")
     _write(q.file, lines)
@@ -234,14 +252,41 @@ def ask(q: Question, count: str = "") -> None:
         print(f"   {i}. {choice}")
     if (hint := _suggestion(q)):
         print(f"   Press Enter for: {hint}")
+    kept = _names(_current(q)) if q.kind == "list?" else []
+    if kept:
+        print(f"   Now: {', '.join(kept)}\n   Press Enter to keep them, type the whole list to change it, or none to empty it.")
     while True:
         typed = _input("> ")
         if q.entry and typed.strip().lower() == "skip":
             return skip(q)
         try:
+            if q.kind == "list?" and typed.strip().lower() in ("", "none"):
+                return save(q, [] if typed.strip() else kept)
             return save(q, parse(q, typed.strip() or hint))
         except ValueError as e:
             print(f"   {e}")
+
+
+def _new_questions(path: Path) -> int:
+    """Questions added to the example since this answers.yaml was made. One the applicant has, or skipped, isn't added again."""
+    example = config.ROOT / "config" / "answers.example.yaml"
+    if not example.is_file() or not path.exists():
+        return 0
+    have, lines = path.read_text(encoding="utf-8"), example.read_text(encoding="utf-8").split("\n")
+    starts = [i for i, line in enumerate(lines) if line.startswith("- match: ")]
+    new = []
+    for s in starts:
+        entry = [lines[s]]
+        for line in lines[s + 1:]:
+            if not line.startswith("  "):
+                break
+            entry.append(line)
+        ask = next((line.strip() for line in entry if line.strip().startswith("ask: ")), None)
+        if ask and ask not in have:
+            new.append("\n".join(entry))
+    if new:
+        _write(path, (have.rstrip("\n") + "\n" + "\n".join(new) + "\n").split("\n"))
+    return len(new)
 
 
 def _colleges(path: Path) -> None:
@@ -284,7 +329,7 @@ def _review() -> bool:
         qs = questions()
         print("\n===== Check every answer. Employers will see these as your statements. =====")
         for i, q in enumerate(qs, 1):
-            print(f"{i:3}. {q.text}\n       {_show(_value(_read(q.file)[q.line]))}")
+            print(f"{i:3}. {q.text}\n       {_show(_current(q))}")
         problems = contradictions(yaml.safe_load((config.CONFIG_DIR / "profile.yaml").read_text(encoding="utf-8")))
         for x in problems:
             print(f"\n!! {x}")
@@ -375,6 +420,8 @@ def run(only_workday: bool = False) -> None:
     print("\nYour answers stay in config/ on this computer, which git ignores.\n"
           "Each one is saved as you go. Type quit to stop; run this again to continue.\n"
           "Don't type passwords here, unless it says that typing is hidden.")
+    if (added := _new_questions(config.CONFIG_DIR / "answers.yaml")):
+        print(f"{added} question(s) are new since last time.")
     try:
         _colleges(config.CONFIG_DIR / "profile.yaml")
         total = len([q for q in questions() if _pending(q)])

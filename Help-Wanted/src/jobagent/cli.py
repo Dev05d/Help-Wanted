@@ -2,7 +2,9 @@
 
   jobagent init                copy the example config into place (config/*.yaml, .env, credentials.txt)
   jobagent check [--llm] [--mail]   what is set up and what is still missing (optionally call the LLM / log in to Gmail)
-  jobagent daily [--submit]    the daily job: fetch + screen + apply (dry run) + daily_reports/YYYY-MM-DD.md
+  jobagent daily [--submit] [--resume]   fetch + screen + apply (dry run) + daily_reports/YYYY-MM-DD.md; --resume goes
+                               on with the last run where it stopped. Usually started with the button in `jobagent ui`
+  jobagent problems [ID]       what went wrong in applications that couldn't be finished; with an ID, the whole report
   jobagent run [--apply [--submit]]   fetch + screen + shortlist (+ apply) + run log
   jobagent fetch               pull both lists and apply hard rules
   jobagent resume parse|show   parse each resume once into config/resumes/<KIND>.yaml (used to fill experience fields);
@@ -154,6 +156,12 @@ def main(argv: list[str] | None = None) -> None:
     mode = daily.add_mutually_exclusive_group()
     mode.add_argument("--submit", action="store_true", help="really submit (needs applying.mode: submit too)")
     mode.add_argument("--dry-run", action="store_true", help="fill but never submit (the default)")
+    daily.add_argument("--resume", action="store_true", help="go on with the last run where it stopped, instead of starting over")
+    window = daily.add_mutually_exclusive_group()
+    window.add_argument("--headed", action="store_true", help="show the browser window")
+    window.add_argument("--hidden", action="store_true", help="hide it (default: applying.headless)")
+    prob = sub.add_parser("problems", help="reports of applications that couldn't be finished")
+    prob.add_argument("id", nargs="?")
     sub.add_parser("fetch", help="pull job lists and apply hard rules")
     ib = sub.add_parser("inbox", help="recruiting emails that need you (assessments, interviews, tasks)")
     ib.add_argument("action", nargs="?", default="scan", choices=["scan", "done", "list"])
@@ -220,6 +228,18 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit("No answers from the dashboard yet.")
         dashboard.take(answers)
         return
+    if args.cmd == "problems":
+        from . import problems
+        if args.id:
+            try:
+                return print(problems.as_text(problems.read(args.id)))
+            except LookupError:
+                raise SystemExit(f"No such report: {args.id}") from None
+        found = problems.listing()
+        for r in found:
+            print(f"{r['id']}  {r['result']:<11} {r['job']['company']} — {r['job']['title'][:50]}: {r['reason'][:110]}"
+                  + (f"  (seen {r['times']} times)" if r["times"] > 1 else ""))
+        return print(f"{len(found)} report(s)." + (" Read one with `jobagent problems ID`." if found else ""))
     if args.cmd == "resume":
         return _resume(args)
     if args.cmd == "ui":
@@ -241,9 +261,17 @@ def main(argv: list[str] | None = None) -> None:
             from .daily import run_daily
             _announce(mode, args.max if args.max is not None
                       else (config.settings().get("daily") or {}).get("max_submissions"))
-            path = run_daily(db, args.max, args.workers, mode)
+            headless = False if args.headed else True if args.hidden else None
+            if args.headed:
+                from .apply import browser
+                if not browser.chrome_installed():
+                    raise SystemExit("Google Chrome isn't installed, and a visible window needs it. Nothing was opened.")
+            before = db.last_run()
+            path = run_daily(db, args.max, args.workers, mode, resume=args.resume, headless=headless)
             print(f"\n===== Daily report: {path} =====\n")
             print(path.read_text(encoding="utf-8"))
+            if (last := db.last_run()) is not None and last["state"] == "crashed" and (before is None or tuple(last) != tuple(before)):
+                raise SystemExit("The run stopped early because the browser kept failing. It can be continued.")
         elif args.cmd == "run":
             fs = pipeline.fetch(db)
             ss = pipeline.screen_pending(db, args.limit)
@@ -258,6 +286,8 @@ def main(argv: list[str] | None = None) -> None:
                 report.write_manual_list(db)
             log_path = report.append_run_log(fs, ss, sl, db, results, mode, review)
             print(f"\nShortlist: {sl}\nRun log: {log_path}" + (f"\nApplication record: {review}" if review else ""))
+            if getattr(results, "ended", "finished") == "crashed":
+                raise SystemExit(f"Not finished: {results.why}")
         elif args.cmd == "apply":
             from .apply import runner
             if args.target == 0:  # the runner would read 0 as "use the default"
@@ -275,6 +305,8 @@ def main(argv: list[str] | None = None) -> None:
             manual = report.write_manual_list(db)
             report.append_run_log(None, None, None, db, results, mode, review)
             print(f"\nApplication record: {review}\nTo apply by hand: {manual}")
+            if getattr(results, "ended", "finished") == "crashed":
+                raise SystemExit(f"Not finished: {results.why}")
         elif args.cmd == "handover":
             _hand_over(db, args.ids)
         elif args.cmd in ("inbox", "brief"):

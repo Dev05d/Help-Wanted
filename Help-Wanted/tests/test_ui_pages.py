@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from jobagent import approvals, config, reasons, resume
+from jobagent import approvals, config, problems, reasons, resume
 from jobagent.db import DB
 from jobagent.models import Posting
 from jobagent.rules import job_id
@@ -94,7 +94,7 @@ def test_every_page_opens_and_hostile_text_stays_text(page, site):
     page.locator("main", has_text="What needs you").wait_for()
     assert "key=" not in page.url
     for view, text in (("jobs", "5 jobs"), ("needs?tab=check_inbox", "Inbox Co"), ("needs?tab=essay", "Why us?"), ("sent", "Sent by the program"),
-                       ("tests", "Essay Co"), ("resumes", "SWE.pdf"), ("progress", "1 of 2 requirements done"), ("settings", "Workday"),
+                       ("tests", "Essay Co"), ("problems", "No problems recorded"), ("resumes", "SWE.pdf"), ("progress", "1 of 2 requirements done"), ("settings", "Workday"),
                        ("home", "Where your jobs stand")):
         assert "Try again" not in go(page, view, text)
     assert HOSTILE in go(page, "jobs?group=ready", "2 jobs")
@@ -193,3 +193,124 @@ def test_nothing_on_a_job_page_submits(page, site, monkeypatch):
     page.get_by_role("button", name="Try a practice run").click()
     page.get_by_text("Practice run started").wait_for()
     assert started == [(site.jobs["Ready Co"], False, "Ready Co: Ready Co intern")]
+
+
+@pytest.fixture
+def fake_runs(monkeypatch):
+    """The background runs as the page sees them; nothing is ever started."""
+    state = {"running": False, "kind": "", "title": "", "started": "", "exit": None, "stopping": False, "log": []}
+    calls = []
+
+    def began(kind, title):
+        state.update(running=True, kind=kind, title=title, started="2026-01-01T10:00:00+00:00", exit=None, stopping=False,
+                     log=["Filling: Email", HOSTILE])
+
+    def start_run(real, show, resume, most):
+        calls.append(("start", real, show, resume, most))
+        began("run", "Real run" if real else "Practice run")
+
+    def ask_stop():
+        calls.append(("stop",))
+        state["stopping"] = True
+
+    def force_stop():
+        calls.append(("force",))
+        state.update(running=False, stopping=True, exit=-15)
+
+    monkeypatch.setattr(runs, "status", lambda: dict(state))
+    monkeypatch.setattr(runs, "start_run", start_run)
+    monkeypatch.setattr(runs, "start_dry_run", lambda job, show, title: calls.append(("dry", job)) or began("dry_run", title))
+    monkeypatch.setattr(runs, "ask_stop", ask_stop)
+    monkeypatch.setattr(runs, "force_stop", force_stop)
+    return state, calls
+
+
+def test_a_run_is_started_and_stopped_from_home(page, fake_runs):
+    state, calls = fake_runs
+    panel = page.locator("section", has=page.get_by_role("heading", name="Run the program"))
+    assert panel.get_by_label("Practice", exact=False).first.is_checked()
+    assert panel.get_by_label("How many applications").input_value() == "5"
+    panel.get_by_label("How many applications").fill("lots")
+    panel.get_by_role("button", name="Start", exact=True).click()
+    panel.get_by_text("Enter a whole number").wait_for()
+    panel.get_by_label("How many applications").fill("3")
+    panel.get_by_label("Real Sends").check()
+    panel.get_by_role("button", name="Start", exact=True).click()
+    panel.get_by_text("clicks Submit and sends up to 3 applications").wait_for()
+    assert calls == []   # a real run asks first
+    panel.get_by_role("button", name="Cancel").click()
+    panel.get_by_label("Practice Forms").check()
+    panel.get_by_label("Show the browser window").check()
+    panel.get_by_role("button", name="Start", exact=True).click()
+    log = panel.locator("pre.log")
+    log.wait_for()
+    assert calls == [("start", False, True, False, 3)]
+    assert log.inner_text() == f"Filling: Email\n{HOSTILE}" and page.locator("main img").count() == 0
+    page.get_by_text("A practice run is going.").wait_for()
+    panel.get_by_role("button", name="Stop", exact=True).click()
+    panel.get_by_text("Stopping at the next safe point…").wait_for()
+    panel.get_by_role("button", name="Stop at once").click()
+    panel.get_by_text("Check your inbox list").wait_for()
+    assert calls[-1] == ("stop",)
+    panel.get_by_role("button", name="Yes, stop at once").click()
+    page.locator("#announce", has_text="The run was stopped.").wait_for()
+    panel.get_by_role("button", name="Start", exact=True).wait_for()
+    assert calls[-1] == ("force",) and panel.locator("details").filter(has=page.locator("pre.log")).get_attribute("open") is None   # kept, folded
+
+
+def test_an_unfinished_run_is_continued_or_started_over(page, fake_runs):
+    state, calls = fake_runs
+    db = DB(config.DB_PATH)
+    run = db.start_run("submit", 4)
+    db.run_job(run, "a", True, True)
+    db.run_job(run, "b", False)
+    db.set_run(run, "stopped")
+    db.close()
+    page.reload()
+    page.get_by_text("The last real run was stopped: 1 finished, 1 not finished.").wait_for()
+    for name, said, call in (("Continue where it stopped", "up to 3 more applications", ("start", True, False, True, None)),
+                             ("Start over", "up to 5 applications", ("start", True, False, False, 5))):
+        page.get_by_role("button", name=name).click()
+        page.get_by_text(said).wait_for()
+        assert calls[-1:] != [call]
+        page.get_by_role("button", name="Yes, send applications").click()
+        page.get_by_text("A real run is going").wait_for()
+        assert calls[-1] == call
+        state.update(running=False, exit=0)
+        page.get_by_role("button", name=name).wait_for()
+
+
+@pytest.mark.parametrize("kind", ["dry_run", "run"])
+def test_a_run_that_crashed_is_not_announced_as_finished(page, site, fake_runs, kind):
+    state, calls = fake_runs
+    if kind == "run":
+        page.get_by_role("button", name="Start", exact=True).click()
+        page.get_by_text("A practice run is going.").wait_for()
+    else:
+        go(page, f"job/{site.jobs['Ready Co']}", "Record a decision")
+        page.get_by_role("button", name="Try a practice run").click()
+        page.get_by_text("Practice run started").wait_for()
+    state.update(running=False, exit=1, log=["Browser crashed"])
+    page.locator("#announce", has_text="stopped with an error").wait_for()
+    main = page.locator("main")
+    main.get_by_text("stopped with an error", exact=False).first.wait_for()
+    main.locator("pre.log", has_text="Browser crashed").wait_for()
+    assert main.get_by_role("link", name="See Problems").count() == 1
+    assert "has finished" not in main.inner_text() + page.locator("#announce").inner_text()
+
+
+def test_problems_are_listed_with_details_to_copy(page, site):
+    row = {"id": site.jobs["Ready Co"], "company": HOSTILE, "title": "Intern", "resume": "SWE", "ats": "ashby", "url": "https://jobs.ashbyhq.com/x/1"}
+    for _ in range(2):
+        problems.save({**row, "id": row["id"] + "x" * _}, "dry_run", "unfinished", HOSTILE, None, doing="Filling: Email",
+                      trail=["Page 1: 2 question(s)"], page={"fields": [{"question": HOSTILE, "kind": "text", "required": True, "filled": False, "choices": 0}]},
+                      error=RuntimeError("boom"))
+    text = go(page, "problems", "Seen 2 times")
+    assert HOSTILE in text and "Not finished" in text and "Filling: Email" in text
+    page.locator("#menu a", has_text="Problems").locator(".badge", has_text="2").wait_for()
+    first = page.locator("main section").first
+    first.get_by_text("Details").click()
+    first.get_by_label("Steps").wait_for()
+    first.get_by_role("button", name="Copy report").click()
+    first.locator(".note", has_text="Report").wait_for()
+    assert "RuntimeError: boom" in first.inner_text() and page.locator("main img").count() == 0 and page.title() != "run"

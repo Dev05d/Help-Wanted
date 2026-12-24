@@ -1,0 +1,17 @@
+# Private or generated: the code map never reads these (docs/personal-data.md)
+.env
+credentials*.txt
+config/*.yaml
+!config/*.example.yaml
+config/resumes/
+materials/
+data/
+applications.csv
+manual_apply.md
+daily_reports/
+reviews/
+run_logs/
+shortlists/
+dashboard/
+graphify-out/
+.venv/

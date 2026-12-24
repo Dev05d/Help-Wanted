@@ -107,6 +107,13 @@ def rule_problems(items: list[dict], profile: dict, row) -> list[Problem]:
         if not value:
             continue  # blanks: required ones are caught by missing_required
         mk = lambda expected, fix: Problem(f.get("label", ""), value, expected, fix, i, f.get("nth"))  # noqa: E731
+        if f["kind"] in ("checkbox_single", "checkbox", "radio") and value not in ("unchecked", "No"):
+            # "I accept the privacy policy and am a U.S. citizen": setup, or the applicant's own approval, has to say so
+            said = legal.riders(f"{f.get('label') or ''} {'' if value == 'checked' else value}", profile, dict(meaning._setup()))[1].values() \
+                if "consent" in legal.categories(f.get("label"), [value]) else ()
+            if False in said or None in said and (row is None or _approval(f, row) is None):
+                out.append(mk("only statements your setup says are true", None))
+                continue
         if f["kind"] in CHOICE_KINDS and done and _HIGHEST_DONE.search(label) \
                 and _RANK.get(degrees.level_of(value) or "", 0) > _RANK[done]:
             # J.M. Smucker (2026-11-10): "Highest Degree … you have completed?" was submitted as the M.S. in progress
@@ -168,6 +175,16 @@ Reply with JSON only:
 {{"ok": true or false, "problems": [{{"item": <the [number] of the field, or null>, "field": "<label exactly as listed>",
   "shown": "<what the form shows>", "expected": "<what it should be>",
   "fix": "<value to enter instead; for a choice field one of its listed options; null if you can't tell>"}}]}}"""
+
+
+def settled_key(label, nth, value) -> tuple:
+    return norm(label), nth or 0, value
+
+
+def unsettled(problems: list[Problem], ctx) -> list[Problem]:
+    """Without the fields that were re-entered as asked and still show the same value: that is the closest the site offers."""
+    settled = getattr(ctx, "audit_settled", None) or {}
+    return [p for p in problems if p.fix is None or settled_key(p.field, p.nth, p.shown) not in settled]
 
 
 def _parsed(row) -> dict | None:
@@ -620,7 +637,7 @@ def run(page: Page, adapter, snap: forms.Snapshot, ctx, qa: list[dict]) -> tuple
         if ctx.row is not None:
             from .adapters import resume_targets
             problems += missing_entries(text, resume_targets(ctx))
-    problems += _file_problems(page, snap, ctx, qa)
+    problems = unsettled(problems + _file_problems(page, snap, ctx, qa), ctx)  # a kept pick must not switch the model off
     if not problems:
         problems = judge(ctx.llm, ctx.profile, ctx.row, items, text, qa, getattr(ctx, "seen", None))
     qa.append({"label": "Pre-submit check", "kind": "audit", "basis": "audit", "error": None,
@@ -669,7 +686,7 @@ def fix_here(page: Page, items: list[dict], problems: list[Problem], settled: di
             # Biodesix (Greenhouse, 2026-11-10): the judge asked for "Artificial Intelligence", the list has none,
             # and "Computer Science" was already the closest
             log.info("   \"%s\": the list has no \"%s\", keeping \"%s\"", f.get("label"), p.fix, shown(f))
-            settled[(forms.norm(p.field), p.shown)] = True
+            settled[settled_key(p.field, p.nth, p.shown)] = True
             continue
         if err:
             log.info("   Pre-submit check: correction failed: %s -> %s (%s)", f.get("label"), p.fix, err)

@@ -158,7 +158,7 @@ def test_marker_is_written_before_the_click(home, monkeypatch):
         seen_at_click.append([a["job_id"] for a in other.latest_attempts(runner.SUBMITTING)])
         other.close()
     monkeypatch.setattr(runner, "click_button", click)
-    adapter = SimpleNamespace(root=None, is_success=lambda snap, before=None: True, email_code_needed=lambda page, snap: False)
+    adapter = SimpleNamespace(root=None, is_success=lambda snap, before=None: True, email_code_needed=lambda page, snap, before: False)
     ctx = SimpleNamespace(db_path=path, row=row, headed=False, submit_clicked=False)
 
     out = runner._submit(_Page(), adapter, {"id": "s"}, ctx, QA, [], lambda tag: None)
@@ -215,7 +215,7 @@ class _Adapter:
     def is_success(self, snap, before=None):
         return False
 
-    def email_code_needed(self, page, snap):
+    def email_code_needed(self, page, snap, before):
         return False
 
 

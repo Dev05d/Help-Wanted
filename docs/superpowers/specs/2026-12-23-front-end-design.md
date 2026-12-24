@@ -12,7 +12,7 @@
 | Desktop app | Own window | New packages, more to maintain |
 
 ## Not in it
-- No button submits an application or changes `applying.mode`. The strongest action is a dry run of one job.
+- No button changes `applying.mode`. A single job's button only makes a dry run. Changed by the owner on 2026-12-23: the program is started and stopped by hand here, so "Run the program" can also make a real run. It needs `applying.mode: submit`, the choice "Real" and a confirmation each time (see "Running the program").
 - Saved passwords are never sent to the page. It only learns whether one is set.
 
 ## Files
@@ -73,6 +73,23 @@ src/jobagent/ui/static/        index.html, style.css, app.js (no libraries, no b
 | `POST /api/code-tests` | `{}` → `{ok: true}`, 409 if a run is going |
 
 `question` = `{id, company, jobs: [{job_id, title}], label, kind, options: [str], scopes: ["general"|"company"|"job"], suggestion, source, legal: bool}`. The value to send back is a string, a list for `checkbox` with options, and "yes" or "no" for `checkbox_single`. Legal questions show the saved answer as a suggestion but are never preselected.
+
+## Running the program (owner, 2026-12-23)
+The owner: no scheduled run for now, but a start and stop button, a choice to see or hide the browser, a live log, and a stop that remembers which applications were finished.
+
+- **Start** runs `jobagent daily`: practice (nothing is sent) or real.
+- **Stop** writes the run's process ID to `data/stop-run`. The run looks at it before every page, field and Submit, and ends there. After a click on Submit it first waits for the result. "Stop at once" ends the process.
+- **Continue** goes on with the same run: finished applications are left alone; one that was begun but not finished is filled again from a clean form, first. **Start over** takes the whole queue again. A submitted application is never sent twice either way.
+- The tables `runs` and `run_jobs` hold this. An application is finished or not finished, nothing in between. A run that is "running" while nobody holds `data/apply.lock` was cut off, and can be continued too.
+- The browser is shown or hidden for a whole run. To change it: stop, then continue.
+- **Problems** lists a report for every application that couldn't be finished (`data/problems/`): the step, the page's questions, the error and the steps before it, without answers or contact details.
+
+| Request | Answer |
+|---|---|
+| `GET /api/run` | as above, plus `stopping` and `last: {state, mode, started, ended, target, finished, unfinished, counted}`; a run shows its last 200 log lines |
+| `POST /api/run/start` | `{mode: "practice"|"real", show, resume, most, confirm}`; a real one needs `confirm: true` |
+| `POST /api/run/stop` | `{force}` |
+| `GET /api/problems`, `GET /api/problem?id=` | the reports; one report also as plain text |
 
 ## Look and use (second version, 2026-12-23)
 The owner found the first version stern: "make the UI nicer to look at and more intuitive", after asking for a friendlier name that isn't red or bold.

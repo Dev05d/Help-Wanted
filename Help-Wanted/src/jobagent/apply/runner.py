@@ -20,7 +20,7 @@ from typing import Callable
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from .. import approvals, config, history, pipeline, reasons, resume, sites
+from .. import approvals, config, control, history, pipeline, problems, reasons, resume, sites
 from ..db import FORGET_INBOX, DB
 from ..llm import LLM, Throttled
 from ..report import md, md_link
@@ -40,7 +40,8 @@ STAGE = {"submitted": "applied", "skip": "skip", "blocked": "manual", "unconfirm
 CSV_STATUS = {"submitted": history.SUBMITTED, "skip": history.SKIPPED, "blocked": history.FAILED,
               "unconfirmed": history.UNCONFIRMED, "failed": history.FAILED}
 LABEL = {"submitted": "✅ Submitted", "dry_run": "🟡 Dry run: filled", "skip": "⏭ Skipped", "blocked": "✋ Needs you",
-         "unconfirmed": "❓ Unconfirmed", "failed": "❌ Failed", "retry": "🔁 Retry later", "not_sent": "↩ Not sent"}
+         "unconfirmed": "❓ Unconfirmed", "failed": "❌ Failed", "retry": "🔁 Retry later", "not_sent": "↩ Not sent",
+         "unfinished": "⏸ Not finished"}
 # hand_over: fill and check like a dry run, then the applicant checks the open window and clicks Submit; the program never does
 HAND_OVER = "hand_over"
 HAND_OVER_MINUTES = 60
@@ -67,6 +68,26 @@ INTERRUPTED = (reasons.AFTER_CLICK + ": Submit was clicked but the program stopp
 LEFT_OPEN = (reasons.AFTER_CLICK + ": the form was open for you to send (since {at}) when the program stopped, so you may have submitted it: "
              "check your inbox for a confirmation; if you did not, queue it again (jobagent mark <ID> apply)")
 AFTER_CLICK = reasons.AFTER_CLICK + ": Submit was clicked but no confirmation was seen ({error}); it may have been submitted, check your inbox for a confirmation first"
+
+
+BROWSER_LIVES = 3  # how often one worker opens a browser before it gives up on a run
+_GONE = re.compile(r"(?i)(target|browser|context|page)\b.*\b(closed|crashed)|connection closed|pipe closed")
+STOPPED = "Stopped by you before it was finished; nothing was sent"
+BROWSER_GONE = "The browser stopped working before this application was finished; nothing was sent"
+
+
+class Unfinished(Exception):
+    """The run stops here, before Submit: the job keeps its place in the queue."""
+
+
+class Decided(Exception):
+    """The applicant settled this job by hand while the run was going (owner, 2026-12-23): nothing is sent."""
+
+
+class Results(list):
+    """What a run did, and how it ended: finished | stopped (by the applicant) | crashed."""
+    ended = "finished"
+    why = ""
 
 
 @dataclass
@@ -137,6 +158,35 @@ class ApplyContext:
     opened: object = None                              # the page as it was first shown (hand_over)
     handed_over: bool = False                          # the form was ready and the applicant took over
     sent_unexpectedly: bool = False                    # a Next / Back click led to a confirmation: stop the run
+    doing: str = ""                                    # what this job is at, for the log and the problem report
+    trail: list = field(default_factory=list)          # everything it was at, with the time
+    failure: dict = field(default_factory=dict)        # the page and the error when it went wrong
+
+
+def _doing(ctx, what: str) -> None:
+    """Say what is happening now: in the log the applicant follows, and for a problem report. Questions, never answers."""
+    what = " ".join(str(what).split())[:140]
+    ctx.doing = what
+    if (trail := getattr(ctx, "trail", None)) is not None:
+        trail.append(f"{datetime.now():%H:%M:%S} {what}")
+    log.info("   %s", what)
+
+
+def _check_stop(ctx) -> None:
+    """A safe point: nothing was sent yet and nothing is half-clicked."""
+    if getattr(ctx, "mode", "") != HAND_OVER and not getattr(ctx, "submit_clicked", False) and control.stop_requested():
+        raise Unfinished(STOPPED)
+
+
+def _decided_since(db: DB, row) -> str:
+    """"skip" or "applied" when the applicant marked the job after the run read it, else ""."""
+    now, was = db.get(row["id"]), row["stage"] if "stage" in row.keys() else ""
+    return now["stage"] if now is not None and now["stage"] in ("skip", "applied") and now["stage"] != was else ""
+
+
+def _refuse_decided(db: DB, row) -> None:
+    if (said := _decided_since(db, row)):
+        raise Decided("You marked this job as " + ("\"never apply\"" if said == "skip" else "\"I applied myself\"") + " while the run was going; nothing was sent")
 
 
 def read_credentials(path: Path) -> tuple[str, str] | None:
@@ -220,6 +270,7 @@ def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: App
                                             and (f["kind"] == "file" or not forms.is_empty(f)))]
         if not todo:
             break
+        _doing(ctx, f"Reading {len(todo)} question(s) and working out the answers")
         forms.load_dropdown_options(page, todo)
         ctx.field_options.update({(f["label"], f.get("nth", 0)): f["options"] for f in todo if f.get("options")})
         plan = answers.plan(todo, ctx.llm, ctx.profile, row, resume_pdf, ctx.answer_cache)
@@ -255,6 +306,8 @@ def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: App
                     return
                 sig = forms.page_signature(page)  # the same form, redrawn: keep filling
             f = it.field
+            _check_stop(ctx)
+            _doing(ctx, f"{'Uploading' if f['kind'] == 'file' else 'Filling'}: {f['label'] or f['kind']}")
             if f["kind"] == "file" and _uploaded(page, resolve_file(ctx.profile, row, str(it.value), f.get("accept", ""))):
                 continue  # already uploaded; uploading again would attach a second copy
             err = forms.fill_field(page, f, it.value, lambda v, f=f: resolve_file(ctx.profile, row, v, f.get("accept", "")))
@@ -379,8 +432,7 @@ def _final_audit(page: Page, adapter: Adapter, ctx: ApplyContext, qa: list, shot
         except Exception as e:  # no verdict means no submission
             shot("before-submit")
             raise Failed(f"The pre-submit check did not finish ({type(e).__name__}: {str(e)[:120]}), not submitted") from e
-        # a field re-entered as asked that still shows the same value: that is the closest the site offers
-        found = [p for p in found if (forms.norm(p.field), p.shown) not in ctx.audit_settled or p.fix is None]
+        found = audit.unsettled(found, ctx)  # the model's complaints; run() already did this for the rules' own
         if not found:
             log.info("   🔎 Pre-submit check passed")
             return
@@ -445,7 +497,7 @@ def _fix_on_earlier_pages(page: Page, adapter: Adapter, problems: list, shot=lam
                     # the list doesn't offer it (RBC has no "Artificial Intelligence"): the current pick is the closest
                     log.info("   \"%s\": the list has no \"%s\", keeping \"%s\"", f.get("label"), want[k], audit.shown(f))
                     page.keyboard.press("Escape")
-                    settled[(forms.norm(f.get("label")), audit.shown(f))] = True
+                    settled[audit.settled_key(f.get("label"), f.get("nth", 0), audit.shown(f))] = True
                     continue
                 log.info("   Change failed: %s (%s)", f.get("label"), err)
                 return False
@@ -461,15 +513,19 @@ def _fix_on_earlier_pages(page: Page, adapter: Adapter, problems: list, shot=lam
             for label, nth, value in touched:
                 log.info("   Changed \"%s\" to \"%s\", the page now shows \"%s\"", (label or "")[:50], str(value)[:50], now.get((label, nth), "?")[:50])
                 before = next((p.shown for p in problems if forms.norm(p.field) == forms.norm(label)), None)
+                if ctx is not None and (label, nth) in now:   # the check reads these records: they show the page as it is now
+                    for record in ctx.seen:
+                        if (record.get("label"), record.get("nth", 0)) == (label, nth):
+                            record["value"] = now[label, nth]
                 if before and now.get((label, nth)) == before:
                     if settled is not None and re.search(r"(?i)field of study|major|discipline|degree", label or "") \
                             and audit.close_enough(label, before, str(value), ctx.profile if ctx else {}):
-                        settled[(forms.norm(label), before)] = True  # nothing closer in the list
+                        settled[audit.settled_key(label, nth, before)] = True  # nothing closer in the list
                     elif settled is not None and re.search(r"(?i)\bphone\b.*\btype\b|device type", label or "") \
                             and forms.best_option(str(value), [before]):
                         # the list's word for it: "Mobile" re-entered on NVIDIA's list picks "Home Cellular" again
                         log.info("   \"%s\": the list's \"%s\" means \"%s\", keeping it", (label or "")[:50], before[:50], str(value)[:30])
-                        settled[(forms.norm(label), before)] = True
+                        settled[audit.settled_key(label, nth, before)] = True
                     else:  # any other field must take the fix (RBC: school country stayed "Other" and was submitted)
                         log.info("   Change did not take effect: \"%s\" is still \"%s\"", (label or "")[:50], before[:50])
                         return False
@@ -508,6 +564,8 @@ def _mark_submitting(db_path: Path, row, qa: list, shots: list, url: str, mode: 
     and the run's DB connection belongs to the main thread."""
     marks = DB(db_path)
     try:
+        marks.conn.execute("BEGIN IMMEDIATE")   # a decision made in the front end comes wholly before this, or is refused after it
+        _refuse_decided(marks, row)
         marks.add_attempt(row["id"], mode, SUBMITTING, "clicking Submit, no result yet" if mode == "submit" else
                           "handed over, no result yet", qa, shots, url)
     finally:
@@ -516,6 +574,7 @@ def _mark_submitting(db_path: Path, row, qa: list, shots: list, url: str, mode: 
 
 def _submit(page: Page, adapter: Adapter, sub: dict, ctx: ApplyContext, qa: list, shots: list, shot) -> Outcome:
     sites.check_page(page)
+    _check_stop(ctx)
     since = datetime.now(timezone.utc)
     before = forms.snapshot(page, None)  # what the page said already: none of it proves a submission (finding A14)
     before_ids = {f["id"] for f in before.fields}
@@ -530,6 +589,7 @@ def _submit(page: Page, adapter: Adapter, sub: dict, ctx: ApplyContext, qa: list
         except sqlite3.Error as e:  # without the marker a crash after the click could lead to a second application
             raise Failed(f"Could not record the \"submitting\" marker ({e}); not submitted, to avoid a duplicate application after a crash") from e
     ctx.submit_clicked = True  # set before the click: a click that raised may still have reached the site
+    _doing(ctx, "Clicking Submit and waiting for the confirmation")
     click_button(page, sub)
     deadline, code_done, waited_for_human, snap = time.time() + 30, False, False, None
     waited_for_code = False
@@ -551,7 +611,7 @@ def _submit(page: Page, adapter: Adapter, sub: dict, ctx: ApplyContext, qa: list
                 shot("captcha")
                 log.warning("   ⚠ A CAPTCHA appeared: complete it in the open browser window (waiting 2 minutes)")
                 waited_for_human, deadline = True, time.time() + 120
-        if not code_done and ctx.mailbox is None and ctx.headed and adapter.email_code_needed(page, snap):
+        if not code_done and ctx.mailbox is None and ctx.headed and adapter.email_code_needed(page, snap, before):
             # "enter the code to confirm you're a human": the applicant types it and sends the form, the program waits
             sites.check_page(page)  # never invite the applicant to type a code on another site
             shot("code-requested")
@@ -560,9 +620,12 @@ def _submit(page: Page, adapter: Adapter, sub: dict, ctx: ApplyContext, qa: list
                         "(waiting %d minutes)", ctx.row["company"], CODE_MINUTES)
             code_done = waited_for_code = True
             deadline = time.time() + 60 * CODE_MINUTES
-        if not code_done and adapter.email_code_needed(page, snap):
+        if not code_done and adapter.email_code_needed(page, snap, before):
             shot("code-requested")
+            _doing(ctx, "The site asks for an emailed code; looking for it in the inbox")
             code = adapter.email_code(ctx, since)
+            if not code and adapter.is_success(forms.snapshot(page, None), before):
+                continue   # it went through meanwhile
             if not code:
                 raise Blocked("No emailed code arrived within 3 minutes")
             try:
@@ -698,12 +761,21 @@ def apply_job(session: BrowserSession, row, ctx: ApplyContext) -> Outcome:
         if not out.reason.startswith(f"{reasons.AFTER_CLICK}: "):
             out.reason = AFTER_CLICK.format(error=out.reason)
         out.status = "unconfirmed"
+    if out.status in problems.RESULTS and not any(out.reason.startswith(f"{code}: ") for code in _HELD) and out.reason != STOPPED:
+        problems.save(row, ctx.mode, out.status, out.reason, ctx.profile, doing=ctx.doing, trail=ctx.trail, answers=out.answers,
+                      screenshots=out.screenshots, **ctx.failure)
     return out
 
 
 def _attempt(session: BrowserSession, row, ctx: ApplyContext, qa: list, shots: list) -> Outcome:
     adapter = adapter_for(row["ats"])
-    page = session.new_page()
+    ctx.doing, ctx.trail, ctx.failure = "", [], {}
+    _doing(ctx, "Opening the application form")
+    try:
+        page = session.new_page()
+    except PlaywrightError as e:
+        ctx.failure = {"error": e}
+        return Outcome("unfinished", BROWSER_GONE, qa, shots)
     ctx.workday_auth_attempts, ctx.row = 0, row
     ctx.workday_signin_tried = ctx.workday_verified = ctx.workday_account_created = False
     ctx.answer_cache, ctx.corrections, ctx.audit_rounds, ctx.seen, ctx.field_options = {}, {}, 0, [], {}
@@ -720,7 +792,21 @@ def _attempt(session: BrowserSession, row, ctx: ApplyContext, qa: list, shots: l
         except PlaywrightError:
             pass
 
+    def went_wrong(e: Exception) -> None:
+        """Keep the page and the error for the problem report while the page is still there."""
+        ctx.failure = {"error": e}
+        try:
+            ctx.failure["page"] = problems.look(forms.snapshot(page, None))
+        except Exception:   # the page is gone or can't be read: the error alone has to do
+            pass
+
     try:
+        if ctx.db_path is not None:
+            looks = DB(ctx.db_path)
+            try:
+                _refuse_decided(looks, row)
+            finally:
+                looks.close()
         resume_pdf = _resume_for_job(row, ctx)  # before the form is opened: no file, no application
         adapter.open(page, row, ctx, forms.snapshot)
         if ctx.mode == HAND_OVER:
@@ -729,6 +815,7 @@ def _attempt(session: BrowserSession, row, ctx: ApplyContext, qa: list, shots: l
         while True:  # Workday's "Something went wrong, refresh the page" can break a click mid-step: reload, go on
             try:
                 for step in range(1, MAX_STEPS + 1):
+                    _check_stop(ctx)
                     sites.check_page(page)
                     snap = forms.snapshot(page, adapter.root)
                     if ctx.nav_before is not None:  # a confirmation can render well after the click
@@ -743,7 +830,7 @@ def _attempt(session: BrowserSession, row, ctx: ApplyContext, qa: list, shots: l
                     if not any(adapter.relevant(f) for f in snap.fields) and (when := adapter.already_applied(snap)) is not None:
                         raise Skip(already_applied_reason(when))  # only a page without a form can be an "already applied" notice
                     if adapter.is_closed(snap):
-                        raise Skip("The job is closed or no longer accepts applications")
+                        raise Skip(f"{reasons.CLOSED}: the job is closed or no longer accepts applications")
                     if adapter.handle_auth(page, snap, ctx):
                         continue
                     fields = [f for f in snap.fields if adapter.relevant(f)]
@@ -755,6 +842,7 @@ def _attempt(session: BrowserSession, row, ctx: ApplyContext, qa: list, shots: l
                         continue
                     if fields:
                         empty_waits = 0  # the wait allowance is per page
+                        _doing(ctx, f"Page {step}: {len(fields)} question(s)")
                     if not fields and not adapter.submit_button(snap) and not adapter.next_button(snap):
                         raise (Blocked if adapter.name == "generic" else Failed)("No application form found on the page" + _MANUAL[adapter.name == "generic"])
                     if fields and adapter.prepare(page, ctx):  # e.g. Workday: add missing experience / education entries
@@ -770,12 +858,12 @@ def _attempt(session: BrowserSession, row, ctx: ApplyContext, qa: list, shots: l
                             page.wait_for_timeout(5000)
                             _fill_step(page, adapter, forms.snapshot(page, adapter.root), row, ctx, resume_pdf, qa)
                     snap = forms.snapshot(page, adapter.root)
-                    if fields and (problems := adapter.check(page, snap, ctx)):
+                    if fields and (wrong := adapter.check(page, snap, ctx)):
                         adapter.prepare(page, ctx)  # one more round: add entries, fill what is still empty
                         _fill_step(page, adapter, forms.snapshot(page, adapter.root), row, ctx, resume_pdf, qa)
                         snap = forms.snapshot(page, adapter.root)
-                        if (problems := adapter.check(page, snap, ctx)):
-                            raise Failed("Experience entries are incomplete, not submitted: " + "; ".join(problems))
+                        if (wrong := adapter.check(page, snap, ctx)):
+                            raise Failed("Experience entries are incomplete, not submitted: " + "; ".join(wrong))
                     elif fields:
                         # check() may have set something itself (Lever: "Current location" picked from its
                         # suggestions after the typed text was cleared): the required-field check reads the page now
@@ -811,9 +899,11 @@ def _attempt(session: BrowserSession, row, ctx: ApplyContext, qa: list, shots: l
                     missing = forms.missing_required([f for f in snap.fields if adapter.relevant(f)])
                     if missing:
                         raise Failed("These required fields are still blank: " + "; ".join(missing[:5]))
-                    if (problems := adapter.check_before_submit(page, ctx)):
+                    if (wrong := adapter.check_before_submit(page, ctx)):
                         shot("before-submit")
-                        raise Failed("Pre-submit checks failed, not submitted: " + "; ".join(problems))
+                        raise Failed("Pre-submit checks failed, not submitted: " + "; ".join(wrong))
+                    _check_stop(ctx)
+                    _doing(ctx, "Checking every answer on the page against your setup")
                     _final_audit(page, adapter, ctx, qa, shot)
                     if ctx.mode == HAND_OVER:
                         return _hand_over(page, adapter, ctx, qa, shots, shot)
@@ -830,16 +920,28 @@ def _attempt(session: BrowserSession, row, ctx: ApplyContext, qa: list, shots: l
                     log.info("   The page showed an error, reloaded and continuing")
                     continue
                 raise
+    except Decided as e:
+        return Outcome("not_sent", str(e), qa, shots, page.url)
+    except Unfinished as e:
+        shot("end")
+        return Outcome("unfinished", str(e), qa, shots, page.url)
     except (Skip, Blocked, Failed, Unconfirmed) as e:
         shot("end")
+        if not isinstance(e, Skip):
+            went_wrong(e)
         status = {Skip: "skip", Blocked: "blocked", Failed: "failed", Unconfirmed: "unconfirmed"}[type(e)]
         return Outcome(status, str(e), qa, shots, page.url)
     except PlaywrightError as e:
+        if ctx.mode != HAND_OVER and (_GONE.search(str(e)) or page.is_closed()):   # not the job's fault: it keeps its place
+            ctx.failure = {"error": e}
+            return Outcome("unfinished", BROWSER_GONE, qa, shots, page.url)
         shot("error")
+        went_wrong(e)
         msg = f"Browser error: {str(e).splitlines()[0][:200] if str(e) else ''}"
         return Outcome("failed", msg, qa, shots, page.url)
     except Exception as e:  # LLM/API/anything else: fail this job, keep the batch going
         shot("error")
+        went_wrong(e)
         msg = f"{type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else ''}"
         if isinstance(e, Throttled):
             return Outcome("retry", f"The model is not answering, retry later: {msg}", qa, shots, page.url)  # nothing was submitted
@@ -859,9 +961,14 @@ def _record(db: DB, row, out: Outcome, mode: str) -> None:
                  if out.status == "blocked" and out.reason.startswith(f"{code}: ")), None)
     db.add_attempt(row["id"], mode, held or out.status, out.reason, out.answers, out.screenshots, out.url)
     # "unconfirmed" counts in any mode: a dry run that may have sent something must block the job like a real one
-    real = mode == "submit" and out.status != "retry" and not held or mode == HAND_OVER and out.status == "submitted"
+    real = mode == "submit" and out.status not in ("retry", "unfinished", "not_sent") and not held or mode == HAND_OVER and out.status == "submitted"
     if out.status == "unconfirmed" or real:
-        db.update(row["id"], stage=STAGE[out.status], reason=out.reason)
+        said = _decided_since(db, row)
+        if said and out.status not in ("submitted", "unconfirmed"):
+            db.commit()   # the applicant's own decision stands
+            return
+        if not (said == "applied" and out.status == "unconfirmed"):
+            db.update(row["id"], stage=STAGE[out.status], reason=out.reason)
         pipeline.unpin(db, row["id"])  # a pin is for one real attempt
         history.append(config.APPLICATIONS_CSV, [{
             "applied_at": history.now_str(), "company": row["company"], "title": row["title"],
@@ -872,6 +979,18 @@ def _record(db: DB, row, out: Outcome, mode: str) -> None:
     if out.status == "submitted":
         db.meta(FORGET_INBOX, "yes")  # inbox.forget_after_submit deletes them when the command ends
     db.commit()
+
+
+def _note_begun(db_path: Path, run: int, row) -> None:
+    """This run has begun the application, and it isn't finished. On a connection of its own, like _mark_submitting."""
+    try:
+        notes = DB(db_path)
+        try:
+            notes.run_job(run, row["id"], False)
+        finally:
+            notes.close()
+    except sqlite3.Error as e:   # only the order of a continued run depends on it
+        log.warning("   Could not note that this application was begun (%s)", e)
 
 
 def recover_interrupted(db: DB) -> list[tuple[object, Outcome]]:
@@ -1060,19 +1179,37 @@ def _apply_lock():
 
 def run_apply(db: DB, mode: str, target: int | None = None, ids: list[str] | None = None,
               headless: bool | None = None, allow_accounts: bool = False, workers: int | None = None,
-              llm: LLM | None = None, screening: threading.Thread | None = None) -> list[tuple[object, Outcome]]:
+              llm: LLM | None = None, screening: threading.Thread | None = None, resume: bool = False) -> Results:
     """Apply until `target` jobs are submitted (or filled, in dry-run), with parallel browser workers.
     Failures are skipped and land on the manual-apply list; the queue is topped up by screening more jobs.
     `screening` is a background screen of older jobs (pipeline.BacklogScreen): while it runs, the queue is topped up
-    with what it has passed so far instead of screening here."""
+    with what it has passed so far instead of screening here.
+    `resume` goes on with the last run where it stopped: applications it finished are left alone, and one it had begun but
+    not finished is filled in again from a clean form, first. Without it the run starts over with the whole queue."""
     with _apply_lock():
-        return _run_apply(db, mode, target, ids, headless, allow_accounts, workers, llm, screening)
+        return _run_apply(db, mode, target, ids, headless, allow_accounts, workers, llm, screening, resume)
+
+
+def unfinished_run(db: DB, mode: str):
+    """The last run, when it can be continued in this mode; otherwise the program stops with the reason."""
+    last = db.last_run()
+    if last is None or last["state"] == "finished":
+        raise SystemExit("There is no unfinished run to continue. Start a new one.")
+    if last["mode"] != mode:
+        kind = "a real run" if last["mode"] == "submit" else "a practice run"
+        raise SystemExit(f"The unfinished run was {kind}, so it can't be continued as {'a real' if mode == 'submit' else 'a practice'} run.")
+    return last
 
 
 def _run_apply(db: DB, mode: str, target: int | None, ids: list[str] | None, headless: bool | None,
                allow_accounts: bool, workers: int | None, llm: LLM | None = None,
-               screening: threading.Thread | None = None) -> list[tuple[object, Outcome]]:
+               screening: threading.Thread | None = None, resume: bool = False) -> Results:
     cfg = config.settings()["applying"]
+    begun = {}   # the run to continue: job ID → finished or not
+    if resume:
+        last = unfinished_run(db, mode)
+        begun = {j["job_id"]: j for j in db.run_jobs(last["id"])}
+        target = max(0, (last["target"] if target is None else target) - sum(j["counted"] for j in begun.values()))
     if target is None:
         target = len(ids) if ids else cfg.get("batch_size", 20)
     if mode == HAND_OVER and not ids:
@@ -1091,7 +1228,7 @@ def _run_apply(db: DB, mode: str, target: int | None, ids: list[str] | None, hea
     shots_dir = config.DATA_DIR / "screenshots" / datetime.now().strftime("%Y-%m-%d")
     shots_dir.mkdir(parents=True, exist_ok=True)
 
-    results: list[tuple[object, Outcome]] = recover_interrupted(db)
+    results = Results(recover_interrupted(db))
     seen: set[str] = {r["id"] for r, _ in results}  # not even when named on the command line: check the inbox first
     budget = None
     if limit is not None:  # after the recovery, so that a click it just recorded counts
@@ -1100,7 +1237,19 @@ def _run_apply(db: DB, mode: str, target: int | None, ids: list[str] | None, hea
         if not left:
             log.warning("Today's limit of %d Submit click(s) is used up: nothing is applied to", limit)
     if target == 0 or (budget is not None and budget.spent()):
+        if resume and target == 0:
+            db.set_run(last["id"], "finished")
         return results
+    if control.stop_requested():
+        results.ended, results.why = "stopped", "You stopped it before it opened a form"
+        return results
+    run = None   # only runs through the queue are kept track of; a job named by hand is over when it is over
+    if not ids and mode != HAND_OVER:
+        run = last["id"] if resume else db.start_run(mode, target)
+        db.set_run(run, "running")
+        log.info("Continuing the last run: %d finished, %d to finish", sum(j["finished"] for j in begun.values()),
+                 sum(not j["finished"] for j in begun.values())) if resume else None
+    seen |= {i for i, j in begun.items() if j["finished"]}
     if not ids:
         try:
             pipeline.score_fit(db, llm)  # the queue is ordered by fit, so rate jobs screened before scores existed
@@ -1129,12 +1278,14 @@ def _run_apply(db: DB, mode: str, target: int | None, ids: list[str] | None, hea
                 results.append((r, out))
             else:
                 keep.append(r)
-        return pipeline.queue_order(db, keep)
+        return sorted(pipeline.queue_order(db, keep), key=lambda r: r["id"] not in begun)   # begun and not finished: first
 
     dispatcher = _Dispatcher(intake(candidates(db, ids, mode)), target, cfg.get("max_attempts_per_batch", target * 4), workers)
     if ids:
         dispatcher.no_more()
     out_q: queue.Queue = queue.Queue()
+    crashes: list[str] = []                               # one entry per worker that gave up
+    waiting: dict[str, tuple[object, Outcome]] = {}       # put back in the queue: reported if nobody gets to them again
 
     def worker(i: int) -> None:
         ctx = ApplyContext(llm=llm, profile=profile, mode=mode, mailbox=mailbox, credentials=credentials,
@@ -1142,19 +1293,46 @@ def _run_apply(db: DB, mode: str, target: int | None, ids: list[str] | None, hea
                            shots_dir=shots_dir, headed=not headless, db_path=db.path, budget=budget,
                            accounts_in_dry_run=allow_accounts or bool(cfg.get("accounts_in_dry_run", False)))
         profile_dir = config.DATA_DIR / ("browser-profile" if i == 0 else f"browser-profile-{i}")
-        try:
-            with BrowserSession(profile_dir, headless=headless, sends=mode in ("submit", HAND_OVER),
-                                workday=ctx.accounts_in_dry_run) as session:
-                while (row := dispatcher.take()) is not None:
-                    log.info("→ [w%d] %s — %s (%s, %s resume)", i + 1, row["company"], row["title"], row["ats"], row["resume"])
-                    out = apply_job(session, row, ctx)
-                    if ctx.sent_unexpectedly or (budget is not None and budget.spent()):
-                        dispatcher.stop()  # before done(), which would let a waiting worker take another job
-                    requeue = out.status == "retry" and dispatcher.may_retry(row)
-                    dispatcher.done(row, out.status in _COUNTED, requeue=requeue)
-                    out_q.put((row, out, requeue))
-        except Exception:
-            log.exception("worker %d crashed", i + 1)
+
+        def settle_job(row, out: Outcome) -> None:
+            stopping = control.stop_requested()
+            if stopping and out.status == "retry":
+                out = Outcome("unfinished", STOPPED, out.answers, out.screenshots, out.url)
+            if stopping or ctx.sent_unexpectedly or (budget is not None and budget.spent()):
+                dispatcher.stop()  # before done(), which would let a waiting worker take another job
+            requeue = out.status in ("retry", "unfinished") and not stopping and dispatcher.may_retry(row)
+            dispatcher.done(row, out.status in _COUNTED, requeue=requeue)
+            out_q.put((row, out, requeue))
+
+        why = ""
+        for life in range(1, BROWSER_LIVES + 1):
+            row = None
+            try:
+                with BrowserSession(profile_dir, headless=headless, sends=mode in ("submit", HAND_OVER),
+                                    workday=ctx.accounts_in_dry_run) as session:
+                    while (row := None if control.stop_requested() else dispatcher.take()) is not None:
+                        log.info("→ [w%d] %s — %s (%s, %s resume)", i + 1, row["company"], row["title"], row["ats"], row["resume"])
+                        if run is not None:
+                            _note_begun(db.path, run, row)
+                        out = apply_job(session, row, ctx)
+                        settle_job(row, out)
+                        row = None
+                        if out.status in ("unfinished", "unconfirmed") and not session.alive():
+                            why = why or BROWSER_GONE
+                            break
+                    else:
+                        return
+            except Exception as e:
+                log.exception("worker %d crashed", i + 1)
+                why = f"{type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else ''}"
+                if row is not None:  # never left "in flight": the other workers would wait for it forever
+                    problems.save(row, mode, "unconfirmed" if ctx.submit_clicked else "unfinished", why, profile, doing=ctx.doing, trail=ctx.trail, error=e)
+                    settle_job(row, Outcome("unconfirmed", AFTER_CLICK.format(error=why)) if ctx.submit_clicked else Outcome(
+                        "unfinished", f"The program stopped working on this application before it was finished; nothing was sent ({why})"))
+            if dispatcher.stopped:
+                return
+            log.warning("   The browser stopped working%s", f"; opening a new one ({life + 1} of {BROWSER_LIVES})" if life < BROWSER_LIVES else "")
+        crashes.append(why)
 
     threads = [threading.Thread(target=worker, args=(i,), name=f"apply-{i + 1}", daemon=True) for i in range(workers)]
     for t in threads:
@@ -1169,12 +1347,20 @@ def _run_apply(db: DB, mode: str, target: int | None, ids: list[str] | None, hea
             out = Outcome("failed", out.reason, out.answers, out.screenshots, out.url)  # retried enough
         _record(db, row, out, mode)
         log.info("   %s %s — %s: %s", LABEL[out.status], row["company"], row["title"][:50], out.reason)
-        if not requeued:
+        if run is not None:
+            db.run_job(run, row["id"], not requeued and out.status not in ("retry", "unfinished") and out.reason.split(":")[0] not in _HELD,
+                       out.status in _COUNTED)
+        waiting.pop(row["id"], None)
+        if requeued:
+            waiting[row["id"]] = (row, out)
+        else:
             results.append((row, out))
         return True
 
     refills, polled = 0, 0.0
     while any(t.is_alive() for t in threads):
+        if control.stop_requested():
+            dispatcher.stop()
         if drain(block=True):
             continue
         if dispatcher.wants_more():
@@ -1194,6 +1380,13 @@ def _run_apply(db: DB, mode: str, target: int | None, ids: list[str] | None, hea
                 dispatcher.no_more()
     while drain(block=False):
         pass
+    results += waiting.values()
+    if control.stop_requested():
+        results.ended, results.why = "stopped", "You stopped it"
+    elif (lost := [o.reason for _, o in results if o.status == "unfinished"]) or len(crashes) == len(threads):
+        results.ended, results.why = "crashed", crashes[0] if crashes else lost[0]
+    if run is not None:
+        db.set_run(run, results.ended)
     if llm.usage:
         log.info("LLM calls: %s", ", ".join(f"{m} x{n}" for m, n in llm.usage.most_common()))
     return results

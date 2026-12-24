@@ -28,6 +28,9 @@ rules.md
 ai_engineer_roles.md
 research/
 
+# Code map (graphify): made with `graphify update .`
+graphify-out/
+
 # Python / tools
 .venv/
 __pycache__/

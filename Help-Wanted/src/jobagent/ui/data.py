@@ -7,11 +7,12 @@ import json
 import logging
 import re
 import sqlite3
+import sys
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .. import approvals, config, dashboard, history, pipeline, reasons, report, resume, sites
+from .. import approvals, config, dashboard, history, pipeline, problems as saved_problems, reasons, report, resume, sites
 from ..apply import legal
 from ..db import DB
 from ..rules import canonical_key, coop_title, is_us_location
@@ -289,6 +290,46 @@ def submissions() -> dict:
     for items in out.values():
         items.sort(key=lambda i: i["at"].replace(" ", "T"), reverse=True)
     return out
+
+
+# ---- the run and its problems ----------------------------------------------------------------------------------------
+def last_run() -> dict:
+    """The last run through the queue. "interrupted": it still says running, but nothing holds the browser."""
+    out = {"state": "never", "mode": "", "started": "", "ended": "", "target": None, "finished": 0, "unfinished": 0, "counted": 0}
+    with _db() as conn:
+        try:
+            found = _query(conn, "SELECT * FROM runs ORDER BY id DESC LIMIT 1")
+            begun = _query(conn, "SELECT finished, counted FROM run_jobs WHERE run_id = ?", (found[0]["id"],)) if found else []
+        except sqlite3.OperationalError as e:
+            if "no such table" not in str(e):  # an older database
+                raise
+            found = []
+    if not found:
+        return out
+    run = found[0]
+    state = run["state"]
+    if state == "running" and not pipeline.apply_running():
+        state = "interrupted"
+    target = run["target"]  # sys.maxsize: no limit
+    done = sum(bool(j["finished"]) for j in begun)
+    return {"state": state, "mode": run["mode"], "started": run["started"], "ended": run["ended"] or "",
+            "target": None if target >= min(sys.maxsize, 1_000_001) else target,
+            "finished": done, "unfinished": len(begun) - done, "counted": sum(bool(j["counted"]) for j in begun)}
+
+
+def problems() -> list[dict]:
+    """Every problem report, newest first, without its details."""
+    out = []
+    for r in saved_problems.listing():
+        job = r.get("job") or {}
+        out.append({**{k: r.get(k) or "" for k in ("id", "at", "mode", "result", "doing")}, "reason": _clean(r.get("reason")),
+                    "times": r["times"], "job": {k: job.get(k) or "" for k in ("id", "company", "title", "system")}})
+    return out
+
+
+def problem(id: str) -> dict:
+    found = saved_problems.read(str(id))
+    return {"report": found, "text": saved_problems.as_text(found)}
 
 
 # ---- questions and marks ---------------------------------------------------------------------------------------------

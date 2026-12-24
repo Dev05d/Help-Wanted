@@ -66,8 +66,6 @@ _IDENTITY = [
     (r"(university|school|college|student|\bedu\b) e-?mail", lambda p: p["contact"].get("school_email") or p["contact"]["email"]),
     (r"^e-?mail( address)?$|^your email", lambda p: p["contact"]["email"]),
     (r"^(mobile |cell |primary |home )?(phone|mobile|cell)( number)?$", lambda p: p["contact"]["phone"]),
-    (r"linkedin", lambda p: p["links"].get("linkedin") or ""),
-    (r"github", lambda p: p["links"].get("github") or ""),
     # as the setup interview says: without a website of their own, the GitHub page
     (r"^(your |personal )?(website|portfolio)( (or |and )?(website|portfolio))?( url| link| address)?$",
      lambda p: p["links"].get("website") or p["links"].get("github") or ""),
@@ -76,9 +74,28 @@ _IDENTITY = [
 _SOMEONE_ELSE = re.compile(r"\b(referr\w+|references?|relatives?|family members?|parents?|guardians?|spouse|partner|emergency|supervisors?|"
                            r"(hiring )?managers?|recruiters?|professors?|advis[eo]rs?|colleagues?|friends?|employee (who|that|you))\b")
 _TEXTUAL = {"text", "email", "tel", "url"}
+_LINKED = re.compile(r"\b(linkedin|linked in|github|git hub)\b")
+# "Years of experience with GitHub", "If LinkedIn, say so": about the site, not a box for the address
+_NOT_A_LINK = re.compile(r"\b(years?|experience|say|how|why|which|when|describe|explain|rate|level|familiar\w*|proficien\w*|comfortable|skills?|used?|using|"
+                         r"many|projects?|contribut\w*|follow\w*|hear|heard|where|source|if (you )?(linkedin|linked in|github|git hub)|password|company|our)\b")
+_LINK_WORDS = set("""a an the your my personal public own link links linkedin linked in github git hub url urls profile profiles page account address handle
+username user name id please provide share enter add include paste insert list copy full complete to or and of for if applicable available any have you
+optional required e g example i https http www com yourname website websites portfolio site what is""".split())
 _SITE = re.compile(r"\b(websites?|web ?site|portfolio|home ?page|blog|personal (site|page|link|url))\b|^(other|additional) (links?|urls?)\b")
 _SITE_WORDS = set("""a an the your personal other additional professional own any website websites web site portfolio homepage home page link links url
 urls blog address or and to please provide share enter add include optional if applicable have you of for online""".split())
+
+
+def _own_link(label: str, links: dict) -> str | None:
+    """The LinkedIn or GitHub address, for a box that asks for just that; "" when there is none, None for any other box."""
+    if not (m := _LINKED.search(label)) or _NOT_A_LINK.search(label):
+        return None
+    if set(label.split()) - _LINK_WORDS and not re.search(r"\b(linkedin|linked in|github|git hub)( \w+)? (profile|url|link|page|address|username|handle)\b", label):
+        return None
+    link = str(links.get("github" if "hub" in m.group(1) else "linkedin") or "")
+    if re.search(r"\b(username|user name|handle|user id)\b", label) and not re.search(r"\b(url|link|address)\b", label):
+        return link.rstrip("/").rpartition("/")[2]
+    return link
 
 
 def _own_site(label: str, links: dict) -> str:
@@ -369,6 +386,8 @@ def _deterministic(f: dict, profile: dict, row) -> Item | None:
         for pattern, get in _IDENTITY:
             if re.search(pattern, label):
                 return Item(f, get(profile), "fact")
+        if f["kind"] in ("text", "url") and (link := _own_link(label, profile["links"])) is not None:
+            return Item(f, link, "fact")
         if (site := _own_site(label, profile["links"])):
             return Item(f, site, "fact")
     opts = [o for o in f.get("options") or [] if o]
@@ -634,12 +653,12 @@ def legal_answer(f: dict, profile: dict, row, fields: list[dict] | None = None):
     return value
 
 
-def _privacy_tick(f: dict, company: str = "") -> Item | None:
+def _privacy_tick(f: dict, company: str = "", profile: dict | None = None) -> Item | None:
     """Agree to a policy or notice: any of them with applying.accept_policies, which also answers the everyday consents a
     form requires (legal.consent_answer). Without it only a plain privacy notice, when the setup answers clearly say to."""
     label, opts = f.get("label") or "", f.get("options") or []
     if (config.settings().get("applying") or {}).get("accept_policies") is True:
-        agree = legal.policy_agreement(f)
+        agree = legal.policy_agreement(f, profile, dict(meaning._setup()))
         if agree is None and f.get("required"):
             agree = legal.consent_answer(f, company)
         if agree is not None:
@@ -777,7 +796,7 @@ def _plan_legal(out: Plan, f: dict, category: str, profile: dict, row, repeated:
         return
     if not repeated and _by_meaning(out, f, profile, row):
         return
-    if (tick := _privacy_tick(f, company)) is not None:
+    if (tick := _privacy_tick(f, company, profile)) is not None:
         _add(out, f, tick.value, tick.basis)
         return
     contradicted = category == "history" and legal.answer(f, profile, company) is not None  # see legal_answer
@@ -803,7 +822,7 @@ def _known(f: dict, profile: dict, row) -> bool:
         value = legal_answer(f, profile, row)
     if value is None and (hit := meaning.answer(f, profile, row)) is not None and not _names_an_employer(f, hit, profile, row):
         value = hit[1]
-    if value is None and legal.category(label, opts) is not None and (tick := _privacy_tick(f, company)) is not None:
+    if value is None and legal.category(label, opts) is not None and (tick := _privacy_tick(f, company, profile)) is not None:
         value = tick.value
     return value not in (None, "", []) and not _sensitive_conflict(f, value, profile)
 
