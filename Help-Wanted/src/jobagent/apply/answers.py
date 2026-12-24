@@ -20,7 +20,7 @@ from ..resume import keys as resume_keys
 from ..resume import of as resume_key
 from ..resume import source as resume_source
 from ..resume import structured as structured_resume
-from . import legal, meaning, resume_fill
+from . import legal, meaning, resolve, resume_fill, understand
 from .forms import CHOICE_KINDS, TEXT_KINDS, _conflicts, best_option, is_empty, norm
 
 log = logging.getLogger("jobagent")
@@ -784,8 +784,37 @@ def _by_meaning(out: Plan, f: dict, profile: dict, row) -> bool:
     return True
 
 
-def _plan_legal(out: Plan, f: dict, category: str, profile: dict, row, repeated: bool, fields: list[dict]) -> None:
-    """Legal, identity and address questions: an approved answer or one code is sure of. Never a model's."""
+def _understood(f: dict, profile: dict, row, llm: LLM, cache: dict):
+    """The setup answer to a question no rule knows, by its meaning, or None to ask (applying.classifier; off by default). The small
+    model only sorts the question (understand.py), code can reject that, and the answer comes from setup (resolve.py)."""
+    if (config.settings().get("applying") or {}).get("classifier") is not True or not f.get("required"):
+        return None
+    key = ("meaning", _cache_key(f), norm(_job(row)[0]))
+    if key not in cache:
+        cache[key] = understand.understand(f, _job(row)[0], llm)
+    verdict, label = cache[key], (f.get("label") or "")[:100]
+    if verdict.meaning == understand.UNKNOWN:
+        log.info("   Meaning not clear, so it's asked: %s (%s)", label, verdict.why)
+        return None
+    value, *others = (resolve.answer(m, f, profile, row) for m in (verdict.meaning, *verdict.also))
+    if value is None or any(o != value for o in others) or _denies_a_past_job(f, value) and _worked_there(row, profile, True) \
+            or _sensitive_conflict(f, value, profile):
+        log.info("   Understood as \"%s\", but setup doesn't settle it: %s", verdict.meaning, label)
+        return None
+    log.info("   Understood as \"%s\" (%s): %s", verdict.meaning, verdict.why, label)
+    return value
+
+
+def _by_model(out: Plan, f: dict, profile: dict, row, llm: LLM, cache: dict) -> bool:
+    if (value := _understood(f, profile, row, llm, cache)) is None:
+        return False
+    _add(out, f, value, "understood")
+    return True
+
+
+def _plan_legal(out: Plan, f: dict, category: str, profile: dict, row, repeated: bool, fields: list[dict], llm: LLM, cache: dict) -> None:
+    """Legal, identity and address questions: an approved answer or one from setup. A model never answers one; with
+    applying.classifier it may help tell which setup answer is asked for (_by_model)."""
     label, (company, _, job) = f.get("label") or f["id"], _job(row)
     opts = f.get("options") or []
     if not f.get("required") and is_empty(f) and re.search(r"(?i)\btransgender\b", label):
@@ -801,7 +830,7 @@ def _plan_legal(out: Plan, f: dict, category: str, profile: dict, row, repeated:
     if (tick := _privacy_tick(f, company, profile)) is not None:
         _add(out, f, tick.value, tick.basis)
         return
-    contradicted = category == "history" and legal.answer(f, profile, company) is not None  # see legal_answer
+    contradicted = not legal_answer_stands(f, profile, row)
     if not f.get("required") and not contradicted:
         if is_empty(f):
             return
@@ -811,11 +840,13 @@ def _plan_legal(out: Plan, f: dict, category: str, profile: dict, row, repeated:
     if repeated:
         out.unknown.append(label)  # one approval can't tell two boxes with the same question apart
         return
+    if not contradicted and _by_model(out, f, profile, row, llm, cache):
+        return
     _ask(out, f, row, _suggested(f, legal.suggestion(f, extra_answers()), profile), "setup answers")
 
 
-def _known(f: dict, profile: dict, row) -> bool:
-    """Code would fill this question now, by the same steps as `plan` and without a model."""
+def _known(f: dict, profile: dict, row, llm: LLM | None = None, cache: dict | None = None) -> bool:
+    """The program would fill this question now, by the same steps as `plan`; the classifier only takes part when given `llm`."""
     label, opts, company, job = f["label"], f["options"], str(row["company"]), str(row["id"])
     if (item := _deterministic(f, profile, row)) is not None:
         return item.value != ""
@@ -826,17 +857,24 @@ def _known(f: dict, profile: dict, row) -> bool:
         value = hit[1]
     if value is None and legal.category(label, opts) is not None and (tick := _privacy_tick(f, company, profile)) is not None:
         value = tick.value
+    if value is None and llm is not None and legal_answer_stands(f, profile, row):
+        value = _understood(f, profile, row, llm, {} if cache is None else cache)
     return value not in (None, "", []) and not _sensitive_conflict(f, value, profile)
 
 
-def drop_answered(db) -> int:
+def legal_answer_stands(f: dict, profile: dict, row) -> bool:
+    """False when setup's answer about past jobs is contradicted by a resume (legal_answer): only the applicant can settle it."""
+    return legal.category(f.get("label", ""), f.get("options") or ()) != "history" or legal.answer(f, profile, _job(row)[0]) is None
+
+
+def drop_answered(db, llm: LLM | None = None) -> int:
     """Take questions off the waiting list that code can answer by now: they were asked before it knew the wording, and
     their jobs would wait for nothing. Approves nothing; the next run reads the real form and decides again."""
-    profile, dropped = config.profile(), 0
+    profile, dropped, cache = config.profile(), 0, {}
     for e in approvals.pending():
         f = {"id": e["id"], "label": e["label"], "kind": e["kind"], "options": list(e["options"]), "value": "", "required": True, "nth": 0}
         rows = [db.get(j["job_id"]) for j in e["jobs"]]
-        if rows and all(r is not None and _known(f, profile, r) for r in rows):
+        if rows and all(r is not None and _known(f, profile, r, llm, cache) for r in rows):
             approvals.skip(e["id"])
             log.info("   No longer asked, setup answers it: %s", approvals._line(e["label"])[:100])
             dropped += 1
@@ -897,7 +935,7 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
             # aren't, so ticking none claims nothing
             out.items.append(Item(f, [], "default"))
         elif category is not None:
-            _plan_legal(out, f, category, profile, row, repeated, fields)
+            _plan_legal(out, f, category, profile, row, repeated, fields, llm, cache)
         elif not repeated and (value := approvals.find(f, company, job)) is not None:
             _approved(out, f, value, row, profile)
         elif not f.get("required") and is_empty(f):
@@ -908,7 +946,7 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
             (out.open_ended if f.get("required") else out.ask).append(label)  # optional but pre-filled: have a look
         elif repeated:
             out.unknown.append(label)
-        elif _by_meaning(out, f, profile, row):
+        elif _by_meaning(out, f, profile, row) or _by_model(out, f, profile, row, llm, cache):
             continue
         elif (mine := legal.suggestion(f, extra_answers()) or _suggested(f, _hint(f, profile), profile)):
             _ask(out, f, row, _suggested(f, mine, profile), "setup answers")
@@ -953,4 +991,4 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
 
 
 # where a planned value may come from: code (facts, the parsed resume, legal.py) or the applicant's approval
-_TRUSTED = {"fact", "resume", "default", "clear", "legal", "privacy", "approved", "meaning"}
+_TRUSTED = {"fact", "resume", "default", "clear", "legal", "privacy", "approved", "meaning", "understood"}

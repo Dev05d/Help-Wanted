@@ -5,6 +5,8 @@ stopping is always better than guessing.
 
 - Design and phase order: `docs/superpowers/specs/2026-12-21-help-wanted-design.md`. Do one phase at a time and stop for
   the owner's approval before the next.
+- Question classifier: `docs/classifier.md`. Off until the owner turns it on. A model may only help tell *which* setup answer a question asks for, never give one.
+  Measure a change on companies that weren't used to make it. A replay of forms must never write to the real waiting list.
 - Known problems: `docs/security-screen.md`. Update a finding when you fix it, and say whether it was tested.
 - Code: `Help-Wanted/`, an English copy of a screened commit of AutoApply. Screen any upstream change before taking it.
 - `ai-job-pilot` is a source of ideas only. Never install it, run it or copy its answers.

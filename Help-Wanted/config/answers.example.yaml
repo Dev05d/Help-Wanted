@@ -224,3 +224,48 @@
 - match: "(repay|reimburse).*training"
   ask: "Would you repay training costs if you leave a job early? (skip to be asked each time)"
   answer: FILL_IN
+- match: "^(what is your )?(current|most recent|current or most recent) (job )?title$"
+  ask: "What is your current or most recent job title?"
+  answer: FILL_IN
+- match: "^do you consent to (the |this )?interview(s)? being (recorded|transcribed)$"
+  ask: "May interviews be recorded or transcribed?"
+  answer: FILL_IN
+- match: "^(which|what) languages (do you|are you) (speak|fluent in)( fluently)?$"
+  ask: "Which languages do you speak fluently?"
+  answer: FILL_IN
+- match: "^sat score$"
+  ask: "What is your SAT score? (N/A if none)"
+  answer: FILL_IN
+- match: "^(in )?(which|what) country is your (school|university|college)( in)?$"
+  ask: "In which country is your school?"
+  answer: FILL_IN
+- match: "^(what is your )?(current )?(year of study|year in school|class standing)$"
+  ask: "What year of study are you in? (for example Junior, or First-year Master's)"
+  answer: FILL_IN
+- match: "^(can|will) you (be able to )?work full time (during|for) the internship$"
+  ask: "Can you work full time (40 hours a week) during an internship?"
+  answer: FILL_IN
+- match: "^(name of (the )?(person|employee) who referred you|referrer s name|referrer name)$"
+  ask: "Who referred you to the companies you apply to? (N/A if nobody)"
+  answer: FILL_IN
+- match: "^(can|are) you (able to )?perform the essential functions of (this|the) (job|position|role) with or without (reasonable )?accommodations?$"
+  ask: "Can you perform the essential functions of a job, with or without accommodation?"
+  answer: FILL_IN
+- match: "^do you use (tobacco|nicotine|tobacco or nicotine)( products)?$"
+  ask: "Do you use tobacco or nicotine products?"
+  answer: FILL_IN
+- match: "^do you need (this|the) internship for (school|academic|college|university) credit$"
+  ask: "Do you need the internship for school credit?"
+  answer: FILL_IN
+- match: "^how many internships have you (had|completed|done)$"
+  ask: "How many internships have you had?"
+  answer: FILL_IN
+- match: "^may we contact your (current|present) employer$"
+  ask: "May companies contact your current employer?"
+  answer: FILL_IN
+- match: "^where will you live during the internship$"
+  ask: "Where will you live during an internship?"
+  answer: FILL_IN
+- match: "^(have you used any )?(other|former) names( used)?$"
+  ask: "Which former or other names have you used? (None if none)"
+  answer: FILL_IN

@@ -1280,6 +1280,8 @@ def _run_apply(db: DB, mode: str, target: int | None, ids: list[str] | None, hea
                 keep.append(r)
         return sorted(pipeline.queue_order(db, keep), key=lambda r: r["id"] not in begun)   # begun and not finished: first
 
+    if not ids and getattr(llm, "sort_model", ""):
+        answers.drop_answered(db, llm)   # questions the classifier can tell the meaning of must not hold their jobs either
     dispatcher = _Dispatcher(intake(candidates(db, ids, mode)), target, cfg.get("max_attempts_per_batch", target * 4), workers)
     if ids:
         dispatcher.no_more()

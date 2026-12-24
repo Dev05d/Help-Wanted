@@ -1,0 +1,1807 @@
+auth_us		Work authorization (U.S.)
+auth_us		Are you legally authorized to work in the United States?
+auth_us		I confirm that I have the legal right to work in the country where this position is based.
+auth_us		Please select whether you're currently eligible for employment in the US.
+auth_us		Acme hires only people who may lawfully be employed in the United States. Are you one of them?
+auth_us		quick one: can you legally work in the US?
+auth_us		Do you have the right to work in the location of this role?
+auth_us		Are you authorised to take up employment in the country you're applying in?
+auth_us		Eligibility to Work in the U.S.
+auth_us		US work eligible?
+auth_us		As required by federal law, all new hires must be legally permitted to work here. Do you meet this requirement today?
+auth_us		Is it lawful for Acme to employ you in the United States?
+auth_us		Please indicate your legal authorization to accept employment within the U.S.
+auth_us		Do you hold valid permission to work in the job's country?
+auth_us_any_employer		Are you authorized to work in the United States for any employer?
+auth_us_any_employer		Can you work for any U.S. employer without restrictions?
+auth_us_any_employer		I have unrestricted authorization to work in the United States.
+auth_us_any_employer		Is your US work authorization tied to a particular employer? Select "No restrictions" if you may work anywhere.
+auth_us_any_employer		Do you have an unrestricted right to work in the U.S.?
+auth_us_any_employer		Are you able to work for any company in the US, not just a specific sponsoring one?
+auth_us_any_employer		Unrestricted US work authorization?
+auth_us_any_employer		Please confirm that you may lawfully accept a job with any American employer.
+auth_us_any_employer		Is your eligibility to work here free of limits on employer, duration or type of work?
+auth_us_any_employer		Some permits are employer-specific. Is yours open, letting you work for whoever hires you?
+auth_us_any_employer		could you start at literally any US company tomorrow, no strings on your work permit?
+auth_us_any_employer		We need to know whether your employment authorisation is unrestricted.
+auth_us_any_employer		Work authorization for all employers (yes/no)
+auth_us_any_employer		Are you permitted to be employed by any organization in the United States without limitation?
+auth_without_sponsor		Are you authorized to work in the US without sponsorship?
+auth_without_sponsor		I can work in the United States without requiring visa sponsorship.
+auth_without_sponsor		Can you legally work for Acme with no need for us to sponsor a visa, now or later?
+auth_without_sponsor		Are you able to work here sponsorship-free?
+auth_without_sponsor		US work authorization not requiring employer sponsorship?
+auth_without_sponsor		Please confirm you are eligible to be employed in the U.S. without any immigration support from the company.
+auth_without_sponsor		Will you be able to work in this role without Acme ever filing a visa petition for you?
+auth_without_sponsor		Do you have permanent permission to work in the US that doesn't depend on anyone sponsoring you?
+auth_without_sponsor		Acme does not offer visa sponsorship for internships. Can you work for the whole term without it?
+auth_without_sponsor		legal to work in the US w/o sponsorship?
+auth_without_sponsor		Is it correct that you do not need sponsorship in order to work in the United States?
+auth_without_sponsor		Can you accept this offer and remain employed without a sponsored visa?
+auth_without_sponsor		Right to work without sponsorship
+auth_without_sponsor		Are you legally permitted to work in the United States without the need for current or future sponsorship?
+auth_elsewhere		Are you legally authorized to work in Canada?
+auth_elsewhere		Do you have the right to work in the United Kingdom?
+auth_elsewhere		Will you require sponsorship to work in Germany?
+auth_elsewhere		Right to work in Ireland
+auth_elsewhere		This role is based in Toronto. Do you currently hold permission to work there?
+auth_elsewhere		Can you work in Australia without visa sponsorship?
+auth_elsewhere		Are you eligible to take up employment anywhere in the EU?
+auth_elsewhere		Please confirm your right to work in Singapore.
+auth_elsewhere		Would Acme need to sponsor a visa for you to work in our London office?
+auth_elsewhere		If joining our India team, are you already permitted to work in India?
+auth_elsewhere		Do you now or will you in future need a work permit sponsored for Japan?
+auth_elsewhere		Authorised to work in the Netherlands?
+auth_elsewhere		heads up, this one's in Mexico City. you good to work there legally?
+auth_elsewhere		For applicants to our Swiss entity: state whether you possess the right to work in Switzerland.
+auth_proof		If hired, can you provide proof that you are authorized to work in the United States?
+auth_proof		Can you, after an offer, submit verification of your identity and legal right to work?
+auth_proof		I understand I must present documents proving my eligibility for employment, and I am able to do so.
+auth_proof		Upon hire, are you able to furnish evidence of citizenship or work authorization?
+auth_proof		Federal Form I-9 requires identity documents on your first day. Will you be able to supply them?
+auth_proof		Proof of work eligibility available upon hire?
+auth_proof		Could you show us paperwork confirming you're allowed to work here if we bring you on?
+auth_proof		Acme verifies employment eligibility for every new starter. Can you produce the necessary documentation?
+auth_proof		If selected, will you be able to demonstrate your right to work with original documents?
+auth_proof		Please confirm you can provide acceptable ID and employment authorization documents.
+auth_proof		can you prove you're legal to work if we hire you?
+auth_proof		Are you able to evidence your right to work before commencing employment?
+auth_proof		Would you be in a position to verify your identity and authorisation once employed?
+auth_proof		Documentation of U.S. work authorization can be provided if requested
+sponsor_now		Do you currently require visa sponsorship?
+sponsor_now		Do you need sponsorship to begin this internship?
+sponsor_now		Will you require Acme to sponsor a visa in order for you to start?
+sponsor_now		At this time, do you need employer sponsorship to work in the US?
+sponsor_now		Sponsorship needed now?
+sponsor_now		Is immigration sponsorship necessary for you as of today?
+sponsor_now		To commence employment on your start date, would you need a sponsored visa?
+sponsor_now		This question concerns the present only; future needs are covered separately. Do you require sponsorship today?
+sponsor_now		Are you presently in need of work visa sponsorship?
+sponsor_now		right now, would we have to sponsor you?
+sponsor_now		I currently require sponsorship for employment authorization.
+sponsor_now		Please select whether sponsorship is required for you to work for us immediately.
+sponsor_now		Current sponsorship requirement
+sponsor_now		Would the company need to file any petition before you could begin working?
+sponsor_ever		Will you now or in the future require visa sponsorship?
+sponsor_ever		Do you currently need, or will you ever need, sponsorship for employment?
+sponsor_ever		Sponsorship required (present or future)?
+sponsor_ever		At any point, now or later, would Acme have to sponsor you for a work visa?
+sponsor_ever		Will you at any time need immigration sponsorship to start or to continue working here?
+sponsor_ever		I will require sponsorship either immediately or at a later date.
+sponsor_ever		Please note: this includes H-1B transfers and extensions. Do you or will you require sponsorship?
+sponsor_ever		do you need a visa sponsored, either today or down the road?
+sponsor_ever		Now or in the future, will you require the company to commence an immigration case on your behalf?
+sponsor_ever		Current or future need for employer sponsorship
+sponsor_ever		To keep working for us long term, or to start, would you need us to sponsor you?
+sponsor_ever		Are you someone who requires sponsorship today or expects to eventually?
+sponsor_ever		Would your employment, at hire or at any later stage, depend on visa sponsorship from the employer?
+sponsor_ever		Is sponsorship something you need currently or anticipate needing?
+sponsor_future		Will you require visa sponsorship in the future?
+sponsor_future		Setting aside your current status, will you need sponsorship at a later date?
+sponsor_future		You told us about today. What about later: will you need us to sponsor you?
+sponsor_future		Future sponsorship needed?
+sponsor_future		Do you anticipate requiring H-1B sponsorship in the years ahead?
+sponsor_future		Once your present work authorization expires, will you need the company to sponsor you?
+sponsor_future		After your student work permit ends, would you need a sponsored visa to stay on?
+sponsor_future		I expect to need employer sponsorship at some future time.
+sponsor_future		Do you foresee a future need for immigration sponsorship? (Current needs are asked in the previous question.)
+sponsor_future		down the line, will we have to sponsor you?
+sponsor_future		Looking beyond the internship, would continued employment require Acme to file a visa petition?
+sponsor_future		Will you subsequently require sponsorship to maintain your employment eligibility?
+sponsor_future		Anticipated sponsorship requirement (future only)
+sponsor_future		If you don't need sponsorship right now, might you need it later on?
+sponsor_plain		Do you require sponsorship?
+sponsor_plain		Visa sponsorship
+sponsor_plain		Do you need visa sponsorship?
+sponsor_plain		Sponsorship required? Y/N
+sponsor_plain		I require sponsorship for work authorization.
+sponsor_plain		Please select your sponsorship requirement.
+sponsor_plain		Would you need Acme to sponsor you?
+sponsor_plain		Do you need the company's help to obtain work authorization?
+sponsor_plain		Requires employer sponsorship
+sponsor_plain		need a visa sponsored?
+sponsor_plain		Is sponsorship necessary for you to be employed in the US?
+sponsor_plain		Acme considers each request individually. Do you require immigration sponsorship?
+sponsor_plain		Will you require sponsorship for a work visa?
+sponsor_plain		Kindly indicate whether you are reliant on a sponsored work permit.
+sponsor_details		Which visa will you need us to sponsor?
+sponsor_details		If you require sponsorship, what type?
+sponsor_details		Please provide details of the sponsorship you need.
+sponsor_details		What kind of immigration support would you be requesting from Acme?
+sponsor_details		Sponsorship type (H-1B, TN, E-3, other)
+sponsor_details		Which work visa category are you seeking sponsorship for?
+sponsor_details		Tell us more about your sponsorship needs: visa class and timing.
+sponsor_details		what sort of visa would we be sponsoring?
+sponsor_details		Select the petition type the company would have to file on your behalf.
+sponsor_details		Details of required sponsorship
+sponsor_details		For those needing a sponsored visa, state which one.
+sponsor_details		Describe the nature of the sponsorship required, e.g. new petition, transfer or extension.
+sponsor_details		Requested visa classification
+sponsor_details		Would this be an H-1B transfer, a new H-1B, or something else?
+opt_cpt		Will you be using CPT or OPT for this internship?
+opt_cpt		Do you require Curricular Practical Training authorization to take this position?
+opt_cpt		Are you on, or planning to apply for, STEM OPT?
+opt_cpt		OPT/CPT?
+opt_cpt		I will need my school to approve CPT before I can start.
+opt_cpt		Does your work eligibility rest on Optional Practical Training?
+opt_cpt		Acme participates in E-Verify. Will you need a STEM OPT extension?
+opt_cpt		Do you plan to work under a student practical training permit?
+opt_cpt		F-1 students: are you relying on CPT or OPT to work this summer?
+opt_cpt		using OPT or CPT at all?
+opt_cpt		Please select whether practical training authorisation applies to you.
+opt_cpt		Will your employment be authorized through your university's curricular practical training?
+opt_cpt		Do you currently hold an OPT employment authorization document, or expect to use one?
+opt_cpt		Student work permission (CPT, OPT, STEM extension) needed?
+work_status		What is your current work authorization status?
+work_status		Visa type
+work_status		Please select your citizenship/immigration status.
+work_status		What visa are you currently on?
+work_status		Which of these best describes you: citizen, permanent resident, F-1, H-1B, other?
+work_status		Current immigration status
+work_status		On what basis are you authorised to work in the US?
+work_status		so what's your visa situation?
+work_status		Acme needs to record your present work status. Please choose one.
+work_status		State the type of work permit you currently hold.
+work_status		Employment eligibility category
+work_status		If you are not a citizen, what is your status today?
+work_status		Nationality/residency status for employment purposes (select one)
+work_status		Tell us your current U.S. immigration classification.
+us_citizen		Are you a U.S. citizen?
+us_citizen		US citizenship
+us_citizen		I am a citizen of the United States.
+us_citizen		This position is restricted to U.S. citizens. Do you qualify?
+us_citizen		Please confirm you hold American citizenship.
+us_citizen		u.s. citizen? y/n
+us_citizen		Do you possess United States citizenship, by birth or naturalization?
+us_citizen		Citizen of the USA (green card holders should answer No)
+us_citizen		Due to contract requirements, Acme must verify: are you a US citizen?
+us_citizen		Is your citizenship American?
+us_citizen		Are you a natural-born or naturalised citizen of the United States?
+us_citizen		Select Yes only if you are a United States citizen.
+us_citizen		U.S. Citizen Status
+us_citizen		By checking yes you attest to being a US national with citizenship.
+citizen_or_resident		Are you a U.S. citizen or permanent resident?
+citizen_or_resident		Do you hold US citizenship or a green card?
+citizen_or_resident		I am either a citizen or a lawful permanent resident of the United States.
+citizen_or_resident		USC or GC holder?
+citizen_or_resident		This program is open to citizens and permanent residents only. Are you eligible on that basis?
+citizen_or_resident		Are you an American citizen or a green card holder?
+citizen_or_resident		Please confirm citizenship or lawful permanent residency in the U.S.
+citizen_or_resident		you a citizen or have a green card?
+citizen_or_resident		Select Yes if you hold either U.S. citizenship or permanent residence.
+citizen_or_resident		Citizen / Permanent Resident
+citizen_or_resident		Funding rules require applicants to be US citizens or lawful permanent residents. Do you meet this?
+citizen_or_resident		Do you have permanent residency (green card) or citizenship here?
+citizen_or_resident		Is your status in the United States that of citizen or immigrant permanent resident?
+citizen_or_resident		Are you a lawful permanent resident or citizen of the US, as opposed to a temporary visa holder?
+us_person		Are you a U.S. Person as defined by ITAR?
+us_person		For export control purposes, are you a US citizen, lawful permanent resident, refugee or asylee?
+us_person		U.S. Person status (22 CFR 120)
+us_person		Acme's technology is subject to the EAR. Do you qualify as a "US person"?
+us_person		ITAR eligibility: are you a U.S. person?
+us_person		I am a U.S. person under applicable export regulations.
+us_person		This role involves export-controlled data. Are you a citizen, green card holder, or protected individual such as a refugee?
+us_person		quick ITAR check: are you a US person?
+us_person		Please confirm whether you fall within the definition of United States person for export compliance.
+us_person		Do you meet the ITAR requirement of being a citizen, national, permanent resident, or person granted asylum?
+us_person		US Person?
+us_person		To access controlled hardware you must be a US person. Are you one?
+us_person		Export compliance: select Yes if you are a citizen, resident, refugee or asylee of the US.
+us_person		Are you considered a protected individual or U.S. person under federal export law?
+export_license		Would Acme need to obtain an export license to share controlled technology with you, given your citizenship or residency?
+export_license		Will you require an export license?
+export_license		Based on your countries of nationality, is government export authorization needed before you can access our technology?
+export_license		Export license required?
+export_license		To the best of your knowledge, would a deemed export licence be necessary to employ you in this role?
+export_license		Does your citizenship mean the company must apply for export authorisation before you start?
+export_license		I would need an export license to access controlled information.
+export_license		Considering all citizenships and permanent residencies you hold, would releasing technical data to you require a licence?
+export_license		would we need an export license for you?
+export_license		Please indicate if export control approval from the Commerce or State Department would be required in your case.
+export_license		Deemed export: is a license needed?
+export_license		Is your access to restricted source code subject to licensing because of where you hold residency?
+export_license		Would your employment require the company to seek an export control license?
+export_license		If hired, will a license under EAR or ITAR be required on account of your nationality?
+citizenship_country		What is your country of citizenship?
+citizenship_country		List all countries in which you hold citizenship or permanent residency.
+citizenship_country		Nationality
+citizenship_country		Country of citizenship
+citizenship_country		Of which nations are you a citizen?
+citizenship_country		For export screening, name every country where you are a citizen or permanent resident.
+citizenship_country		which passport(s) do you hold? name the countries
+citizenship_country		Please select your citizenship from the list.
+citizenship_country		If you hold dual citizenship, enter both countries.
+citizenship_country		Citizenship (country)
+citizenship_country		Where do you hold permanent residency? Name the country or countries.
+citizenship_country		State your nationality.
+citizenship_country		Country that issued your citizenship
+citizenship_country		Acme asks all applicants to identify their countries of citizenship.
+listed_country		Are you a citizen or resident of Cuba, Iran, North Korea or Syria?
+listed_country		Do you hold citizenship of any embargoed country listed above?
+listed_country		I am not a national of any of the following sanctioned countries: Iran, Cuba, North Korea, Syria.
+listed_country		Are you a permanent resident of a country subject to a comprehensive U.S. embargo?
+listed_country		Citizenship or residency in a restricted country?
+listed_country		Please indicate whether any of your nationalities appears on the list below.
+listed_country		Is one of your passports from Russia, Belarus, Iran or another restricted destination?
+listed_country		Export rules: are you a citizen or resident of any Country Group E nation?
+listed_country		do you have citizenship in any of these: iran / cuba / syria / north korea?
+listed_country		Do you currently reside in, or are you a citizen of, a sanctioned territory?
+listed_country		Acme cannot engage nationals of certain countries. Are you a citizen of one of those listed?
+listed_country		Sanctioned-country citizenship (Yes/No)
+listed_country		Are any of your citizenships or residencies with China, Russia, or Venezuela?
+listed_country		Select Yes if you are a national of an embargoed state.
+clearance_held		Do you currently hold a security clearance?
+clearance_held		What level of security clearance do you have?
+clearance_held		Active clearance
+clearance_held		Clearance level (None, Confidential, Secret, Top Secret, TS/SCI)
+clearance_held		I possess an active U.S. government security clearance.
+clearance_held		Are you presently cleared?
+clearance_held		got an active clearance? which one?
+clearance_held		Please select the highest clearance you currently hold.
+clearance_held		Do you have a current Secret clearance or above?
+clearance_held		Security clearance status: held
+clearance_held		This role prefers cleared candidates. Do you hold a clearance today?
+clearance_held		Has a clearance been granted to you that is still active?
+clearance_held		Current DoD clearance, if any
+clearance_held		Have you been granted a security clearance that remains in scope?
+clearance_obtain		Are you able to obtain a security clearance?
+clearance_obtain		This position requires the ability to obtain a Secret clearance. Are you eligible?
+clearance_obtain		Would you be eligible for a U.S. government security clearance?
+clearance_obtain		I am willing and able to get a clearance if required.
+clearance_obtain		Clearance eligibility
+clearance_obtain		Can you acquire and maintain a DoD security clearance?
+clearance_obtain		could you get cleared if we sponsored you for it?
+clearance_obtain		If you don't already hold one, are you eligible to receive a clearance?
+clearance_obtain		To the best of your knowledge, do you meet the requirements to be granted Top Secret access?
+clearance_obtain		Obtainable clearance?
+clearance_obtain		Acme will submit cleared roles to the government. Are you able to qualify?
+clearance_obtain		Are you eligible to apply for and be awarded a security clearance?
+clearance_obtain		Is there anything that would stop you from obtaining clearance? Select No if you are eligible.
+clearance_obtain		Ability to obtain a security clearance (yes/no)
+clearance_applied		Have you ever applied for a security clearance?
+clearance_applied		Has a security clearance ever been denied or revoked?
+clearance_applied		Have you previously been investigated for a clearance?
+clearance_applied		Prior clearance application
+clearance_applied		Have you ever been refused a government security clearance?
+clearance_applied		I have submitted an SF-86 in the past.
+clearance_applied		did you ever apply for clearance before?
+clearance_applied		Please indicate whether you have been denied a clearance or had one withdrawn.
+clearance_applied		Was any past request for your security clearance turned down?
+clearance_applied		History of clearance applications or denials
+clearance_applied		At any time, has an agency processed a clearance application for you?
+clearance_applied		Have you applied for, been denied, or had suspended any level of clearance?
+clearance_applied		Has your eligibility for access to classified information ever been rejected?
+clearance_applied		Previously filed for a clearance?
+worked_here		Have you ever worked for Acme?
+worked_here		Are you a former Acme employee?
+worked_here		Have you previously been employed by Acme or any of its subsidiaries?
+worked_here		I have worked at Acme before as an employee, intern or contractor.
+worked_here		Past employment with Acme
+worked_here		Have you ever been on Acme's payroll, in any capacity?
+worked_here		worked with us before?
+worked_here		Are you a current or former employee of Acme or its affiliates?
+worked_here		Acme asks everyone, including past interns and temps: have you ever worked here?
+worked_here		Boomerang check: is this a return to Acme for you?
+worked_here		Have you at any time held a position within the Acme group of companies?
+worked_here		Previous Acme experience (contract, co-op or full time)?
+worked_here		Were you ever engaged by Acme as a consultant or vendor worker?
+worked_here		Do you now work for us, or have you in the past?
+works_here_now		Are you currently employed by Acme?
+works_here_now		Do you work at Acme now?
+works_here_now		Are you a current Acme employee?
+works_here_now		I am presently on Acme's staff.
+works_here_now		Internal applicant?
+works_here_now		Are you applying as an existing team member?
+works_here_now		Current Acme intern or contractor?
+works_here_now		At the time of this application, are you working for Acme or one of its subsidiaries?
+works_here_now		already on the Acme team right now?
+works_here_now		Current employees must apply through the internal portal. Are you one today?
+works_here_now		Is Acme your present employer?
+works_here_now		Please select Yes if you are actively employed here.
+works_here_now		Do you at present hold any role within Acme?
+works_here_now		Are you, as of today, an Acme associate?
+worked_other		Have you ever worked for Globex, our parent company?
+worked_other		Are you currently or were you formerly employed by one of Acme's competitors?
+worked_other		Have you worked for Acme's external auditor within the past three years?
+worked_other		Are you now, or have you been, employed by any Acme client?
+worked_other		Previous employment at Initech (a company we acquired)?
+worked_other		I have worked at a consulting firm that provides services to Acme.
+worked_other		Did you work for our independent accounting firm?
+worked_other		Do you work for a supplier or business partner of Acme?
+worked_other		ever worked at a competitor of ours?
+worked_other		Have you been employed by Umbrella Holdings or any of its affiliates?
+worked_other		Due to independence rules, disclose whether you were on the audit team of our accountants.
+worked_other		Current or past employment with a customer of Acme
+worked_other		Are you a former employee of a Big Four accounting firm?
+worked_other		Were you previously with Hooli?
+worked_government		Have you ever worked for the U.S. government?
+worked_government		Are you a current or former government employee?
+worked_government		Do you currently hold, or have you held, a public office?
+worked_government		Have you served as a civilian employee of the Department of Defense?
+worked_government		Government or military employment in the last five years?
+worked_government		I am a current or former official of a federal, state or local agency.
+worked_government		ever worked for the government (any country)?
+worked_government		Are you a Politically Exposed Person, such as an elected official or senior civil servant?
+worked_government		Procurement integrity rules apply to former public officials. Were you one?
+worked_government		Have you been employed by a public body or state-owned enterprise?
+worked_government		Previous federal service
+worked_government		Are you presently an officer or employee of any governmental entity?
+worked_government		Did you work for a military or government organisation before applying to Acme?
+worked_government		Do you hold an elected or appointed public position?
+applied_here		Have you applied to Acme before?
+applied_here		Have you previously interviewed with us?
+applied_here		Prior application to Acme?
+applied_here		I have submitted an application to Acme in the past.
+applied_here		Is this your first time applying here? Answer No if you've applied before.
+applied_here		Have you ever been considered for a role at Acme?
+applied_here		did you apply or interview with us already?
+applied_here		In the last twelve months, have you gone through Acme's interview process?
+applied_here		Previous candidacy
+applied_here		Have you at any earlier time sought employment with Acme?
+applied_here		Please let us know if you've previously applied for any position at our company.
+applied_here		Have you ever had an interview at Acme, for this or another job?
+applied_here		Past applications or interviews with Acme
+applied_here		Are you re-applying?
+knows_employee		Do you have any relatives who work at Acme?
+knows_employee		Is any member of your household employed by Acme?
+knows_employee		Do you know anyone who currently works here?
+knows_employee		Family members or friends at Acme?
+knows_employee		I am related to a current Acme employee, officer or director.
+knows_employee		got any buddies on the team?
+knows_employee		To avoid conflicts, please disclose whether a family member or partner works for the company.
+knows_employee		Are you acquainted with any of our staff?
+knows_employee		Relative employed by the company (Yes/No)
+knows_employee		Do you have a close personal relationship with someone at Acme?
+knows_employee		Does your spouse, sibling, parent or child work for Acme?
+knows_employee		Know someone at Acme?
+knows_employee		Do you have connections among current Acme employees, such as friends or former classmates?
+knows_employee		Are any of your relations on our payroll?
+referred		Were you referred by an Acme employee?
+referred		Did someone at Acme refer you?
+referred		Employee referral?
+referred		I was referred to this role by a current member of staff.
+referred		Is this a referred application?
+referred		did one of our folks send you our way with a referral?
+referred		Have you received a referral from anyone working at Acme?
+referred		Please select Yes if an employee recommended you for this position.
+referred		Referred by a current employee (Y/N)
+referred		Are you applying through our internal referral programme?
+referred		Acme rewards referrals. Was yours one?
+referred		Has an Acme team member put you forward for this job?
+referred		Do you have a referral from an employee?
+referred		Referral status: were you referred?
+referrer_name		Name of the employee who referred you
+referrer_name		Who referred you?
+referrer_name		If you were referred, please enter the person's full name.
+referrer_name		Referrer
+referrer_name		Which Acme employee should get the referral credit?
+referrer_name		who sent you our way? drop their name
+referrer_name		Please provide the name of your relative who works at Acme.
+referrer_name		Name of family member or friend employed here
+referrer_name		Referred by (name)
+referrer_name		Kindly state the full name of the referring staff member.
+referrer_name		If you know someone here, who is it?
+referrer_name		Enter your referrer's first and last name.
+referrer_name		Employee name, for referrals
+referrer_name		Tell us which team member recommended you.
+noncompete		Are you bound by a non-compete agreement?
+noncompete		Do you have any agreement with a current or former employer that restricts your work?
+noncompete		Are you subject to a non-solicitation or confidentiality obligation that could affect this role?
+noncompete		Restrictive covenants
+noncompete		I am not party to any contract that would limit my ability to perform this job.
+noncompete		any non-competes we should know about?
+noncompete		Please disclose whether you have signed an agreement restricting whom you may work for.
+noncompete		Would joining Acme breach any obligation you owe a previous employer?
+noncompete		Non-compete / NDA restrictions?
+noncompete		Has a past internship left you under contractual limits on where you can work next?
+noncompete		Are there post-employment restrictions that apply to you?
+noncompete		Do you have an existing intellectual property assignment or secrecy agreement that limits your duties here?
+noncompete		Currently under a non-competition clause?
+noncompete		Is any prior contract going to prevent you from doing this work for Acme?
+conflict		Do you have any conflicts of interest to disclose?
+conflict		Are you engaged in any outside business activity?
+conflict		Do you serve on the board of any company or organisation?
+conflict		Do you own a financial interest in a competitor, supplier or customer of Acme?
+conflict		Outside employment or ventures that might conflict
+conflict		running a side business or startup we should know about?
+conflict		I have no personal interests that conflict with those of Acme.
+conflict		Are you a director, officer or significant shareholder of another business?
+conflict		Please declare any ownership stake that could present a conflict.
+conflict		Will you continue any freelance or consulting work while employed here that could compete with us?
+conflict		Board seats or advisory roles
+conflict		Conflict of interest disclosure
+conflict		Is there any activity or investment of yours that might be seen to conflict with your duties?
+conflict		Have you founded a company that you are still involved in?
+convicted		Have you ever been convicted of a felony?
+convicted		Do you have any pending criminal charges?
+convicted		Criminal history
+convicted		Have you been convicted of a crime in the past seven years?
+convicted		I have never been found guilty of, or pleaded no contest to, a criminal offence.
+convicted		any criminal convictions?
+convicted		Excluding minor traffic violations, have you ever pleaded guilty to an offense?
+convicted		Applicants in certain cities should not answer. Otherwise: have you been convicted of a misdemeanor or felony?
+convicted		Do you have any unspent convictions?
+convicted		Are you currently awaiting trial for any offence?
+convicted		Please disclose convictions that have not been sealed or expunged.
+convicted		Felony conviction (Yes/No)
+convicted		Has a court ever found you guilty of a crime?
+convicted		Do you have a criminal record?
+fired		Have you ever been fired from a job?
+fired		Have you ever been asked to resign?
+fired		Were you ever terminated for cause?
+fired		Involuntary termination history
+fired		I have never been dismissed from employment for misconduct or poor performance.
+fired		ever been let go or told to quit?
+fired		Has any employer discharged you?
+fired		Have you resigned in order to avoid being terminated?
+fired		Please state whether you have been dismissed from any position in the last five years.
+fired		Previously sacked or forced to step down?
+fired		Has your employment ever been ended by an employer for disciplinary reasons?
+fired		Termination or forced resignation
+fired		Did any previous company ask you to leave?
+fired		Have you been removed from a role for violating company policy?
+debarred		Have you ever been debarred or excluded from federal programs?
+debarred		Do you hold, or have you ever held, a FINRA license?
+debarred		Are you on any government sanctions or exclusion list?
+debarred		Has a regulatory body ever disciplined you?
+debarred		Debarment status
+debarred		I have not been suspended or barred by any licensing authority.
+debarred		Do you currently have any securities registrations such as a Series 7 or 63?
+debarred		Have you been the subject of disciplinary action by a professional board or regulator?
+debarred		ever been banned or sanctioned by a regulator?
+debarred		Are you listed on the OIG List of Excluded Individuals?
+debarred		Has any authority prohibited you from doing business with the government?
+debarred		Previous FINRA registration
+debarred		Please disclose any sanctions imposed on you by an agency or self-regulatory organisation.
+debarred		Is your name on a restricted or denied parties list?
+adult		Are you at least 18 years of age?
+adult		Are you over 18?
+adult		Age confirmation
+adult		I certify that I am 18 or older.
+adult		Will you be at least 18 years old on your start date?
+adult		you 18+?
+adult		Do you meet the minimum age requirement of 16 for this position?
+adult		Are you 21 years of age or older?
+adult		Please select Yes if you have reached the age of majority.
+adult		Labour law requires us to ask: are you an adult?
+adult		Minimum age requirement
+adult		Confirm you are not a minor.
+adult		Is your age eighteen or above?
+adult		18 years or older? (Y/N)
+minor_permit		If you are under 18, can you provide a work permit?
+minor_permit		Minors only: are you able to supply working papers?
+minor_permit		Should you be younger than eighteen, can you furnish the required employment certificate?
+minor_permit		Work permit for applicants under 18
+minor_permit		If under age, will you be able to obtain a youth work permit before starting?
+minor_permit		under 18? can you get a work permit?
+minor_permit		I am 18 or older, or I can provide a valid minor's work permit.
+minor_permit		State law requires working papers for minors. If this applies to you, can you produce them?
+minor_permit		Please indicate whether you could present a parental consent form and work permit if you are a minor.
+minor_permit		Can you submit a child labour permit if your age requires one?
+minor_permit		Youth employment certificate available, if under 18?
+minor_permit		If hired before turning 18, could you bring us a permit to work?
+minor_permit		Underage applicants: do you have authorisation from your school to work?
+minor_permit		If you're not yet an adult, can you show a work permit?
+essential_functions		Can you perform the essential functions of this job with or without reasonable accommodation?
+essential_functions		Are you able to carry out the core duties of the position, with or without adjustments?
+essential_functions		Essential job functions
+essential_functions		I am capable of performing the fundamental tasks described above, with or without accommodation.
+essential_functions		After reading the job description, can you do the main parts of this role?
+essential_functions		able to do the essential stuff in the posting, with or without accommodations?
+essential_functions		The role involves lifting and standing as described. Can you meet these requirements, with or without accommodation?
+essential_functions		Please confirm your ability to perform all essential responsibilities.
+essential_functions		Is there any reason you could not fulfil the key duties, even with reasonable accommodation? Select No if you can.
+essential_functions		Can you perform the job's necessary functions in a safe manner?
+essential_functions		Ability to perform essential duties (Yes/No)
+essential_functions		With or without accommodation, are you able to do this work?
+essential_functions		Do you meet the physical and mental requirements essential to the role?
+essential_functions		Acme is an equal opportunity employer. Can you execute the essential functions of the internship?
+accommodation		Do you require any accommodation for the interview process?
+accommodation		Will you need adjustments to complete your application?
+accommodation		Accommodation request
+accommodation		If you need a reasonable accommodation to apply, please let us know.
+accommodation		Is there anything we can do to make interviewing accessible for you?
+accommodation		need any accommodations for interviews?
+accommodation		Would you like us to make any reasonable adjustments during recruitment?
+accommodation		I will require an accommodation during the selection process.
+accommodation		Acme is committed to accessibility. Do you have any accommodation needs for our assessments?
+accommodation		Interview adjustments needed?
+accommodation		Please select whether you require assistance or modifications in order to interview.
+accommodation		Do you need extra time or other support for the online test?
+accommodation		Access requirements for interview
+accommodation		Let us know if a disability means you need the hiring process adapted.
+screening_agree		Are you willing to undergo a background check?
+screening_agree		Do you consent to a pre-employment drug test?
+screening_agree		I agree that Acme may conduct reference and background checks.
+screening_agree		Any offer is contingent on passing a background screening. Do you agree?
+screening_agree		Credit check authorization
+screening_agree		cool with a background check?
+screening_agree		Will you submit to a drug screen if offered the position?
+screening_agree		Please acknowledge and consent to pre-employment screening.
+screening_agree		Background verification consent
+screening_agree		Do you authorise us to check your references and records?
+screening_agree		Are you able and willing to pass a drug and alcohol test?
+screening_agree		This role requires a consumer credit report. Do you permit us to obtain one?
+screening_agree		Agree to screening (yes/no)
+screening_agree		If selected, will you complete a criminal background investigation?
+tobacco_vaccine		Do you use tobacco products?
+tobacco_vaccine		Are you fully vaccinated against COVID-19?
+tobacco_vaccine		Vaccination status
+tobacco_vaccine		Have you used nicotine in the past twelve months?
+tobacco_vaccine		Acme is a tobacco-free employer. Will you comply?
+tobacco_vaccine		you vaxxed?
+tobacco_vaccine		Our healthcare sites require an annual flu shot. Will you receive one?
+tobacco_vaccine		Can you meet the company's immunization requirements?
+tobacco_vaccine		I am a non-smoker.
+tobacco_vaccine		Please upload or confirm your vaccination against hepatitis B.
+tobacco_vaccine		Are you willing to follow site health and safety rules, including masking and testing?
+tobacco_vaccine		Smoker or nicotine user?
+tobacco_vaccine		Do you agree to a TB test as required for this facility?
+tobacco_vaccine		COVID vaccine requirement acknowledgement: are you compliant?
+full_name		Full legal name
+full_name		What is your full name?
+full_name		Legal name (as it appears on government ID)
+full_name		Please enter your complete name.
+full_name		Your name
+full_name		Name, first and last
+full_name		what's your name?
+full_name		Candidate's full legal name
+full_name		Write your name exactly as shown on your passport.
+full_name		Applicant name
+preferred_name		Preferred first name
+preferred_name		What should we call you?
+preferred_name		Nickname (optional)
+preferred_name		Do you go by a different first name? If so, what is it?
+preferred_name		Chosen name
+preferred_name		what do your friends call you?
+preferred_name		Name you'd like us to use in interviews
+preferred_name		If you prefer to be addressed by another given name, enter it here.
+preferred_name		Known as
+preferred_name		Preferred name
+preferred_last_name		Preferred last name
+preferred_last_name		Preferred surname
+preferred_last_name		What family name would you like us to use?
+preferred_last_name		If you go by a last name different from your legal one, enter it.
+preferred_last_name		Preferred family name (optional)
+preferred_last_name		Chosen surname
+preferred_last_name		Which last name should appear on your badge?
+preferred_last_name		last name you actually go by
+preferred_last_name		Please indicate the surname by which you prefer to be known.
+preferred_last_name		Preferred Last Name, if different
+other_names		Have you used any other names?
+other_names		Former names
+other_names		Maiden name
+other_names		Please list any aliases under which your school or work records may appear.
+other_names		Previous legal name(s)
+other_names		ever go by a different name on past records?
+other_names		Other names used (for background verification)
+other_names		If your name has changed, what was it before?
+other_names		Names previously used
+other_names		Any other surname you have been known by in the past?
+pronounce_name		How do you pronounce your name?
+pronounce_name		Name pronunciation
+pronounce_name		Phonetic spelling of your name
+pronounce_name		Help us say your name right!
+pronounce_name		Please tell us how your name should be said.
+pronounce_name		how do we say your name?
+pronounce_name		Pronunciation guide (e.g. "AH-kmee")
+pronounce_name		So that interviewers can address you correctly, spell your name as it sounds.
+pronounce_name		Sounds like
+pronounce_name		Recording or written pronunciation of your name
+pronouns		Pronouns
+pronouns		What are your pronouns?
+pronouns		Preferred pronouns (optional)
+pronouns		Which pronouns should we use for you?
+pronouns		how should we refer to you: she, he, they, something else?
+pronouns		Please select your pronouns.
+pronouns		Acme respects everyone's identity. Share your pronouns if you wish.
+pronouns		Personal pronouns
+pronouns		Pronoun preference
+pronouns		When we talk about you, which pronouns fit?
+other_email		Secondary email address
+other_email		School email
+other_email		Please provide your university (.edu) email.
+other_email		Alternate e-mail
+other_email		Do you have another email we can reach you at?
+other_email		your student email, if different
+other_email		Backup email address
+other_email		Email issued by your college
+other_email		Additional contact email (optional)
+other_email		Institutional email address
+address		Home address
+address		Street address
+address		What is your current mailing address?
+address		Address line 1
+address		Please enter your full residential address, including street, city, state and ZIP.
+address		where do you live? full address pls
+address		Permanent address
+address		Current address for correspondence
+address		Postal address
+address		House number and street name
+city		City
+city		What city do you live in?
+city		Town or city of residence
+city		Current city
+city		City (no state needed)
+city		which city are you in?
+city		Please enter the city where you reside.
+city		Home town or city where you currently live
+city		Address: City
+city		Municipality
+city_state		Current location
+city_state		City and state
+city_state		Where are you currently based?
+city_state		Location (City, State, Country)
+city_state		where are you at these days?
+city_state		Please tell us your city and state of residence.
+city_state		Where do you live? (e.g. Springfield, IL)
+city_state		Your location
+city_state		From which city and region are you applying?
+city_state		City, State/Province
+state		State
+state		State/Province
+state		Which state do you live in?
+state		Region of residence
+state		Please select your state from the drop-down.
+state		Province or territory
+state		what state are you in?
+state		State of current residence
+state		County or region
+state		In which U.S. state do you reside?
+zip		ZIP code
+zip		Postal code
+zip		What's your zip?
+zip		Post code
+zip		ZIP / Postal Code of your residence
+zip		Please enter the five-digit ZIP where you live.
+zip		PIN or postcode
+zip		Home ZIP
+zip		Address: postal code
+zip		For regional pay purposes, give your current zip code.
+country		Country
+country		Country of residence
+country		In which country do you currently live?
+country		From which country are you applying?
+country		Please select the country you reside in.
+country		what country are you in rn?
+country		Where in the world are you? (country only)
+country		Current country
+country		Country/Territory where you are located
+country		Address: Country
+in_us		Do you currently live in the United States?
+in_us		Are you based in the US?
+in_us		Will you be located in the U.S. for the duration of the internship?
+in_us		I reside in the United States.
+in_us		Are you physically in the USA right now?
+in_us		you in the states?
+in_us		This program requires interns to be in the U.S. while working. Will you be?
+in_us		Are you applying from within the United States?
+in_us		U.S.-based?
+in_us		During the internship, will you be working from inside the country (United States)?
+linkedin		LinkedIn
+linkedin		LinkedIn profile URL
+linkedin		Please share a link to your LinkedIn.
+linkedin		drop your linkedin
+linkedin		Your LinkedIn page
+linkedin		LinkedIn (optional but helpful)
+linkedin		Where can we find your professional profile on LinkedIn?
+linkedin		Kindly provide the address of your LinkedIn account.
+linkedin		Link to LinkedIn
+linkedin		LinkedIn URL
+github		GitHub
+github		GitHub profile URL
+github		Link to your GitHub
+github		what's your github handle?
+github		Please share your GitHub username or profile link.
+github		Show us your code: GitHub
+github		Your GitHub page
+github		If you have a GitHub account, enter its address.
+github		GitHub URL (optional)
+github		Where can our engineers browse your repositories on GitHub?
+website		Personal website
+website		Portfolio URL
+website		Website
+website		Other links
+website		Link to your portfolio or personal site
+website		got a site or portfolio? link it
+website		Please provide any additional URL showcasing your work.
+website		Blog, Devpost, Dribbble or other link
+website		Online portfolio (optional)
+website		Anywhere else on the web we should look at your work?
+gender		Gender
+gender		What is your gender?
+gender		Sex
+gender		Please select your sex: Male, Female, Decline to answer.
+gender		Gender identity
+gender		How do you identify your gender?
+gender		Voluntary self-identification: gender
+gender		For government reporting, indicate whether you are male or female.
+gender		I identify my gender as
+gender		Are you a woman, a man, or non-binary?
+gender		Sex assigned on official records
+gender		Gender (optional)
+gender		What gender do you identify with?
+gender		EEO: Sex
+race		Race
+race		Race/Ethnicity
+race		What is your race?
+race		Please select all racial or ethnic groups that describe you.
+race		Ethnicity
+race		Voluntary self-identification of race
+race		How would you describe your ethnic background?
+race		I identify as (White, Black, Asian, Native American, Pacific Islander, two or more)
+race		For EEO-1 reporting, choose a race category.
+race		Ethnic origin
+race		Which racial group do you belong to?
+race		your race / ethnicity (totally optional)
+race		Racial identity
+race		Are you Asian?
+hispanic		Are you Hispanic or Latino?
+hispanic		Hispanic/Latino
+hispanic		Ethnicity: Hispanic or Latino / Not Hispanic or Latino
+hispanic		Do you identify as Latinx?
+hispanic		Please indicate whether you are of Hispanic origin.
+hispanic		I am Hispanic or Latino.
+hispanic		Is your ethnicity Latino?
+hispanic		Federal reporting asks first: are you of Cuban, Mexican, Puerto Rican, South or Central American, or other Spanish culture?
+hispanic		Latino or Latina?
+hispanic		Hispanic ethnicity (Yes/No/Decline)
+hispanic		of Hispanic or Latino heritage?
+hispanic		Voluntary question: Hispanic or Latino?
+hispanic		Are you a person of Spanish-speaking origin or descent?
+hispanic		Hispanic / Latine self-identification
+veteran		Veteran status
+veteran		Are you a veteran?
+veteran		Are you a protected veteran?
+veteran		Have you served in the military?
+veteran		Please select your veteran self-identification.
+veteran		I identify as one or more classifications of protected veteran.
+veteran		ever served in the armed forces?
+veteran		Military service status (active, reserve, veteran, none)
+veteran		VEVRAA self-identification
+veteran		Are you currently serving in the National Guard or Reserves?
+veteran		Military spouse or veteran?
+veteran		Are you a disabled veteran or recently separated service member?
+veteran		U.S. military status
+veteran		Did you serve on active duty?
+disability		Disability status
+disability		Do you have a disability?
+disability		Voluntary Self-Identification of Disability
+disability		Have you ever had a disability? Yes, No, or prefer not to say.
+disability		Please check one of the boxes regarding disability.
+disability		do you identify as having a disability?
+disability		Are you a person with a disability?
+disability		Under Section 503 we invite you to tell us whether you have a disability.
+disability		I have, or have had in the past, a disability.
+disability		Do you consider yourself disabled?
+disability		Disability (optional)
+disability		Do you live with a long-term health condition or impairment?
+disability		Neurodivergence or disability
+disability		Self-identify: disability
+orientation		Sexual orientation
+orientation		Do you identify as transgender?
+orientation		Do you consider yourself a member of the LGBTQ+ community?
+orientation		How would you describe your sexual orientation?
+orientation		Transgender status (voluntary)
+orientation		I identify as (heterosexual, gay, lesbian, bisexual, queer, prefer not to say)
+orientation		Are you trans?
+orientation		LGBTQIA+ self-identification
+orientation		Is your gender identity different from the sex you were assigned at birth?
+orientation		Please select your orientation, if you wish to share it.
+orientation		Which of these communities do you belong to: LGBTQ+, first-generation student, neither?
+orientation		Do you identify as queer?
+orientation		Self-identification: sexual identity
+orientation		optional: your orientation
+school		School
+school		University name
+school		Which college do you attend?
+school		Name of your current institution
+school		Where did you go to school?
+school		what school are you at?
+school		Please select your university from the list.
+school		College/University
+school		Educational institution attended
+school		Where are you studying?
+school_country		Are you currently studying at a university in the United States?
+school_country		Do you attend school in Canada?
+school_country		Is your university located in the UK?
+school_country		I am enrolled at an institution in North America.
+school_country		Are you a student at a U.S.-based college?
+school_country		In which region is your school? Choose Yes if it is in Europe.
+school_country		This program is only for students at Indian universities. Do you attend one?
+school_country		is your school in the US?
+school_country		Studying at an accredited American institution?
+school_country		Will your degree be awarded by a university in Germany?
+major		Major
+major		Field of study
+major		What are you majoring in?
+major		Discipline
+major		Please select your area of study.
+major		what's your major?
+major		Primary concentration
+major		Which subject is your degree in?
+major		Course of study
+major		Program of study (e.g. Computer Science)
+minor		Minor
+minor		Do you have a minor? If so, in what?
+minor		Second field of study
+minor		What is your minor?
+minor		Minor or second major
+minor		Secondary concentration (optional)
+minor		any minors?
+minor		Please list your minor subject(s).
+minor		Additional field of study
+minor		Second discipline
+degree_now		What degree are you currently pursuing?
+degree_now		Degree level in progress
+degree_now		Which degree are you working toward?
+degree_now		Current degree program (Associate, Bachelor's, Master's, PhD)
+degree_now		what degree are you going for?
+degree_now		Please select the level of study you are enrolled in now.
+degree_now		Degree being sought
+degree_now		Degree type you expect to receive next
+degree_now		Current academic level of your program
+degree_now		Are you studying for a BS, BA, MS or something else?
+degree_and_major		Degree and major
+degree_and_major		What degree are you pursuing and in what field?
+degree_and_major		Degree / Field of Study
+degree_and_major		e.g. "B.S. in Computer Science"
+degree_and_major		Please state your degree type together with your major.
+degree_and_major		what degree + major?
+degree_and_major		Qualification and subject
+degree_and_major		Which program are you in? Include the degree level and discipline.
+degree_and_major		Current degree and concentration
+degree_and_major		Enter your degree and area of study.
+degree_done		What is your highest level of completed education?
+degree_done		Highest degree earned
+degree_done		Last qualification you finished
+degree_done		Select the highest degree you have already been awarded.
+degree_done		Do not include degrees in progress: what is your education level?
+degree_done		highest degree you've actually got in hand?
+degree_done		Highest level of education COMPLETED
+degree_done		Which diploma or degree have you most recently obtained?
+degree_done		Education attained to date (completed only)
+degree_done		Highest academic award conferred
+degree_highest		Highest degree completed or currently in progress
+degree_highest		What is the most advanced qualification you hold or are working towards?
+degree_highest		Highest level of education (include studies you haven't finished yet)
+degree_highest		Please select the highest degree you have earned or are currently pursuing
+degree_highest		Top level of study, finished or not
+degree_highest		Tell us the furthest you've got in school, counting whatever you're doing right now
+degree_highest		For our records, indicate your highest level of academic study, whether completed or ongoing.
+degree_highest		Highest programme of study (achieved or underway)
+degree_highest		Which is the highest degree level on your academic path, including your current enrolment?
+degree_highest		Education level: pick the highest one you've completed or are enrolled in
+degree_highest		Highest degree (obtained/expected)
+degree_highest		Counting your present course, what's the highest academic level you've reached?
+degree_highest		We ask all candidates for their highest level of education. In-progress degrees count. Please choose one.
+degree_highest		Acme would like to know the most senior degree you have or are studying for.
+graduation		Graduation date
+graduation		When do you graduate?
+graduation		Expected graduation (MM/YYYY)
+graduation		Grad year
+graduation		What month and year will you finish your degree?
+graduation		Please select your anticipated graduation term
+graduation		When will your degree be conferred?
+graduation		So, when are you done with school?
+graduation		Kindly state the date on which you expect to complete your current programme of studies.
+graduation		Class of...?
+graduation		Expected completion date of your degree
+graduation		Which semester will you be graduating in?
+graduation		Degree award date (actual or expected)
+graduation		Acme hires at various stages, so please tell us when you expect to graduate.
+graduation		What is your anticipated graduation date? If you have already graduated, give the date you did.
+graduation		Year you finish uni
+graduation		Graduating term and year
+graduation		I will receive my diploma in (month/year):
+graduation_range		Do you graduate between December 2027 and June 2028?
+graduation_range		Will you be graduating in spring 2028? (Yes/No)
+graduation_range		Please confirm that your expected graduation falls between January and August 2028.
+graduation_range		This programme is open to students finishing their degree in 2028 or 2029. Does that include you?
+graduation_range		I confirm I will graduate no earlier than May 2028.
+graduation_range		Are you graduating before July 2027?
+graduation_range		Acme's internship is for the graduating class of 2028. Are you in it?
+graduation_range		Is your expected graduation date after August 2027?
+graduation_range		You grad in '28 or later, right?
+graduation_range		Kindly indicate whether your degree will be conferred within the period 1 September 2027 to 31 August 2028.
+graduation_range		Will your degree be completed by December 2027?
+graduation_range		To be eligible you must finish your studies in the 2027-2028 academic year. Will you?
+graduation_range		Do you expect to graduate within 12 months of the internship ending?
+graduation_range		Is your graduation date in the window of winter 2027 through summer 2028?
+gpa		GPA
+gpa		Cumulative GPA
+gpa		What is your current grade point average?
+gpa		Please enter your overall GPA as it appears on your transcript.
+gpa		Undergrad GPA
+gpa		How are your grades? Drop your GPA here
+gpa		Current cumulative grade point average (unweighted)
+gpa		Kindly provide your present GPA.
+gpa		GPA (if you have one yet)
+gpa		Acme asks applicants to report their most recent cumulative GPA.
+gpa		University GPA or average mark
+gpa		What GPA do you currently hold in your degree?
+gpa		Your overall GPA, please (e.g. 3.45)
+gpa_other_degree		Graduate GPA
+gpa_other_degree		Master's GPA (if applicable)
+gpa_other_degree		What was your GPA in your master's programme?
+gpa_other_degree		PhD grade point average
+gpa_other_degree		If you are doing a doctorate, what is your doctoral GPA?
+gpa_other_degree		GPA - Master of Science
+gpa_other_degree		Please enter the GPA for your postgraduate degree, if you have one.
+gpa_other_degree		Grad school GPA, if you've been
+gpa_other_degree		Cumulative GPA (Doctoral studies)
+gpa_other_degree		For candidates holding a second, higher degree: state the GPA achieved in it.
+gpa_other_degree		MBA GPA
+gpa_other_degree		Your GPA from your Master's (leave blank if none)
+gpa_other_degree		What GPA did you earn in your graduate-level coursework?
+gpa_other_degree		Masters/PhD GPA
+gpa_scale		GPA scale
+gpa_scale		Out of what is your GPA measured?
+gpa_scale		What scale is your GPA on?
+gpa_scale		Please select the grading scale used by your university
+gpa_scale		Maximum possible GPA at your school
+gpa_scale		GPA is out of:
+gpa_scale		4.0, 5.0 or 10.0 scale?
+gpa_scale		Kindly specify the scale against which your grade point average is calculated.
+gpa_scale		And what's the max on that scale?
+gpa_scale		For the GPA you gave above, what is the highest score possible?
+gpa_scale		Grading system maximum (e.g. 4.0)
+gpa_minimum		Is your GPA 3.0 or higher?
+gpa_minimum		Do you have a cumulative GPA of at least 3.2?
+gpa_minimum		I confirm that my GPA is 3.5 or above.
+gpa_minimum		Acme requires a minimum 3.0 GPA for this role. Do you meet it?
+gpa_minimum		GPA above 3.3? (Y/N)
+gpa_minimum		Are your grades at 3.0+ on a 4.0 scale?
+gpa_minimum		Please indicate whether your overall grade point average meets or exceeds 2.8.
+gpa_minimum		Is your current GPA no lower than 3.4?
+gpa_minimum		You've got at least a 3.0, yes?
+gpa_minimum		Our programme has a 3.25 GPA cut-off. Is yours at or over it?
+gpa_minimum		Can you confirm a grade point average of 3.6 or better?
+gpa_minimum		Is your GPA below 3.0?
+test_score		SAT score
+test_score		ACT composite score
+test_score		What did you get on the SAT?
+test_score		Please report your standardised test results (SAT/ACT/GRE).
+test_score		GRE scores, if taken
+test_score		SAT or ACT (optional)
+test_score		Drop your best SAT or ACT number
+test_score		Kindly enter your total SAT score out of 1600.
+test_score		SAT Math score
+test_score		If you sat the ACT, what was your result?
+test_score		Acme considers test results: enter your highest SAT score.
+test_score		Standardized test score
+study_year		What year are you in?
+study_year		Current class standing
+study_year		Are you a freshman, sophomore, junior or senior?
+study_year		Please select your current year of study
+study_year		Year in school
+study_year		Which year of your degree are you in right now?
+study_year		What's your class level as of this term?
+study_year		Kindly indicate your present academic standing (e.g. second year, final year).
+study_year		Year of university (1st, 2nd, 3rd, 4th, other)
+study_year		As of today, how far along are you: first-year, second-year, penultimate, final?
+study_year		Acme would like to know your current standing at school.
+study_year		Student level: Fr / So / Jr / Sr
+study_year		In September you were which year?
+study_year		Current year of programme
+enrolled		Are you currently a student?
+enrolled		Are you presently enrolled at a college or university?
+enrolled		I am currently enrolled in an accredited degree programme.
+enrolled		Currently enrolled? (Yes/No)
+enrolled		Are you in school right now?
+enrolled		Please confirm your active student status.
+enrolled		Do you hold current enrolment at an institution of higher education?
+enrolled		You a student at the moment?
+enrolled		To apply you must be a registered student today. Are you?
+enrolled		Is your studentship active as of the date of this application?
+enrolled		Are you at this time taking classes toward a degree?
+enrolled		Current student?
+enrolled		Acme's internships are for students. Are you one right now?
+enrolled		Are you enrolled in a university at the time of applying?
+enrolled_later		Will you be returning to school after the internship?
+enrolled_later		Will you still be a student during the internship?
+enrolled_later		Are you enrolled for at least one term following the programme?
+enrolled_later		I confirm I will return to my degree programme once the internship ends.
+enrolled_later		Will you be actively enrolled for the duration of the internship?
+enrolled_later		Do you have at least one semester left after this summer?
+enrolled_later		Acme requires interns to go back to university afterwards. Will you?
+enrolled_later		Please confirm you will remain a registered student throughout summer 2027.
+enrolled_later		After the internship, do you head back to class?
+enrolled_later		Will you have further coursework to complete upon conclusion of the placement?
+enrolled_later		Are you returning to your studies in the fall?
+enrolled_later		Will your student status continue through the internship period?
+enrolled_later		You'll still be in school when the internship's over, right?
+enrolled_later		Is this internship followed by at least one more term of study for you?
+enrolled_later		Do you currently plan to be enrolled while interning with us?
+enrolled_later		Kindly indicate whether you intend to resume full-time study after the placement.
+enrolled_bachelor		Are you pursuing a Bachelor's degree?
+enrolled_bachelor		Are you an undergraduate student?
+enrolled_bachelor		I am currently working toward a BA or BS.
+enrolled_bachelor		Are you currently enrolled in an undergraduate programme? (Yes/No)
+enrolled_bachelor		This role is for undergrads only. Is that you?
+enrolled_bachelor		Please confirm that you are a candidate for a baccalaureate degree.
+enrolled_bachelor		Is the degree you're studying for a bachelor's?
+enrolled_bachelor		Working on a four-year degree right now?
+enrolled_bachelor		Acme's scheme is open to students reading for a Bachelor's. Are you one?
+enrolled_bachelor		Will you be an undergraduate at the time of the internship?
+enrolled_bachelor		Are you studying at bachelor level?
+enrolled_graduate		Are you currently pursuing a Master's degree?
+enrolled_graduate		Are you enrolled in a PhD programme?
+enrolled_graduate		Are you a graduate student (MS or PhD)?
+enrolled_graduate		I am currently a doctoral candidate.
+enrolled_graduate		If you're a PhD student, when do you expect to finish your doctorate?
+enrolled_graduate		This research internship is open to Master's and PhD students. Are you one?
+enrolled_graduate		Are you studying at postgraduate level?
+enrolled_graduate		PhD completion date
+enrolled_graduate		In grad school at the moment? (Y/N)
+enrolled_graduate		Please confirm whether you are registered in a doctoral or master's degree program.
+enrolled_graduate		When will your PhD end?
+enrolled_graduate		Acme: are you a current Master's candidate?
+enrolled_graduate		Is your current degree a postgraduate one?
+enrolled_graduate		Expected thesis defence / end of PhD
+studies_field		Are you pursuing a degree in Computer Science?
+studies_field		Do you have or are you working toward a degree in engineering?
+studies_field		I am studying a STEM subject.
+studies_field		Is your major in mathematics, statistics or a related field? (Yes/No)
+studies_field		Are you currently enrolled in a finance or economics programme?
+studies_field		This role requires study in electrical engineering or similar. Does that describe you?
+studies_field		You doing CS or something close to it?
+studies_field		Please confirm that your degree is in a quantitative discipline.
+studies_field		Acme is looking for students of data science. Are you one?
+studies_field		Have you earned, or will you earn, a qualification in mechanical engineering?
+studies_field		Is your field of study related to cybersecurity?
+studies_field		Are you reading for a degree in physics or computing?
+school_credit		Do you need this internship for academic credit?
+school_credit		Is the internship a requirement for your degree?
+school_credit		Will you be receiving course credit for this placement?
+school_credit		Does your school require you to complete an internship to graduate?
+school_credit		I need this internship to count towards my degree.
+school_credit		Are you seeking college credit for your time at Acme?
+school_credit		Must this role be registered as a co-op or for-credit experience with your university?
+school_credit		Please indicate whether your programme mandates a work placement.
+school_credit		Need school credit for this? Y/N
+school_credit		Will your institution require paperwork from us so that you can obtain credits?
+school_credit		Is this a compulsory internship under your course regulations?
+start_date		Start date
+start_date		When can you start?
+start_date		Earliest available start date
+start_date		What is the soonest you could join us?
+start_date		Desired start date (MM/DD/YYYY)
+start_date		Please select the date from which you would be able to commence.
+start_date		If we made an offer, when could you hop in?
+start_date		Kindly state your earliest possible commencement date.
+start_date		Available from:
+start_date		What date would you like your internship to begin?
+start_date		Acme's cohorts begin on a rolling basis. On what date could you begin?
+start_date		Preferred first day
+start_date		Notice period aside, what's the first day you can work?
+start_date		From when are you available?
+start_date		How soon can you get going?
+start_date		Availability to start (date)
+end_date		Latest date your internship can end
+end_date		When must your internship finish?
+end_date		End date
+end_date		What is the last day you would be able to work?
+end_date		By what date do you need to be done?
+end_date		Please indicate any date by which the placement has to conclude.
+end_date		When do classes pull you back? Give the last day you can intern.
+end_date		Desired internship end date
+end_date		Available until:
+end_date		Kindly state the latest date on which you could remain with Acme.
+end_date		What's your hard stop for the summer?
+end_date		Internship end date (MM/DD/YYYY)
+end_date		Until when can you stay?
+end_date		Latest possible finish date
+work_dates		What dates are you available to intern?
+work_dates		Please give your start and end dates.
+work_dates		Availability (from - to)
+work_dates		Tell us your availability in your own words.
+work_dates		What is your window of availability for summer 2027?
+work_dates		Between which dates could you work with us?
+work_dates		Kindly set out the period during which you would be available, including first and last days.
+work_dates		When are you free? Give us the range.
+work_dates		Internship availability
+work_dates		Please list your available start and end dates, noting any gaps.
+work_dates		From which date and until which date can you work at Acme?
+work_dates		What does your calendar look like for an internship next year?
+work_dates		Preferred internship dates (start/end)
+work_dates		Describe your availability, e.g. mid-May to late August.
+work_dates		Dates of availability
+work_dates		When would you be able to start and finish?
+dates_ok		Can you work from June 7 to August 27, 2027?
+dates_ok		The programme runs 1 June to 20 August. Are you available for those dates?
+dates_ok		I confirm that I am available for the internship dates listed above.
+dates_ok		Are you able to start on May 24, 2027?
+dates_ok		Acme's summer cohort runs June through August. Will that work for you?
+dates_ok		Please confirm you can attend for the whole period of 14 June - 3 September.
+dates_ok		Does a June 14 start work for you? (Yes/No)
+dates_ok		Are the posted dates doable for you?
+dates_ok		Kindly indicate whether the stated internship period is compatible with your schedule.
+dates_ok		Can you make our fixed start date of 7 June?
+dates_ok		Are you free May 17 through August 6?
+dates_ok		Interns must be present for orientation on June 1. Can you be?
+dates_ok		Are you available during the dates in the job description?
+dates_ok		Will you be able to work between January 11 and April 30, 2027?
+weeks_ok		Can you commit to a 12-week internship?
+weeks_ok		Are you available for at least 10 consecutive weeks?
+weeks_ok		I am able to complete the full duration of the programme.
+weeks_ok		Our internship lasts 11 weeks. Can you do all of them?
+weeks_ok		Will you be able to participate for the entire summer program from beginning to end?
+weeks_ok		Please confirm your availability for a minimum of eight weeks.
+weeks_ok		Down for the full 12 weeks?
+weeks_ok		Kindly indicate whether you could undertake a six-month placement in its entirety.
+weeks_ok		Acme asks interns to stay the whole term. Can you?
+weeks_ok		Is a 16-week co-op feasible for you?
+weeks_ok		Can you work a minimum of 10 weeks between May and September?
+weeks_ok		Are you able to stay for all 13 weeks of the programme?
+weeks_ok		Will you complete the whole internship without extended absences?
+weeks_ok		Six months: can you commit?
+fulltime_ok		Can you work full time?
+fulltime_ok		Are you able to work 40 hours per week?
+fulltime_ok		I am available to work full-time for the duration of the internship.
+fulltime_ok		This is a full-time position (Monday to Friday). Can you commit to that?
+fulltime_ok		Can you give us at least 30 hours a week?
+fulltime_ok		Full-time availability? (Y/N)
+fulltime_ok		Please confirm you are able to undertake full-time employment over the summer.
+fulltime_ok		You good for 40 hrs a week?
+fulltime_ok		Acme interns work 37.5 hours weekly. Is that possible for you?
+fulltime_ok		Kindly indicate whether you can devote a minimum of 20 hours per week.
+fulltime_ok		Will your schedule allow full-time work during the internship?
+fulltime_ok		Are you able to meet the requirement of 40 hours weekly without conflicting classes?
+hours		How many hours per week can you work?
+hours		Weekly hours available
+hours		Hours/week
+hours		What number of hours would you like to work each week?
+hours		Please state the maximum weekly hours you can commit during term time.
+hours		How many hrs a week can you give us?
+hours		Kindly specify your weekly availability in hours.
+hours		During the school year, how many hours could you put in each week?
+hours		Acme offers flexible part-time roles: how many hours suit you?
+hours		Preferred weekly hours
+hours		On average, how much time per week (in hours) are you available?
+season		Which internship term are you applying for?
+season		Summer, fall or spring?
+season		Please select the season you're interested in
+season		Which semester would you like to intern?
+season		Preferred internship term
+season		What term is this application for?
+season		Are you applying for the summer 2027 or fall 2027 cohort?
+season		Choose your intake: winter / spring / summer / autumn
+season		Which season works best for your internship with Acme?
+season		Kindly indicate the term for which you wish to be considered.
+season		When in the year do you want to intern: spring, summer or autumn?
+season		Internship session
+season		We run three cohorts a year. Which one are you after?
+season		Co-op term sought
+fulltime_after		When would you be available for full-time employment?
+fulltime_after		After graduating, when can you start a permanent role?
+fulltime_after		Earliest full-time start date (post-graduation)
+fulltime_after		When are you looking to join full time once school's done?
+fulltime_after		If we offered you a return full-time position, from when could you take it?
+fulltime_after		Full-time availability date after completion of studies
+fulltime_after		Please indicate the month from which you could commence a graduate position.
+fulltime_after		Acme also hires new grads. When will you be free for a full-time job?
+fulltime_after		From what date are you available for permanent work following your degree?
+fulltime_after		When do you want to start your first full-time job?
+fulltime_after		Post-grad start availability
+deadlines		Do you have any outstanding offers?
+deadlines		Do you have any deadlines we should know about?
+deadlines		Are you currently interviewing elsewhere?
+deadlines		Please tell us about competing offers and their expiry dates.
+deadlines		Any exploding offers? Let us know so we can move fast.
+deadlines		Offer deadline (if any)
+deadlines		Do you have other processes in the late stages at the moment?
+deadlines		Kindly advise whether you are holding an offer from another organisation.
+deadlines		Is there a date by which you need to hear from Acme?
+deadlines		Upcoming decision deadlines
+deadlines		Other interviews, offers or timing constraints?
+deadlines		Are you sitting on another offer right now?
+onsite_ok		This role is on-site in Denver. Are you able to work there?
+onsite_ok		Are you comfortable working in a hybrid model, three days in the office?
+onsite_ok		I am able to work in person at the Boston office.
+onsite_ok		Can you work onsite five days a week?
+onsite_ok		Acme is an in-office company. Does that work for you?
+onsite_ok		Are you willing to work from our London office for the length of the internship?
+onsite_ok		Please confirm you can attend the office in Austin as required.
+onsite_ok		In-person is how we roll. You in?
+onsite_ok		Kindly indicate your ability to comply with our hybrid attendance policy of two days on site.
+onsite_ok		This position is not remote. Are you OK with that?
+onsite_ok		Are you open to a hybrid schedule?
+onsite_ok		Can you be physically present at our Chicago site every weekday?
+onsite_ok		Will you be able to commute into the office Tuesday to Thursday?
+onsite_ok		Are you willing and able to work at the location listed for this job?
+onsite_ok		Onsite OK? (Y/N)
+onsite_ok		Our lab work can't be done from home. Can you work in the lab in San Jose?
+relocate_ok		Are you willing to relocate?
+relocate_ok		Would you move to Seattle for this role?
+relocate_ok		Open to relocation?
+relocate_ok		I am prepared to relocate for this position.
+relocate_ok		This job is in New York. Are you willing to move there?
+relocate_ok		Please indicate whether you would consider relocating.
+relocate_ok		Down to move to the Bay Area for the summer?
+relocate_ok		Are you able to relocate at your own expense?
+relocate_ok		Acme may require you to relocate to Atlanta. Is that acceptable?
+relocate_ok		Kindly confirm your willingness to transfer your place of residence for the duration of the placement.
+relocate_ok		Relocation: yes or no?
+relocate_ok		Would you be happy to move for the internship?
+relocate_ok		Are you flexible about moving to another city?
+relocate_ok		If selected, will you relocate to our headquarters?
+commute		Do you live within commuting distance of our Dallas office?
+commute		Are you currently based in the Toronto area?
+commute		I currently reside within 50 miles of the office.
+commute		Are you local to Pittsburgh?
+commute		Do you already live near the job site?
+commute		Is your present home close enough to travel in daily to Raleigh?
+commute		Please confirm that you now reside in the greater Boston region.
+commute		You in NYC already?
+commute		Acme's office is in Reston. Do you live within an hour of it?
+commute		Can you currently get to our campus without moving house?
+commute		Kindly indicate whether your current residence is within reasonable commuting range.
+commute		Are you a resident of the Phoenix metro area at present?
+commute		Do you presently live in or around San Diego?
+commute		Living nearby? (Y/N)
+local_or_relocate		Do you live in the Austin area, or are you willing to relocate?
+local_or_relocate		If you aren't local, would you move for this role?
+local_or_relocate		I am either based near Chicago or prepared to relocate there.
+local_or_relocate		Are you currently in Seattle or able to relocate by the start date?
+local_or_relocate		This role is in Boston. Do you live there or plan to move?
+local_or_relocate		Local to the office, or happy to relocate?
+local_or_relocate		Please confirm that you reside within commuting distance or will arrange relocation.
+local_or_relocate		If you don't already live nearby, can you get yourself here for the summer by moving?
+local_or_relocate		Can you commute to Denver, whether from your current home or after relocating?
+local_or_relocate		Will you be living within commuting distance by June, either now or through a move?
+local_or_relocate		Acme requires interns to be in the Bay Area. Are you there already, or would you relocate?
+local_or_relocate		Kindly indicate whether you are a local resident or would be willing to become one for the placement.
+local_or_relocate		Near NYC now or open to moving there?
+local_or_relocate		Are you able to work from Atlanta, either because you live there or because you'd relocate?
+location_choice		Which office would you prefer?
+location_choice		Preferred location
+location_choice		Select all the locations you'd like to be considered for
+location_choice		Where would you most like to work?
+location_choice		Please rank our offices in order of preference.
+location_choice		Which Acme site interests you: Austin, Boston or remote?
+location_choice		Location preference
+location_choice		Got a favourite office? Pick one.
+location_choice		Kindly indicate the city in which you wish to be placed.
+location_choice		Which of the following hubs would you like to intern at?
+location_choice		First-choice work location
+location_choice		If there is more than one opening, which city do you want?
+living_during		Where will you be living during the internship?
+living_during		Summer address (city) while interning
+living_during		Where do you plan to stay while you're with us?
+living_during		What will your place of residence be for the duration of the programme?
+living_during		From which city will you be living this summer if hired?
+living_during		Please tell us your expected accommodation location for the internship period.
+living_during		Where are you gonna crash for the summer?
+living_during		Intended location of residence during the placement
+living_during		During your time at Acme, where will you be based at home?
+living_during		Kindly state the town in which you anticipate residing while employed with us.
+living_during		Housing plans: what area will you live in during the internship?
+travel_ok		Are you willing to travel?
+travel_ok		Can you travel up to 25% of the time?
+travel_ok		I am able to undertake occasional business travel.
+travel_ok		This role involves visits to client sites. Is travelling OK with you?
+travel_ok		How do you feel about some travel: yes or no?
+travel_ok		Please confirm your availability for overnight trips as required.
+travel_ok		Acme interns may fly to headquarters for a week. Can you go?
+travel_ok		Kindly indicate your readiness to travel domestically and internationally.
+travel_ok		Willingness to travel
+travel_ok		Up for a few work trips?
+travel_ok		Are you able to travel between our two sites when needed?
+transport		Do you have reliable transportation?
+transport		Do you have a dependable way to get to work?
+transport		I have reliable means of travelling to and from the site.
+transport		Will you be able to get to the plant each day on your own? Public transit does not reach it.
+transport		Access to a car or other reliable transport?
+transport		Got wheels or another solid way in?
+transport		Please confirm that you can arrange your own transport to the workplace.
+transport		Do you own or have use of a vehicle for your commute?
+transport		Kindly indicate whether you possess dependable transportation.
+transport		Acme doesn't provide shuttles. Can you reliably get here?
+drivers_license		Do you have a valid driver's license?
+drivers_license		Driving licence held?
+drivers_license		Can you obtain a driver's licence before your start date?
+drivers_license		I hold a current, valid driver's license.
+drivers_license		This role requires driving a company vehicle. Are you licensed to drive?
+drivers_license		Please confirm possession of a full, clean driving licence.
+drivers_license		Licensed driver? Y/N
+drivers_license		Do you have, or are you able to get, a state-issued driving permit for cars?
+drivers_license		Kindly state whether you are legally licensed to operate a motor vehicle.
+drivers_license		Acme field interns must be able to drive. Do you have a license?
+drivers_license		Driver's license status
+pay_expected		Salary expectations
+pay_expected		What hourly rate are you looking for?
+pay_expected		Desired compensation
+pay_expected		How much would you like to be paid?
+pay_expected		Please state your expected annual salary.
+pay_expected		Target pay (USD per hour)
+pay_expected		What are your comp expectations? Ballpark is fine.
+pay_expected		Kindly indicate your remuneration requirements.
+pay_expected		Minimum acceptable wage
+pay_expected		What would you hope to earn as an intern at Acme?
+pay_expected		Expected stipend per month
+pay_expected		Pay requirements
+pay_ok		This role pays $25 per hour. Is that acceptable?
+pay_ok		Are you comfortable with the listed salary range?
+pay_ok		I accept the stipend of $6,000 per month.
+pay_ok		The hourly rate is $22. Does this meet your expectations?
+pay_ok		Acme pays interns a flat $30/hr. You good with that?
+pay_ok		Please confirm that the compensation stated in the posting is satisfactory to you.
+pay_ok		Does the advertised pay work for you? (Yes/No)
+pay_ok		Kindly indicate your agreement to the salary on offer.
+pay_ok		Would you accept an offer at the posted rate?
+pay_ok		Is a rate of £14 an hour OK?
+pay_ok		This position is unpaid. Are you still interested on those terms?
+pay_ok		Do our published compensation bands align with what you need?
+employer_now		Current employer
+employer_now		Where do you work now?
+employer_now		Most recent company
+employer_now		Name of your present or last employer
+employer_now		Who do you currently work for?
+employer_now		Please enter the organisation where you are presently employed.
+employer_now		Latest place you've worked
+employer_now		Current or previous company name
+employer_now		Kindly state the name of your most recent employing organisation.
+employer_now		Company (current)
+employer_now		Where was your last gig?
+employer_now		Present workplace, if any
+title_now		Current job title
+title_now		What is your present position?
+title_now		Most recent role
+title_now		Title at your current employer
+title_now		What do you do there? (job title only)
+title_now		Please state the designation you currently hold.
+title_now		Last job title
+title_now		Your latest role title
+title_now		Current or previous position held
+title_now		Kindly indicate your most recent post.
+title_now		What's your title right now?
+contact_employer		May we contact your current employer?
+contact_employer		Can we reach out to your references?
+contact_employer		Do we have your permission to get in touch with your present manager?
+contact_employer		I authorise Acme to contact the employers I have listed.
+contact_employer		Is it OK if we ping your current boss?
+contact_employer		Please indicate whether your existing employer may be approached for a reference.
+contact_employer		Contact current employer? (Yes/No)
+contact_employer		Would you prefer that we did not contact your present company?
+contact_employer		Kindly grant or withhold consent for us to speak with previous supervisors.
+contact_employer		May Acme call the referees you named before an offer is made?
+contact_employer		Are we free to contact your most recent employer?
+experience_years		How many years of experience do you have with Python?
+experience_years		Years of professional experience
+experience_years		How long have you been programming?
+experience_years		Number of years using SQL
+experience_years		Please select your level of experience in years: 0-1, 1-2, 3+
+experience_years		How much Java experience do you have, in months or years?
+experience_years		Total relevant work experience (years)
+experience_years		How many years have you worked with React?
+experience_years		Kindly quantify your experience in data analysis in terms of years.
+experience_years		How long have you been doing embedded development?
+experience_years		Yrs of C++?
+experience_years		How much professional software engineering time do you have under your belt?
+experience_years		Acme would like to know how many years you've spent working with cloud platforms.
+experience_years		Duration of customer-facing experience
+experience_has		Do you have experience with Python?
+experience_has		Have you used Git before?
+experience_has		I have hands-on experience with machine learning.
+experience_has		Have you taken a course in data structures?
+experience_has		Are you a certified AWS Cloud Practitioner?
+experience_has		Familiar with Docker? (Y/N)
+experience_has		Please indicate whether you have previously worked with relational databases.
+experience_has		Ever shipped a mobile app?
+experience_has		Do you have any exposure to circuit design?
+experience_has		Kindly confirm that you possess experience in technical writing.
+experience_has		Acme uses Kubernetes heavily. Have you worked with it?
+experience_has		Do you know how to use CAD software?
+experience_has		Do you hold a Security+ certificate?
+experience_has		Have you completed coursework in operating systems?
+experience_has		Prior research experience?
+experience_has		Are you proficient in Excel?
+experience_which		Which programming languages do you know? Select all that apply.
+experience_which		Which of these tools have you used?
+experience_which		Choose the areas in which you have experience
+experience_which		Tick every framework you've worked with
+experience_which		What courses have you completed from the list below?
+experience_which		Please select the technologies with which you are familiar.
+experience_which		Which cloud providers have you used: AWS, Azure, GCP, none?
+experience_which		What's in your stack? Pick from these.
+experience_which		Kindly indicate which of the following disciplines you have practised.
+experience_which		Technical skills (check all)
+experience_which		Which of Acme's core languages have you coded in?
+experience_which		Select your strongest programming language
+experience_which		Which certifications do you hold from this list?
+experience_which		Areas of hands-on experience (multi-select)
+meets_requirements		Do you meet the minimum qualifications for this role?
+meets_requirements		Do you have the required education and experience?
+meets_requirements		I confirm that I meet the basic requirements listed in the posting.
+meets_requirements		Have you read the qualifications, and do you satisfy them?
+meets_requirements		Acme lists several must-haves for this job. Do you have them?
+meets_requirements		Please confirm your eligibility against the stated academic and experience criteria.
+meets_requirements		Meet the basic quals? (Yes/No)
+meets_requirements		Does your background match what the job description asks for?
+meets_requirements		Kindly affirm that you possess the minimum credentials set out above.
+meets_requirements		Do you tick all the boxes under "What you'll need"?
+meets_requirements		Are you qualified for this position as described?
+internships_count		How many internships have you completed?
+internships_count		Number of previous internships
+internships_count		Have you had an internship before?
+internships_count		Is this your first internship?
+internships_count		Count of prior internships or co-ops
+internships_count		Please select: 0, 1, 2, 3 or more internships
+internships_count		Done any internships yet?
+internships_count		Kindly state the number of industrial placements you have undertaken.
+internships_count		Have you completed at least one prior internship?
+internships_count		Before Acme, how many times have you interned anywhere?
+internships_count		Previous co-op terms completed
+languages		What languages do you speak?
+languages		Are you fluent in Spanish?
+languages		Spoken languages
+languages		I can communicate professionally in English.
+languages		Do you speak Mandarin? (Y/N)
+languages		Please list the languages in which you are conversant and your level in each.
+languages		Which of these languages can you speak: French, German, Japanese, none?
+languages		Are you bilingual?
+languages		Kindly indicate your proficiency in written and spoken German.
+languages		Acme serves customers in Brazil. How is your Portuguese?
+languages		Language fluency
+languages		Besides English, what else do you speak?
+heard		How did you hear about us?
+heard		Where did you find this job?
+heard		How did you learn about this opportunity?
+heard		Source
+heard		What brought you to Acme? Pick the channel where you first saw us.
+heard		Please select how you became aware of this vacancy.
+heard		So how'd you find us?
+heard		Referral source (job board, social media, friend, other)
+heard		Kindly indicate where you first encountered our advertisement.
+heard		Where did you come across this posting?
+heard		How did you first hear of Acme?
+heard		Application source
+heard_details		Which job board was it?
+heard_details		If you heard about us at an event, which one?
+heard_details		Please name the website where you saw this role.
+heard_details		More detail on the source
+heard_details		Which social media platform?
+heard_details		Name of the career fair, site or organisation that pointed you to us
+heard_details	follow_up	You picked "Other" for how you found us - what was it exactly?
+heard_details		Which university club or newsletter told you about Acme?
+heard_details		Kindly specify the particular publication or website.
+heard_details		Source details (e.g. event name)
+heard_details		Which conference did you hear about us at?
+heard_details		Tell us more: which podcast, site or group?
+event_attended		Did you attend an Acme event this year?
+event_attended		Have you visited our booth at a career fair?
+event_attended		Were you at the Acme info session on campus?
+event_attended		I attended the Grace Hopper Celebration this year.
+event_attended		Did you meet us at any recruiting events?
+event_attended		Which Acme events have you joined? Select all.
+event_attended		Please indicate whether you participated in our virtual open day.
+event_attended		Did you come to our hackathon?
+event_attended		Kindly confirm your attendance at the autumn graduate recruitment fair.
+event_attended		Catch us at a meetup or tech talk?
+event_attended		Have you taken part in an Acme insight day?
+policy_agree		I have read and agree to the Privacy Policy.
+policy_agree		Do you consent to the processing of your personal data?
+policy_agree		Please acknowledge our Candidate Privacy Notice.
+policy_agree		I accept the terms of the arbitration agreement.
+policy_agree		By ticking this box you agree to Acme's data retention policy.
+policy_agree		Have you reviewed the confidentiality statement? Select Yes to continue.
+policy_agree		GDPR consent
+policy_agree		Kindly confirm that you have read and understood the foregoing notice regarding the handling of applicant information.
+policy_agree		We care about your data. Check here once you've read how we use it.
+policy_agree		I agree
+policy_agree		Acknowledge the non-disclosure terms for candidates
+policy_agree		Do you agree to our Terms of Use?
+policy_agree		I consent to Acme storing my application information in accordance with its privacy statement.
+policy_agree		Please read the notice below about international data transfers. Do you accept?
+policy_agree		Mutual Arbitration Policy: select "I acknowledge"
+policy_agree		I have been informed of my rights under the California privacy notice.
+truthful		I certify that all information provided is true and complete.
+truthful		Are the answers in this application accurate?
+truthful		I declare that nothing in my application is false or misleading.
+truthful		Please confirm the truthfulness of your submission.
+truthful		Everything I've written here is honest.
+truthful		I understand that any misstatement may lead to withdrawal of an offer, and I affirm my responses are correct.
+truthful		Do you attest that the information above is accurate to the best of your knowledge?
+truthful		Promise it's all true?
+truthful		Kindly certify the veracity and completeness of the particulars supplied.
+truthful		I confirm that my resume and answers contain no falsehoods or omissions.
+truthful		Acme relies on what you tell us. Is all of it correct?
+truthful		Certification of accuracy: I agree
+truthful		By checking this box I attest my application is factual.
+truthful		I have double-checked my details and they are right.
+other_jobs		Would you like to be considered for other roles?
+other_jobs		May we keep your application on file for future openings?
+other_jobs		I would like Acme to consider me for other positions that match my profile.
+other_jobs		If this role isn't a fit, should we look at you for others?
+other_jobs		Please indicate whether you consent to being contacted about future vacancies.
+other_jobs		Join our talent pool?
+other_jobs		Kindly retain my details for subsequent opportunities.
+other_jobs		Open to other teams or jobs at Acme?
+other_jobs		Can we hold on to your CV in case something else comes up?
+other_jobs		Consider me for similar internships (Yes/No)
+other_jobs	policy_agree	Do you agree to your data being kept for 12 months so we can match you with future jobs?
+marketing		Would you like to receive our newsletter?
+marketing		Send me news about Acme events and programmes.
+marketing		I'd like to get marketing emails.
+marketing		Subscribe to updates?
+marketing		Do you wish to receive invitations to future recruiting events?
+marketing		Keep me in the loop on company news and product announcements.
+marketing		Please tick if you would like promotional communications from Acme.
+marketing		Want invites to our tech talks?
+marketing		Kindly indicate whether you consent to receiving marketing material.
+marketing		Opt in to our monthly careers digest
+marketing		May we email you about webinars and offers?
+texts		Can we send you text messages about your application?
+texts		I agree to receive SMS updates.
+texts		Opt in to texting
+texts		By selecting yes, you consent to receive texts from Acme recruiters. Message and data rates may apply.
+texts		OK if we text you?
+texts		Please indicate your consent to be contacted by SMS.
+texts		Do you want interview reminders sent to your phone as text messages?
+texts		Kindly confirm whether you permit communication via short message service.
+texts		Text me about next steps (Yes/No)
+texts		WhatsApp or SMS updates: do you agree?
+texts		I do not mind getting recruiting messages by text.
+calls		Do you consent to receive automated phone calls?
+calls		I agree to be contacted by robocall or prerecorded voice message.
+calls		May Acme use an autodialer to phone you about your application?
+calls		Consent to automated or AI-voiced calls
+calls		Is it OK for our system to call you automatically?
+calls		Please indicate whether you permit calls made with an artificial or prerecorded voice.
+calls		You cool with a bot ringing you to schedule?
+calls		By ticking yes you authorise automated telephone contact at the number provided.
+calls		Kindly confirm your consent to computer-dialled calls.
+calls		Automated calls: opt in?
+calls		Can our automatic dialing system reach you by phone?
+recording		Do you consent to your interview being recorded?
+recording		We use a tool to transcribe interviews. Is that OK with you?
+recording		I agree that video interviews may be recorded.
+recording		May we record our conversations with you for note-taking?
+recording		Please indicate your consent to the recording and transcription of screening calls.
+recording		Cool if an AI notetaker joins your interview?
+recording		Kindly confirm you have no objection to being audio-recorded during the selection process.
+recording		Acme records interviews for reviewer training. Do you agree?
+recording		Interview recording consent
+recording		Opt in to interview transcription (Yes/No)
+recording		Are you happy to be filmed during the video assessment?
+ai_rules		I will not use AI tools during interviews.
+ai_rules		Did you use AI to write any part of this application?
+ai_rules		Please confirm you will complete all assessments without help from generative AI.
+ai_rules		Acme asks candidates not to use AI assistants in interviews. Do you agree?
+ai_rules		No ChatGPT-style help on the coding test: promise?
+ai_rules		Have you read our AI use guidelines and will you follow them?
+ai_rules		I attest that my responses are my own work and were not generated by artificial intelligence.
+ai_rules		Was any AI assistance used in preparing your answers? Please disclose.
+ai_rules		Kindly acknowledge our prohibition on automated tools during live evaluations.
+ai_rules		AI usage policy for candidates: I will comply
+ai_rules		Were these answers written by you, without a chatbot?
+electronic_records		I consent to receive documents electronically.
+electronic_records		Do you agree to use electronic signatures and records?
+electronic_records		Electronic delivery consent: type your agreement
+electronic_records		Please confirm that you accept offer letters and notices in electronic form rather than on paper.
+electronic_records		I agree that my e-signature is as binding as a handwritten one.
+electronic_records		OK to get all your paperwork digitally?
+electronic_records		Acme sends employment documents online. Do you consent and sign to that effect?
+electronic_records		Consent to conduct business electronically
+electronic_records		Kindly indicate your assent to the electronic transmission of disclosures and forms.
+electronic_records		E-Sign disclosure: I accept
+electronic_records		You may request paper copies at any time. Do you agree to receive records electronically?
+job_facts		I understand this internship is based in Houston and is not remote.
+job_facts		Please acknowledge that this is a 40-hour-per-week position.
+job_facts		Do you understand that the role pays $20 an hour?
+job_facts		Applications close on March 1. Do you acknowledge this?
+job_facts		Acme participates in E-Verify. Select to confirm you've seen this.
+job_facts		I am aware that interns must arrange their own housing.
+job_facts		This is a temporary 12-week role with no guarantee of a full-time offer. Do you understand?
+job_facts		Heads up: we only contact shortlisted people. Got it?
+job_facts		Kindly confirm your awareness that the position is contract-based.
+job_facts		I acknowledge that the hiring process includes two interview rounds.
+job_facts		Do you understand that relocation costs are not reimbursed?
+job_facts		Note: shifts begin at 7am. Please tick to show you've read this.
+job_facts		I understand that employment eligibility will be verified through E-Verify after hire.
+job_facts		You know this one's unpaid, right? Confirm you understand.
+signature		Signature
+signature		Type your full name to sign
+signature		E-signature
+signature		Please sign by entering your name below.
+signature		Sign here
+signature		Applicant's signature (typed)
+signature		By typing my name I execute this application.
+signature		Kindly affix your signature by typing your legal name in the box.
+signature		Your name as your digital autograph
+signature		To sign the declaration above, write your name.
+signature		Electronic signature of candidate
+signature		Initial and sign: type your name
+today		Today's date
+today		Date
+today		Date of signature
+today		Please enter the current date.
+today		What is today's date? (MM/DD/YYYY)
+today		Date signed
+today		Dated:
+today		Date of this application
+today		Kindly record the date on which you are completing this form.
+today		Pop in today's date
+today		Signature date
+interest_choice		Which team are you most interested in?
+interest_choice		Pick your preferred engineering area: backend, frontend, ML, infra
+interest_choice		What kind of work excites you most? Choose one.
+interest_choice		Product preference
+interest_choice		Please rank the departments you would like to join.
+interest_choice		Which track are you applying to: hardware or software?
+interest_choice		Area of interest
+interest_choice		Which Acme product would you love to work on?
+interest_choice		Kindly indicate the discipline in which you wish to be placed.
+interest_choice		First-choice team
+interest_choice		What field do you want to focus on during your internship?
+interest_choice		Select up to three roles that interest you
+follow_up		If yes, please explain.
+follow_up		If you answered "Yes" above, provide details.
+follow_up		If other, please specify.
+follow_up		If so, when and in what capacity?
+follow_up		Please elaborate if your previous answer was yes.
+follow_up		If no, why not?
+follow_up		Details (only if applicable to the question above)
+follow_up		If you selected "Other", tell us more.
+follow_up		If yes, which one?
+follow_up		Kindly furnish particulars should you have responded in the affirmative.
+follow_up		For anyone who said yes: what happened?
+follow_up		If applicable, list dates and names.
+follow_up		If you responded no to the previous question, please describe your situation.
+follow_up		Explain your answer above, if it was yes.
+follow_up		If yes: where, and for how long?
+follow_up		Please specify (if you chose "None of the above")
+anything_else		Anything else you'd like us to know?
+anything_else		Additional information
+anything_else		Is there anything you want to add?
+anything_else		Other comments
+anything_else		Use this space for anything we haven't asked about.
+anything_else		Please include any further information you consider relevant to your application.
+anything_else		Last thoughts? Go wild.
+anything_else		Notes to the recruiter (optional)
+anything_else		Kindly add any remarks you wish to bring to our attention.
+anything_else		Something we missed? Tell us here.
+anything_else		Add anything that would help Acme understand your application better.
+essay		Why do you want to work at Acme?
+essay		Tell us about a project you are proud of.
+essay		Describe a time you overcame a challenge.
+essay		What is your opinion on the future of renewable energy?
+essay		Cover letter
+essay		In 200 words or fewer, explain why this role interests you.
+essay		Give an example of when you worked in a team.
+essay		What's the coolest thing you've built?
+essay		Kindly set out your motivation for seeking this position.
+essay		Why should we pick you?
+essay		Which of our values resonates with you most, and why?
+essay		Walk us through how you would debug a slow website.
+essay		What do you hope to learn this summer?
+essay		Personal statement
+email		Email
+email		Email address
+email		What's your e-mail?
+email		Please enter the email where we should contact you.
+email		Primary email
+email		E-mail *
+email		Best email to reach you at
+email		Kindly provide your electronic mail address.
+email		Confirm your email address
+email		Personal email
+email		Where should Acme send your application updates? (email)
+phone		Phone
+phone		Phone number
+phone		Mobile number
+phone		What's the best number to reach you on?
+phone		Please enter your telephone number, including country code.
+phone		Cell
+phone		Contact number
+phone		Kindly supply a daytime telephone number.
+phone		Primary phone
+phone		Your digits
+phone		Acme recruiters may ring you: on what number?
+other_name_part		First name
+other_name_part		Last name
+other_name_part		Middle name
+other_name_part		Surname
+other_name_part		Given name
+other_name_part		Family name
+other_name_part		Middle initial
+other_name_part		Please enter your legal first name only.
+other_name_part		What is your last name?
+other_name_part		Forename(s)
+other_name_part		Legal middle name, if any
+other_name_part		Kindly state your surname as shown on your passport.
+honors		List any scholarships or awards you have received.
+honors		Publications
+honors		Honors and awards
+honors		Have you held any leadership positions?
+honors		Which clubs, societies or organisations are you a member of?
+honors		Please describe academic distinctions such as Dean's List.
+honors		Won anything cool? Brag here.
+honors		Kindly enumerate any fellowships or prizes conferred upon you.
+honors		Extracurricular leadership roles
+honors		Do you have any published research papers?
+honors		Professional memberships
+employer_before		Previous employer (before your current one)
+employer_before		Who did you work for before your most recent job?
+employer_before		Second most recent company
+employer_before		Please list two professional references.
+employer_before		Reference name and contact details
+employer_before		Employer prior to the one above
+employer_before		Where were you working before that?
+employer_before		Kindly provide the name of your penultimate employer.
+employer_before		Referees (name, relationship, email)
+employer_before		Who can vouch for your work?
+employer_before		Former employer no. 2
+shifts		Can you work weekends?
+shifts		Are you able to work night shifts?
+shifts		This role may require overtime. Are you willing?
+shifts		Are you available to work on public holidays?
+shifts		Can you lift 50 pounds?
+shifts		I am able to stand for long periods.
+shifts		Which shift do you prefer: first, second or third?
+shifts		Please confirm your willingness to work rotating shifts.
+shifts		OK with the odd late night or weekend on-call?
+shifts		The job involves outdoor work in heat and cold. Is that acceptable to you?
+shifts		Kindly indicate whether you can work outside standard business hours.
+shifts		Comfortable climbing ladders and working at height?
+unknown		What is your favourite pizza topping?
+unknown		T-shirt size
+unknown		Do you have any dietary restrictions?
+unknown		What is your date of birth?
+unknown		Social Security number
+unknown		Emergency contact name
+unknown		Create a password
+unknown		Upload your resume
+unknown		Upload an unofficial transcript
+unknown		What is 7 plus 4? (to show you are human)
+unknown		Blood type
+unknown		Which laptop would you like: Mac or Windows?
+unknown		What is your marital status?
+unknown		Passport number
+unknown		Employee ID (internal applicants)
+unknown		Desired username
+unknown		Field 7
+unknown		Please select...
+unknown		Other
+unknown		N/A
+unknown		Confirm
+unknown		Bank account number for direct deposit
+unknown		What is your star sign?
+unknown		Hoodie size for the welcome kit
+unknown		What is your GPA and when do you graduate?
+unknown		Are you willing to relocate, and what salary do you expect?
+unknown		Please give your phone number and preferred start date.
+unknown		Are you over 18 and do you have a driver's license?
+unknown		Which office do you prefer and can you work weekends?
+unknown		Current employer and how you heard about us
+unknown		I agree to the privacy policy and to receive marketing emails.
+unknown		Do you have Python experience? If not, why do you want this job?
+unknown		Are you enrolled now, and what are your salary expectations?
+unknown		Name your major and list any friends who work at Acme.
+unknown		Can you start June 1, and will you need visa sponsorship?
+unknown		Email address and highest degree completed
+unknown		Do you consent to texts and certify you have no criminal record?
+unknown		Which languages do you speak, and are you a veteran?
+unknown		How many internships have you had, and may we contact your employer?
+unknown		School name and graduation date and GPA, all in one line

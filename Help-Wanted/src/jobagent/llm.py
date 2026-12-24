@@ -50,7 +50,12 @@ def model_settings() -> dict:
     model = str(s.get(f"{use}_model") or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9][\w.:/-]*", model):
         raise NotConfigured(f"settings.yaml: set llm.{use}_model to a model name")
-    return {"use": use, "model": model, "context": int(s.get("context") or 32768), "thinking": bool(s.get("thinking", False))}
+    sort_model = str(s.get("sort_model") or "").strip()   # sorts form questions by meaning (apply/understand.py), only when asked to
+    if (config.settings().get("applying") or {}).get("classifier") is not True:
+        sort_model = ""
+    elif not re.fullmatch(r"[A-Za-z0-9][\w.:/-]*", sort_model):
+        raise NotConfigured("settings.yaml: set llm.sort_model to a model name")
+    return {"use": use, "model": model, "sort_model": sort_model, "context": int(s.get("context") or 32768), "thinking": bool(s.get("thinking", False))}
 
 
 class LLM:
@@ -60,6 +65,7 @@ class LLM:
     def __init__(self, private: bool = True) -> None:
         s = model_settings()
         self.use, self.model, self.context, self.thinking = s["use"], s["model"], s["context"], s["thinking"]
+        self.sort_model = s["sort_model"]
         self.usage: Counter[str] = Counter()   # successful calls per model, for the run summary
         self._one_at_a_time = threading.Lock()  # one GPU: parallel requests would only wait inside Ollama and time out
         if self.use == "claude":
@@ -68,7 +74,7 @@ class LLM:
             if not self.exe:
                 raise NotConfigured("llm.use is claude, but the `claude` command isn't installed: see "
                                     "https://code.claude.com/docs, then run `claude` once to sign in with your plan")
-        else:
+        if self.use == "ollama" or self.sort_model:
             self.http = requests.Session()
             self.http.trust_env = False        # no proxy from the environment: the prompt stays on this computer
             self._check_local()
@@ -88,6 +94,27 @@ class LLM:
             log.info("%s did not return usable JSON%s, asking again", self.model, "" if complete else " (the reply was cut off)")
         raise ValueError(f"The LLM did not return valid JSON: {last[:200]!r}")
 
+    def choose(self, state: dict, instructions: str, options: dict[str, str]) -> dict[str, float]:
+        """How likely each of `options` (id: description) is, 0 to 1, from the decision model (llm.sort_model). It can only weigh
+        the list, never write. Always on this computer, also when the rest uses Claude. {} without a usable reply."""
+        if not self.sort_model:
+            return {}
+        r = self._post("/v1/systemone", {"model": self.sort_model, "keep_alive": "15m", "state": state,
+                                         "questions": {"m": {"type": "choice", "instructions": instructions, "criteria": options}}})
+        if r.status_code >= 500:
+            raise Throttled(f"Ollama error {r.status_code}: {r.text[:200]}")
+        if r.status_code == 404:
+            raise NotConfigured(f"Ollama doesn't have {self.sort_model} on this computer, or is older than 0.40: run `ollama pull {self.sort_model}`")
+        if r.status_code != 200:   # too long for the model: never cut, so the question is asked
+            log.info("   The sorting model refused a question (%s)", r.status_code)
+            return {}
+        self.usage[self.sort_model] += 1
+        try:
+            likely = {str(k): float(v) for k, v in r.json()["answers"]["m"]["probabilities"].items()}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return {}
+        return likely if set(likely) <= set(options) and all(0 <= v <= 1 for v in likely.values()) else {}
+
     # ---------------------------------------------------------------- Ollama
 
     def _post(self, path: str, body: dict) -> requests.Response:
@@ -103,16 +130,20 @@ class LLM:
                 raise Throttled(f"Ollama took longer than {TIMEOUT // 60} minutes to answer") from e
 
     def _check_local(self) -> None:
+        for model in filter(None, (self.model if self.use == "ollama" else "", self.sort_model)):
+            self._check_one(model)
+
+    def _check_one(self, model: str) -> None:
         """The model must be downloaded here. A cloud model looks like a local one but runs on ollama.com."""
-        cloud = NotConfigured(f"{self.model} is an Ollama cloud model: prompts would leave this computer. Choose a local model")
-        if re.search(r"(?i)[:-]cloud$", self.model):
+        cloud = NotConfigured(f"{model} is an Ollama cloud model: prompts would leave this computer. Choose a local model")
+        if re.search(r"(?i)[:-]cloud$", model):
             raise cloud
         try:
-            r = self.http.post(OLLAMA + "/api/show", json={"model": self.model}, timeout=30, allow_redirects=False)
+            r = self.http.post(OLLAMA + "/api/show", json={"model": model}, timeout=30, allow_redirects=False)
         except requests.RequestException as e:
             raise NotConfigured("Ollama isn't running on this computer: start it, then try again") from e
         if r.status_code != 200:
-            raise NotConfigured(f"Ollama doesn't have {self.model} on this computer: run `ollama pull {self.model}`")
+            raise NotConfigured(f"Ollama doesn't have {model} on this computer: run `ollama pull {model}`")
         info = r.json()
         if info.get("remote_host") or info.get("remote_model"):
             raise cloud

@@ -320,3 +320,15 @@ What was wrong and what happens now is in `docs/audit-2026-12-23.md`. What matte
 - **Problem reports** leave out contact details and answers. They still name companies and questions, so they stay in the git-ignored `data/`, readable only by you.
 
 Tested with the made-up applicant and made-up pages: `test_audit_fixes.py`, `test_runs.py`, `test_ui_server.py`, `test_ui_pages.py`. Not tested on a real employer's site.
+
+## 15. The question classifier (2026-12-23)
+
+Off by default (`applying.classifier`). How it works and what was measured: `docs/classifier.md`. What matters for safety:
+
+- **The model never sees or gives an answer.** It weighs a fixed list of meanings on this computer; anything outside the list is dropped. The question is untrusted text, so the worst it can do is
+  steer the choice to another meaning on the list, which the word checks can still reject. The answer is always the one from setup.
+- **Legal questions.** Which setup answer is asked for may now be decided with a model's help, which wasn't so before. It is asked twice, needs 70%, and the words must fit. The answer is still only what
+  the owner stated, and a missing one still stops the job.
+- **Known risk.** On 104 unseen companies 7 of 263 answers weren't right, none of them legal. The word checks added for those seven are tested with made-up wordings, not on new companies.
+
+Tested in `test_understand.py` and `test_resolve.py`. Not tested on a real employer's site.
