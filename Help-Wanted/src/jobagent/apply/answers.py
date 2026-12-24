@@ -661,6 +661,8 @@ def _privacy_tick(f: dict, company: str = "", profile: dict | None = None) -> It
         agree = legal.policy_agreement(f, profile, dict(meaning._setup()))
         if agree is None and f.get("required"):
             agree = legal.consent_answer(f, company)
+        if agree is None:
+            agree = legal.electronic_records(f, profile)
         if agree is not None:
             return Item(f, agree, "privacy")
     if legal.HOLD(label, opts) or not legal.privacy_notice(label, opts) \

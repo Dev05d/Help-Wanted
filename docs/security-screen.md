@@ -313,6 +313,7 @@ Tested in `test_ui_server.py`, `test_ui_data.py` and `test_ui_pages.py`. Known r
 What was wrong and what happens now is in `docs/audit-2026-12-23.md`. What matters for safety:
 
 - **Facts beside a policy.** The owner's yes to policies covers the policy only. A fact joined to it is compared with setup, before filling and again before Submit.
+- **Electronic documents.** The standard "electronic record and signature disclosure" is signed with the name in the profile, on the owner's request, only with `applying.accept_policies` and only when required. A text that adds anything else (a background check, arbitration, a statement of fact) still waits. Tested in `test_audit_fixes.py`.
 - **Your last word.** "Never apply" and "I applied myself" are read again in the same database step that records the click on Submit, so one can't slip in between.
 - **A real run can be started from the page.** It needs the same two keys as before (`applying.mode: submit` and the choice "Real", which passes `--submit`), plus a confirmation that the server checks. All rules in section 12 apply to the new requests.
 - **Stopping** never happens between the click on Submit and its result, unless "Stop at once" is chosen. Then the application is recorded as "may have been sent" and never repeated.

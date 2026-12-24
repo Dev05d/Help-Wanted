@@ -261,6 +261,30 @@ def policy_agreement(field: dict, profile: dict | None = None, said: dict | None
     return [yes[0]] if kind == "checkbox" else yes[0]
 
 
+# The owner, 2026-12-23: the standard notice about getting documents electronically is agreed to, and signed with the name in the profile
+_E_RECORD = re.compile(r"\belectronic (?:records?|communications?)(?: and (?:electronic )?signatures?)? (?:disclosure|consent|agreement|notice)\b")
+_E_AGREE = re.compile(r"\bconsent to (?:receiv\w+|the use of|us\w+)\b.{0,80}\belectronic|\bagree to (?:this|the) electronic\b")
+_SIGN_NAME = re.compile(r"\b(?:signature below|sign\w* (?:with )?your (?:full |legal )*name|typ\w+ your (?:full |legal )*name|sign (?:here|below))\b")
+# anything else signed along with it
+_E_MORE = re.compile(r"\b(?:background|credit|consumer report\w*|drug|medical|criminal|convict\w*|felony|non ?compet\w*|non ?solicit\w*|arbitrat\w+|jury|class action|"
+                     r"waive\w*|at will|salary|wages|deduct\w*|repay\w*|reimburs\w*|inventions?|certif\w+|attest\w*|citizen\w*|visas?|sponsor\w*|authori[sz]ed to work|"
+                     r"text messag\w+|sms|automated|marketing|references|social security|date of birth|years of age|offer of employment|employment (?:agreement|contract))\b")
+
+
+def electronic_records(field: dict, profile: dict | None):
+    """Agreement to get this company's documents electronically: the applicant's name where the form wants it signed by
+    name, else the choice that agrees. None when the text is about, or adds, anything else."""
+    label, kind = norm(field.get("label") or ""), field.get("kind")
+    if not field.get("required") or not _E_RECORD.search(label) or not _E_AGREE.search(label) or _E_MORE.search(label) \
+            or _ABOUT_ME.search(label) or _PLEDGE.search(label):
+        return None
+    if kind == "text":
+        name = (profile or {}).get("name") or {}
+        first, last = str(name.get("first") or "").strip(), str(name.get("last") or "").strip()
+        return f"{first} {last}" if first and last and _SIGN_NAME.search(label) else None
+    return _pick(field, True)
+
+
 # ---- the other consents on nearly every form (same switch) -------------------------------------------------------------
 # The owner, 2026-12-23: these are answered too. Each has to be the only thing asked: one word about anything else and it stops.
 _TEXTS = re.compile(r"\b(text messag\w+|sms)\b")

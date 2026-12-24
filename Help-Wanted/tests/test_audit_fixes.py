@@ -481,3 +481,39 @@ def test_my_answers_are_true_may_name_what_happens_to_someone_already_hired(extr
              "lead to disqualification or, if subsequently employed or later selected, my dismissal." + extra)
     field = {"label": label, "kind": "combobox", "options": ["Yes", "No"], "required": True}
     assert (legal.consent_answer(field, "Acme") == "Yes") is agreed
+
+
+# made up in the usual shape of this notice; the real ones are longer
+E_RECORDS = ("ELECTRONIC RECORD AND SIGNATURE DISCLOSURE From time to time, Example Robotics may provide you with notices, authorizations and other "
+             "documents. If you agree to this Electronic Record and Signature Disclosure, please confirm by providing your signature below. To get "
+             "paper copies, email us your full name, mailing address and telephone number. By signing your name below, you confirm that you can read "
+             "this disclosure and that, until you withdraw your consent, you consent to receive through electronic means documents from Example Robotics.")
+
+
+@pytest.mark.parametrize("kind, options, want", [("text", (), "NAME"), ("checkbox_single", (), True), ("radio", ("I agree", "I do not agree"), "I agree")])
+def test_electronic_documents_are_agreed_to_and_signed_with_the_profile_name(monkeypatch, kind, options, want):
+    name = config.profile()["name"]
+    want = f"{name['first']} {name['last']}" if want == "NAME" else want
+    field = f(E_RECORDS, kind, options)
+    assert _plan([field]).ask, "without applying.accept_policies it waits"
+    _accept_policies(monkeypatch)
+    plan = _plan([field])
+    assert [i.value for i in plan.items] == [want] and not plan.ask and not plan.conflicts
+    assert not audit.rule_problems([{**field, "value": "checked" if want is True else want}], config.profile(), ROW)
+
+
+@pytest.mark.parametrize("more", [
+    "You also authorize a background check.", "You waive your right to a jury trial.", "You agree to repay any signing bonus.",
+    "I am a U.S. citizen.", "You certify that you have no convictions.", "You consent to receive text messages."])
+def test_nothing_else_is_signed_along_with_it(monkeypatch, more):
+    _accept_policies(monkeypatch)
+    plan = _plan([f(f"{E_RECORDS} {more}", "text")])
+    assert not plan.items and plan.ask
+
+
+def test_other_signature_boxes_and_optional_ones_are_left_alone():
+    profile = config.profile()
+    assert legal.electronic_records(f("Signature", "text"), profile) is None
+    assert legal.electronic_records(f("Please sign the offer electronically by typing your name", "text"), profile) is None
+    assert legal.electronic_records(f(E_RECORDS, "text", required=False), profile) is None
+    assert legal.electronic_records(f(E_RECORDS, "text"), {"name": {"first": "Alex", "last": ""}}) is None
