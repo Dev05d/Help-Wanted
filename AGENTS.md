@@ -5,7 +5,8 @@ stopping is always better than guessing.
 
 - Design and phase order: `docs/superpowers/specs/2026-12-21-help-wanted-design.md`. Do one phase at a time and stop for
   the owner's approval before the next.
-- Question classifier: `docs/classifier.md`. Off until the owner turns it on. A model may only help tell *which* setup answer a question asks for, never give one.
+- Question classifier: `docs/classifier.md`. Off until the owner turns it on. A model may only help tell *which* setup answer a question asks for, never give one, with one exception.
+  The owner, 2026-12-24: for everyday questions a local model may pick the answer from the saved facts, if a second model agrees; if not, the owner is asked. Never for legal questions.
   Measure a change on companies that weren't used to make it. A replay of forms must never write to the real waiting list.
 - Known problems: `docs/security-screen.md`. Update a finding when you fix it, and say whether it was tested.
 - Code: `Help-Wanted/`, an English copy of a screened commit of AutoApply. Screen any upstream change before taking it.
