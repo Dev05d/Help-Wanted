@@ -288,11 +288,11 @@ def electronic_records(field: dict, profile: dict | None):
 # ---- the other consents on nearly every form (same switch) -------------------------------------------------------------
 # The owner, 2026-12-23: these are answered too. Each has to be the only thing asked: one word about anything else and it stops.
 _TEXTS = re.compile(r"\b(text messag\w+|sms)\b")
-_TRUE = re.compile(r"\b(certif\w+|attest\w*|declare|confirm|acknowledge|affirm)\b.*\b(information|answers?|responses|statements|application|above)\b"
+_TRUE = re.compile(r"\b(certif\w+|attest\w*|declare|confirm|acknowledge|affirm(?:ing)?)\b.*\b(information|answers?|responses|statements|application|above)\b"
                    r".*\b(true|accurate|correct|truthful|complete)\b|"
                    r"\b(certif\w+|attest\w*|declare|confirm|affirm)\b.*\b(true|accurate|correct|truthful)\b.*\b(information|answers|responses|statements)\b")
 _OTHER_JOBS = re.compile(r"\b(consider\w*|keep|retain)\b.*\b(other|future|additional|similar)( \w+)? (opportunit\w+|openings?|roles?|positions?|jobs?)\b")
-_EVERY_TRUE = set("""i hereby certify attest declare confirm acknowledge affirm agree understand and or that the this my a an any all of to in on
+_EVERY_TRUE = set("""clicking affirming documents part i hereby certify attest declare confirm acknowledge affirm agree understand and or that the this my a an any all of to in on
 for by with is are be may will can could if as well such it have has provided given submitted supplied entered made contained herein above
 information answers answer responses statements statement application materials resume form true accurate correct truthful complete completed
 best knowledge belief ability false misleading falsified inaccurate incomplete falsification falsifications misrepresentation misrepresentations

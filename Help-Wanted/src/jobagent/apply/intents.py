@@ -39,7 +39,7 @@ _ROWS = """
 !worked_here | has EVER worked for this company or its affiliates (past or present, any capacity)
 !works_here_now | works for this company NOW
 !worked_other | works or worked for ANOTHER company named in the question, or a kind of company (parent, client, competitor, auditor)
-!worked_government | works or worked for a government, military or public body, or holds a public office
+!worked_government | works or worked for a government, military, public body or government contractor, or holds a public office
 !applied_here | has applied to or interviewed with this company before
 !knows_employee | has relatives, friends or a household member at this company, or knows someone who works there
 !referred | was referred by an employee: yes or no
@@ -47,7 +47,7 @@ _ROWS = """
 !noncompete | is bound by a non-compete, non-solicitation, confidentiality or other agreement that limits the work
 !conflict | has another conflict of interest: outside business, ownership, board seat
 !convicted | has criminal convictions or pending charges
-!fired | was ever fired or asked to resign
+!fired | was ever fired, laid off or asked to resign
 !debarred | is debarred, excluded, sanctioned or disciplined by an authority, or holds / held a licence such as FINRA
 # body, age, tests
 !adult | is at least 18 (or another minimum age)
@@ -101,6 +101,7 @@ enrolled | is enrolled as a student now: yes or no
 enrolled_later | stays enrolled as a student DURING the internship, or returns to school after it
 enrolled_bachelor | is an undergraduate / pursues a bachelor's degree: yes or no
 enrolled_graduate | is in a master's or PhD program: yes or no, or when the PhD ends
+degree_has | has a FINISHED degree or diploma of a named level (bachelor's, law, PhD), maybe in a named field: yes or no
 studies_field | is pursuing or has a degree in a named field: yes or no
 school_credit | needs the internship for academic credit or a degree requirement
 # time
@@ -111,13 +112,16 @@ dates_ok | can work the dates the form names
 weeks_ok | can work a named number of weeks, or the full program
 fulltime_ok | can work full time or a named number of hours a week
 hours | how many hours a week
+notice_period | notice period at the current job
 season | which term the application is for: summer, fall, spring
 fulltime_after | when available for a full-time job after graduation
 deadlines | has other offers, interviews or deadlines
 # place
-onsite_ok | is willing or able to work on site, hybrid or in the named office
+onsite_ok | is willing or able to work on site, hybrid or in the named office, or lives near it AND will come in
+remote_ok | is able or willing to work remotely, from home
+time_zone | which time zone the applicant is in, or can work the hours of one
 relocate_ok | is willing to relocate (no word about living nearby)
-commute | lives nearby / within commuting distance NOW (no word about moving)
+commute | lives in or near a named city or area, or within commuting distance, NOW: yes or no (no word about moving)
 local_or_relocate | EITHER lives nearby already OR would relocate ("if you are not local, will you relocate?")
 location_choice | which office or location is preferred
 living_during | where the applicant will live during the internship
@@ -131,7 +135,8 @@ employer_now | current or most recent employer
 title_now | current or most recent job title
 contact_employer | may the current employer or references be contacted
 experience_years | how many years of experience, or how much, with something named
-experience_has | has experience with something named (also AI tools), or a skill, course or certificate: yes or no
+certification | holds a professional certification, licence or credential (CPA, nursing licence, PMP), or which ones: not experience
+experience_has | has experience with something named (also AI tools), or a skill or course: yes or no
 experience_which | which tools, languages, areas or courses, from a list
 meets_requirements | has the education or experience the posting asks for
 internships_count | how many internships so far, or whether there was at least one
@@ -163,7 +168,7 @@ phone | phone number
 other_name_part | first, middle or last name alone
 honors | scholarships, awards, publications, memberships, leadership roles
 employer_before | the employer before the current one, or references
-shifts | shifts, weekends, holidays, overtime or physical conditions
+shifts | can work the named shifts, schedule, weekends, holidays or overtime, or under physical conditions
 unknown | none of these, two different questions at once, or not clear
 """
 

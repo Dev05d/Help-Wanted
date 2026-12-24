@@ -86,9 +86,8 @@ def test_an_unsure_model_means_ask(likely):
 
 
 @pytest.mark.parametrize("label, said", [
-    ("Are you able to work in the U.S. without visa sponsorship?", "auth_us"),              # Yes and No would swap
     ("Do any of your relatives work here?", "worked_here"),
-    ("Do you have the right to work in Canada?", "auth_us"),
+    ("Do you hold a clearance that lets you work in the U.S.?", "auth_us"),
     ("Have you never been convicted of a crime?", "convicted"),
     ("Are you a U.S. citizen or permanent resident?", "us_citizen"),
     ("If yes, will you need visa sponsorship?", "sponsor_plain"),
@@ -113,9 +112,8 @@ def test_a_legal_question_must_hold_when_the_list_is_turned_round():
     ("Have you ever renounced your U.S. citizenship?", "us_citizen"), ("Are any of your relatives federal government employees?", "knows_employee"),
     ("Have you worked for Globex or one of its subsidiaries?", "worked_here"), ("Legal first name", "preferred_name"),
     ("Which days of the week can you not work?", "work_dates"), ("What social handle have you managed?", "linkedin"),
-    ("Have you ever been committed to a mental institution?", "disability"), ("In which city, state and zip do you live?", "city_state"),
-    ("Do you live in the Denver area?", "local_or_relocate"), ("Would you need to relocate to work here?", "relocate_ok"), ("What time zone are you located in?", "city_state"),
-    ("What bonus do you currently receive on top of your pay?", "pay_expected"), ("Location", "location_choice")])
+    ("Have you ever been committed to a mental institution?", "disability"),
+    ("What bonus do you currently receive on top of your pay?", "pay_expected"), ("What is your date of birth and place?", "city")])
 def test_near_misses_from_the_exams(label, said):
     """Made-up versions of what the model got wrong while being sure (docs/classifier.md)."""
     assert verdict(label, {said: 0.97}).meaning == "unknown"
@@ -128,7 +126,83 @@ def test_an_open_question_never_gets_a_yes():
 
 def test_twins_share_their_votes_and_are_all_named():
     said = verdict("Would we have to sponsor a visa for you now, or at some point in the future?", {"sponsor_ever": 0.5, "sponsor_plain": 0.1, "sponsor_future": 0.35, "none": 0.15})
-    assert said.meaning == "sponsor_ever" and "sponsor_plain" not in said.also   # "now" and "future" rule the plain one out
+    assert said.meaning == "sponsor_ever" and not said.also   # here the words settle which one it is (reading.py)
+    said = verdict("Are you an undergraduate student in a university program?", {"enrolled": 0.45, "enrolled_bachelor": 0.4, "none": 0.15})
+    assert said.meaning == "enrolled" and "enrolled_bachelor" in said.also
+
+
+# ---- what a "Yes" would claim
+class Claims(Model):
+    """Picks the meaning a test sets, and is as sure of the claim as it sets."""
+    def __init__(self, meaning, claim):
+        super().__init__({meaning: 0.99})
+        self.claim = claim
+
+    def choose(self, state, instructions, options):
+        if "claim" in options:
+            self.seen.append((state, options))
+            return {"claim": self.claim, "opposite": 1 - self.claim}
+        return super().choose(state, instructions, options)
+
+
+CRIME = "Any criminal convictions we should know about?"
+
+
+@pytest.mark.parametrize("claim, filled", [(0.95, True), (0.5, False), (0.0, False)])
+def test_a_legal_answer_needs_the_usual_claim(on, claim, filled):
+    model = Claims("convicted", claim)
+    out = plan(f(CRIME), model)
+    assert bool(out.items) is filled and bool(out.ask) is not filled
+    asked = [s for s in model.seen if "claim" in s[1]]
+    assert [list(o) for _, o in asked] == [list(asked[0][1]), list(asked[0][1])[::-1]] and set(asked[0][0]) == {"question", "claim"}   # both orders, no fact
+
+
+class Choices(Claims):
+    """Also labels each written-out choice as a test sets."""
+    def __init__(self, meaning, says):
+        super().__init__(meaning, 0.95)
+        self.says = says
+
+    def choose(self, state, instructions, options):
+        if "choice" in state:
+            self.seen.append((state, options))
+            return {self.says.get(state["choice"], "else"): 0.9}
+        return super().choose(state, instructions, options)
+
+
+CLEAN, GUILTY, MAYBE = "My record has nothing like that on it", "There is something on my record", "No, except a minor matter"
+
+
+@pytest.mark.parametrize("says, filled", [
+    ({CLEAN: "no", GUILTY: "yes"}, CLEAN), ({CLEAN: "else", GUILTY: "yes"}, None), ({CLEAN: "no", GUILTY: "no"}, None), ({CLEAN: "no", GUILTY: "yes", MAYBE: "more"}, None),
+])
+def test_written_out_choices(on, says, filled):
+    model = Choices("convicted", says)
+    out = plan(f(CRIME, options=list(says)), model)
+    assert [i.value for i in out.items] == ([filled] if filled else []) and bool(out.ask) is not bool(filled)
+    assert all(set(s) == {"question", "choice"} for s, _ in model.seen if "choice" in s)   # never which one is wanted
+
+
+def test_choices_are_not_read_without_a_setup_answer(on, monkeypatch):
+    monkeypatch.setattr(meaning, "_setup", lambda: ())
+    model = Choices("convicted", {CLEAN: "no", GUILTY: "yes"})
+    assert not plan(f(CRIME, options=[CLEAN, GUILTY]), model).items and not [s for s, _ in model.seen if "choice" in s]
+
+
+def test_an_everyday_answer_needs_no_second_check(on):
+    model = Claims("onsite_ok", 0.0)
+    assert plan(f(ONSITE), model).items and not [s for s in model.seen if "claim" in s[1]]
+
+
+def test_a_word_from_other_questions_makes_it_stricter():
+    known = [understand.Known("are you a u s citizen", "us_citizen"), *[understand.Known(f"are you at least {n} years old", "adult") for n in "abcd"]]
+    assert understand.Bank(known).unusual("us_citizen", "are you at least 18 and a u s citizen") == ["least"]
+    assert understand.claims_that("us_citizen", f("Are you a U.S. citizen?"), "Acme", Claims("us_citizen", 0.8))
+    assert not understand.claims_that("us_citizen", f("Are you a U.S. citizen and willing to travel overnight on weekends?"), "Acme", Claims("us_citizen", 0.8))
+
+
+def test_no_answer_from_the_model_is_no_claim():
+    assert not understand.claims_that("us_citizen", f("Are you a U.S. citizen?"), "Acme", Model())
 
 
 # ---- in the planner

@@ -9,7 +9,7 @@ It is off until `applying.classifier: true` is set. It needs Ollama 0.40.9 or la
 
 1. **Rules first.** Name, contact, saved approvals, the legal rules and `meaning.py` run as before. Only a *required* question that none of them
    can answer goes further. Essays, repeated boxes and optional questions never do.
-2. **The bank gives a shortlist.** `question_bank.tsv` holds 1,807 made-up questions with their meaning. A private file, `data/classifier/bank.tsv`,
+2. **The bank gives a shortlist.** `question_bank.tsv` holds 1,872 made-up questions with their meaning. A private file, `data/classifier/bank.tsv`,
    adds about 2,700 real wordings. The 20 meanings whose questions share the most words with this one are the shortlist (`understand.py`).
    An everyday question that is in the bank word for word needs no model.
 3. **A small decision model picks.** `d3:4b` runs on this computer. It gets the question, the company name, the field type, up to 8 choices, and the
@@ -17,16 +17,39 @@ It is off until `applying.classifier: true` is set. It needs Ollama 0.40.9 or la
    about the owner. It is asked twice, the second time with the list turned round, and both have to agree.
 4. **Code can overrule it.** Every meaning that can lead to an answer has words that must be there and words that may not. "Sponsorship now or
    later" needs a word for later. "Renounced", "federal government" or "subsidiary" rule out the nearby everyday meaning.
-5. **Setup answers.** `resolve.py` turns the meaning into the answer the owner gave in setup, for exactly this field. No fact, no answer.
-6. **Otherwise the owner is asked**, as before. The check before Submit still runs.
+5. **Setup answers.** `resolve.py` turns the meaning into the answer the owner gave in setup, for exactly this field. No fact, no answer. For places and
+   the right to work the model only names the topic; `reading.py` reads from the words which question it is and compares places with the address in setup.
+6. **Written-out choices.** When setup says yes or no but the choices are sentences, the model labels every choice as yes, no, more than that, or
+   something else, without being told which one is wanted. The script then takes the one that matches. Not for places, where the script is better.
+7. **What would "Yes" claim?** Before a legal answer is given, the model is asked whether "Yes" states exactly this, or the opposite, something about
+   someone else, a limit or a past event, or two facts. Under 0.7 the owner is asked, and under 0.9 when the question has a word that questions of its kind
+   never have in the bank ("a U.S. citizen *and at least 18*"). It can only stop an answer (`claims_that`).
+8. **Otherwise the owner is asked**, as before. The check before Submit still runs.
 
 Limits: average likelihood at least 0.5, and 0.7 for a legal question (`SURE`, `SURE_LEGAL`). Near-twins such as "sponsorship now" and "sponsorship
 later" share their votes (`FAMILIES`), but then setup must give the same answer for each of them. The input is about 750 tokens, well under the
 4,000 the owner asked for. One question takes about half a second.
 
-The list of 141 meanings is in `intents.py`. 20 of them are never answered (essays, "how many years of...", follow-ups, whatever is unclear).
+The list of 146 meanings is in `intents.py`. 20 of them are never answered (essays, "how many years of...", follow-ups, whatever is unclear).
 
-## Results on companies it had never seen
+## The honest measure (third exam)
+
+The two exams below left out questions that the answer script was too careful for, so their 90% and 91% are flattering. Since phase 3.4 a made-up
+applicant with complete setup is used, with an answer key written without seeing the program's answers. "Right" is counted over **every** required question the applicant's facts settle.
+
+The third exam, 448 required questions from companies no rule was written from, was run on two frozen versions:
+
+| | Before phase 3.4 | After its rules |
+|---|---|---|
+| The two practice sets, 587 settled questions (the rules were written from their misses) | 52% | 86% |
+| **Third exam: right** | 141 of 264 (53%) | **196 of 264 (74%)** |
+| **Third exam: answers given that weren't right** | 13 of 154 (8.4%) | **17 of 213 (8.0%)** |
+| of those, legal | 1 | 2 |
+
+So the rules gained 33 points in practice and 21 on unseen companies: about a third of the gain was fitted to the practice questions, as the owner suspected, and the rules did not make the answers safer. **95% is not reached.**
+The fourth exam, a sealed set of 550 questions from 51 companies, has not been opened.
+
+## The first two exams
 
 | | First exam | Second exam |
 |---|---|---|
@@ -99,8 +122,31 @@ raising the likelihood of what was left after a word check removed options. A qu
 the record of real attempts, and removed; the 30 real ones stayed. Some of their suggested answers may have been lost. Nothing was approved or sent.
 A replay must never call `approvals.propose`.
 
+**8. Rules or strategy?** (phase 3.4) Most misses were questions the model had understood and the script didn't dare to answer, so rules were added until the
+practice sets reached 84 to 88%. The owner suspected that this only covered edge cases. Three checks said the owner was partly right: the third exam (above); a
+count, in which 27 of the 101 new lines that led to an answer were used by only one or two companies; and an independent review by a subagent, which broke several legal
+answers with invented wordings. The shared cause: the script found the topic and then assumed the usual question. "Have you ever been denied work authorization?" got "Yes".
+
+What was tried instead, and what came out:
+
+| Idea | Result | |
+|---|---|---|
+| Ask the model what "Yes" would claim, legal questions | 64 traps written for it: answered 37, then 6. 173 of 180 right practice answers kept | built in |
+| The same on 90 traps and 90 normal questions by a subagent that didn't know the check | traps answered 51, then 19, most of those truthfully; normal ones 78, then 74 | |
+| The same for everyday questions | stopped 1 of 16 wrong answers | dropped |
+| Only words the bank knows for that topic | stops most traps, but also 14 to 20% of the right answers | used only to raise the limit |
+| Model labels written-out choices | 5 more right, none wrong, where the script found nothing; bad for places | built in, not for places |
+| Drop the word checks and let the claim check decide | right for sponsorship, but wrong "No" answers about government work and past employers | dropped |
+
+**What is left** on wrong everyday answers: the topic is right but the form isn't ("please enter a number", "MM/DD/YYYY", a job in January). Dates are now written the way the box asks, and the rest is asked.
+
+**Which questions setup can't answer.** Of 595 such questions in the three sets, 52% are about experience with something or years of it and 23% are essays. On the owner's own job list it is different: of 1,812
+different required questions 86% ask for ordinary facts, 6% are about experience and 5% are essays.
+
 ## Improving it
 
-- **More facts.** 15 optional setup questions were added (`jobagent setup`): job title, year of study, languages, test score and others.
+- **Don't write a rule for one wording.** First ask whether a check for the whole kind would do, and measure it on companies the change wasn't made from.
+
+- **More facts.** "Never laid off", "never worked for a government contractor", friends at the company, other countries and remote work have their own setup questions. 15 optional ones were added (`jobagent setup`): job title, year of study, languages, test score and others.
 - **A question it got wrong:** add a made-up wording to `question_bank.tsv`, a word check in `understand.py` and a test in `test_understand.py`.
 - **After any change to the limits, the word checks or the model,** measure on companies that were not used to make the change.

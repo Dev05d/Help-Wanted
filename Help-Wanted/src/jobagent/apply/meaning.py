@@ -620,9 +620,11 @@ def everyday(field: dict, profile: dict, row, company: str = ""):
 
 def _heard_option(options: list[str], said: str) -> str | None:
     """The applicant's own answer, or the plainest true one: these jobs are found on public job lists."""
-    for pattern in (re.escape(norm(said)) if said else r"(?!)", r"(?:\w+ )?(?:career|careers|company|corporate) (?:web ?)?(?:site|page|website)",
-                    r"(?:other )?(?:online )?job (?:site|board)s?|other job (?:site|board)", r"other"):
-        hits = [o for o in options if re.fullmatch(pattern, norm(o))]
+    site = r"(?:\w+ )?(?:career|careers|company|corporate) (?:web ?)?(?:site|page|website)(?: website)?"
+    board, other = r"(?:other )?(?:online )?job (?:site|board)s?(?: other)?", r"other"
+    own = (board, other, site) if re.search(r"\bjob (?:board|site|list)", norm(said)) else (site, board, other)
+    for pattern in (re.escape(norm(said)) if said else r"(?!)", *own):
+        hits = [o for o in options if re.fullmatch(pattern, norm(o)) or re.fullmatch(pattern, norm(re.sub(r"\([^)]*\)", " ", o)))]   # "Job Board (Indeed, ...)"
         if hits:
             return hits[0] if len(hits) == 1 else None
     return None

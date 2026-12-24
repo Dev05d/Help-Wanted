@@ -155,7 +155,7 @@ def test_three_setup_questions_are_filled_in_one_plan():
     plan = answers.plan(fields, Model(), config.profile(), {**ROW, "company": "Vega Instruments"},
                         config.ROOT / "materials/SWE.pdf")
     assert {i.field["id"]: i.value for i in plan.items} == {
-        "a": "123 Main St, Ann Arbor, Michigan 48104", "w": "No", "h": ["Company Website"]}
+        "a": "123 Main St, Ann Arbor, Michigan 48104", "w": "No", "h": ["Other"]}
     assert not (plan.ask or plan.unknown or plan.essays or plan.conflicts or prompts)
 
 
@@ -299,7 +299,7 @@ def daily(label, **kw):
     ("Please provide your date of availability.", {"kind": "text", "options": []}, "May 2027 to August 2027"),
     (REFERRED, {"kind": "text", "options": []}, "N/A"),
     ("How did you first hear about us before applying for this position?", {"options": ["LinkedIn", "Other - Job Site", "Other - Event"]}, "Other - Job Site"),
-    ("How did you hear about this job?", {"options": ["LinkedIn", "Careers Page", "Other"]}, "Careers Page"),
+    ("How did you hear about this job?", {"options": ["LinkedIn", "Careers Page", "Other"]}, "Other"),   # found on a job list, so not on their page
     ("How did you hear about this job?", {"options": ["LinkedIn", "Indeed"]}, None),
     ("What school are you currently attending?", {"kind": "text", "options": []}, STUDENT["education"][0]["school"]),
     ("Which university do you currently attend?", {"kind": "text", "options": []}, STUDENT["education"][0]["school"])])

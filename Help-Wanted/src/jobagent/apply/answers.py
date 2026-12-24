@@ -797,10 +797,22 @@ def _understood(f: dict, profile: dict, row, llm: LLM, cache: dict):
         log.info("   Meaning not clear, so it's asked: %s (%s)", label, verdict.why)
         return None
     value, *others = (resolve.answer(m, f, profile, row) for m in (verdict.meaning, *verdict.also))
+    if value is None and not any(others) and verdict.meaning not in understand.PLACES and f.get("kind") in ("radio", "select", "combobox", "buttons") and f.get("options"):
+        plain = {resolve.answer(m, {**f, "kind": "radio", "options": ["Yes", "No"]}, profile, row) for m in (verdict.meaning, *verdict.also)}
+        if len(plain) == 1 and None not in plain:   # setup says yes or no; which of the written-out choices is that?
+            if (pick := ("choice", *key[1:])) not in cache:
+                cache[pick] = understand.choice_saying(f, plain == {"Yes"}, llm)
+            value, others = cache[pick], []
     if value is None or any(o != value for o in others) or _denies_a_past_job(f, value) and _worked_there(row, profile, True) \
             or _sensitive_conflict(f, value, profile):
         log.info("   Understood as \"%s\", but setup doesn't settle it: %s", verdict.meaning, label)
         return None
+    if understand.INTENTS[verdict.meaning].legal:   # the topic is right; is it also exactly the usual question about it?
+        if (key := ("claim", *key[1:])) not in cache:
+            cache[key] = understand.claims_that(verdict.meaning, f, _job(row)[0], llm)
+        if not cache[key]:
+            log.info("   About \"%s\", but a yes might say something else, so it's asked: %s", verdict.meaning, label)
+            return None
     log.info("   Understood as \"%s\" (%s): %s", verdict.meaning, verdict.why, label)
     return value
 

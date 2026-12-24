@@ -1405,7 +1405,7 @@ experience_has		Do you have experience with Python?
 experience_has		Have you used Git before?
 experience_has		I have hands-on experience with machine learning.
 experience_has		Have you taken a course in data structures?
-experience_has		Are you a certified AWS Cloud Practitioner?
+certification		Are you a certified AWS Cloud Practitioner?
 experience_has		Familiar with Docker? (Y/N)
 experience_has		Please indicate whether you have previously worked with relational databases.
 experience_has		Ever shipped a mobile app?
@@ -1413,7 +1413,7 @@ experience_has		Do you have any exposure to circuit design?
 experience_has		Kindly confirm that you possess experience in technical writing.
 experience_has		Acme uses Kubernetes heavily. Have you worked with it?
 experience_has		Do you know how to use CAD software?
-experience_has		Do you hold a Security+ certificate?
+certification		Do you hold a Security+ certificate?
 experience_has		Have you completed coursework in operating systems?
 experience_has		Prior research experience?
 experience_has		Are you proficient in Excel?
@@ -1429,7 +1429,7 @@ experience_which		Kindly indicate which of the following disciplines you have pr
 experience_which		Technical skills (check all)
 experience_which		Which of Acme's core languages have you coded in?
 experience_which		Select your strongest programming language
-experience_which		Which certifications do you hold from this list?
+certification		Which certifications do you hold from this list?
 experience_which		Areas of hands-on experience (multi-select)
 meets_requirements		Do you meet the minimum qualifications for this role?
 meets_requirements		Do you have the required education and experience?
@@ -1805,3 +1805,68 @@ unknown		Do you consent to texts and certify you have no criminal record?
 unknown		Which languages do you speak, and are you a veteran?
 unknown		How many internships have you had, and may we contact your employer?
 unknown		School name and graduation date and GPA, all in one line
+time_zone		What time zone are you in?
+time_zone		Which timezone do you live in?
+time_zone		Are you based in the Eastern or Central time zone?
+time_zone		Please select your current time zone
+time_zone		Are you located in the Pacific time zone?
+time_zone		Can you work hours that overlap with Mountain time?
+time_zone		Your time zone
+time_zone		Are you able to work on East Coast hours (EST)?
+notice_period		What is your notice period?
+notice_period		How much notice do you have to give your current employer?
+notice_period		Notice period (in weeks)
+notice_period		How long is your notice period at your present job?
+notice_period		Please state your current notice period
+remote_ok		Are you comfortable working fully remotely?
+remote_ok		Can you work from home for this position?
+remote_ok		This is a fully remote role. Does that suit you?
+remote_ok		Are you able to work remotely on a full-time basis?
+remote_ok		Do you have a quiet home office for remote work?
+degree_has		Do you have a bachelor's degree?
+degree_has		Have you completed a master's degree?
+degree_has		Do you hold a degree in accounting or finance?
+degree_has		Do you have a law degree (JD)?
+degree_has		Do you possess a PhD in chemistry?
+degree_has		Do you have a high school diploma or GED?
+degree_has		Have you earned a bachelor's degree in engineering, math or physics?
+degree_has		Will you have a doctorate by next summer?
+shifts		Are you able to work evening shifts when needed?
+shifts		Our support team works 8 to 5 Central time. Does that schedule work for you?
+shifts		This job needs some weekend work. Are you available for it?
+commute		Are you located in Denver or Phoenix?
+commute		Are you currently based in the Seattle area?
+commute		Applicants must live in the Greater Miami area. Do you meet this requirement?
+commute		Do you live within 40 miles of our Dallas office?
+commute		Do you live in one of these metro areas: Boston, Chicago or Atlanta?
+commute		This job is based in Lisbon. Are you currently living in Lisbon?
+onsite_ok		Do you live near our Denver office and will you come in three days a week?
+onsite_ok		You live in the Seattle area and understand that we work from the office on Mondays and Thursdays.
+onsite_ok		Are you based in Boston or Austin, and able to work from the office four days a week?
+local_or_relocate		Will you need to relocate to work in our Denver office?
+local_or_relocate		I would require relocation for this job.
+country		Do you live in the United States or Mexico?
+country		Are you currently residing in Portugal?
+state		Do you live in one of these states? OH, PA, NY, NJ
+sponsor_details		If you need sponsorship, which kind would it be?
+sponsor_details		What type of visa support would you require?
+knows_employee		Do you have any friends who work here?
+knows_employee		Do you know anyone who works at Acme?
+knows_employee		Are you friends with or related to a current employee?
+remote_ok		Would you be fine with working from home every day?
+remote_ok		Are you set up to work remotely?
+remote_ok		Is remote work something you can do?
+notice_period		Do you have a notice period, and how long is it?
+notice_period		Length of notice required by your employer
+notice_period		How many weeks of notice must you give?
+certification		Do you hold an active CPA license?
+certification		Do you have a PMP certification?
+certification		Are you a registered nurse with a current license?
+certification		Please list any professional certifications you hold
+certification		Are you a CFA charterholder?
+certification		Which of these credentials do you have?
+certification		Do you hold any professional licenses or certifications?
+certification		Do you currently have a valid teaching certificate?
+certification		Please confirm that you are a certified welding inspector
+certification		Do you have a Series 7 license?
+certification		Is your real estate license active in this state?

@@ -255,7 +255,6 @@ def test_text_boxes(intent, label, want):
     ("sponsor_plain", "Do you require sponsorship?", {"who": "sponsored"}),
     # a label that turns the question round
     ("sponsor_ever", "Please confirm you will not require sponsorship", {}),
-    ("auth_us", "Are you authorized to work in the US without sponsorship?", {}),
     ("auth_us", "Are you authorized to work in the US permanently?", {}),
     ("auth_us", US, {"kind": "checkbox_single", "options": [], "profile": person(authorized_to_work_in_us=False)}),
     ("auth_without_sponsor", "Are you currently able to work without sponsorship?", {"who": "sponsored"}),
@@ -265,13 +264,11 @@ def test_text_boxes(intent, label, want):
     ("auth_us", "Are you authorized to work in Canada?", {}),
     ("sponsor_ever", "Will you require sponsorship?", {"row": ABROAD}),
     ("auth_elsewhere", "Are you authorized to work in Canada?", {}),
-    ("auth_elsewhere", "Will you need a visa to work in China?", {}),
     ("auth_us_any_employer", "Can you work for any employer in the US?", {}),
     ("us_citizen", "Are you a citizen of Canada?", {"who": "citizen"}),
     ("us_citizen", "Are you a citizen?", {"who": "citizen", "row": ABROAD}),
     ("relocate_ok", "Are you willing to relocate?", {"row": ABROAD}),
     ("onsite_ok", "Can you work on site in London?", {}),
-    ("commute", "Do you live within commuting distance of Boston?", {}),
     # nothing in setup for a non-citizen
     ("us_person", "Are you a U.S. person?", {}),
     ("export_license", "Would you need an export license?", {"said": {}}),
@@ -306,7 +303,6 @@ def test_text_boxes(intent, label, want):
     ("fulltime_ok", "Can you work full time during the school year?", {}),
     ("gpa", "Current GPA", {"kind": "text", "options": []}),
     ("gpa_minimum", "Is your GPA 3.0 or higher?", {}),
-    ("travel_ok", "Are you willing to travel 50%?", {}),
     ("studies_field", "Are you pursuing a degree in Electrical Engineering?", {}),
     ("race", "Race", {"options": ["Asian", "White"]}),
     # answered elsewhere or only by the applicant
@@ -382,3 +378,215 @@ def test_never_raises_and_choices_are_options(intent):
                         assert kind == "checkbox" and set(got) <= set(options)
                     elif isinstance(got, str) and options:
                         assert got in options
+
+
+# ---- the words decide which place or right-to-work question it is (reading.py), whatever close meaning the model named
+HOME = {"city": "Ann Arbor", "county": "Washtenaw", "state": "Michigan", "zip": "48104", "country": "United States"}
+MOVE = ["I already live near the office", "I am willing to relocate before I start", "I am not willing to relocate"]
+
+
+@pytest.mark.parametrize("label, want", [
+    ("Are you located in Denver or Phoenix?", "No"),
+    ("Are you currently based in the San Francisco Bay Area?", "No"),
+    ("Do you live in the United States or Canada?", "Yes"),
+    ("Do you live in one of these states? OH, NY, MI", "Yes"),
+    ("Do you live in one of these states? CA, OR, WA", "No"),
+    ("Are you based in Portugal?", "No"),
+    ("This job is in Reno. Are you currently living in the Reno area?", "No"),
+    ("Do you live near our Denver office and will you come in three days a week?", "No"),
+    ("Do you live near our Denver office or would you relocate?", "Yes"),
+    ("If you are not based in Seattle, are you willing to relocate?", "Yes"),
+    ("Can you work from our Boston office 3 days a week?", "Yes"),
+    ("This role is in our Boston office three days a week. Does this schedule work for you?", "Yes"),
+    ("Will you require relocation to work in our Boston office?", "Yes"),
+    ("Are you located in Ann Arbor?", "Yes"),
+    # can't be told, or two things at once
+    ("Are you located in Detroit?", None), ("Are you within 50 miles of Toledo, OH?", None), ("Are you on the East Coast?", None),
+    ("Do you live in Northern Michigan?", None), ("Can you work from our London office 3 days a week?", None),
+    ("Do you have any plans to relocate?", None), ("Are you open to relocating at your own expense?", None),
+    ("Please confirm you understand that if you are not located in Reno, you will not be considered.", None),
+    ("Are you local to Reno? Are you able to travel weekly?", None), ("Do you live near one of our stores?", None),
+])
+def test_places_named_in_a_question(label, want):
+    for meant in ("commute", "city_state", "onsite_ok", "local_or_relocate"):
+        assert ask(meant, label) == want, meant
+
+
+def test_described_choices_about_moving():
+    here, there = {**ROW, "locations": '["Ann Arbor, MI"]'}, {**ROW, "locations": '["Reno, NV"]'}
+    for label in ("Which statement fits you best? This role is on site.", "Do you live near the office for this role, or would you relocate?"):
+        assert ask("local_or_relocate", label, options=MOVE, row=there) == MOVE[1]
+        assert ask("local_or_relocate", label, options=MOVE, row=here) == MOVE[0]
+
+
+@pytest.mark.parametrize("label, want", [
+    ("What city do you live in?", "Ann Arbor"), ("Where are you based? (city, state, country)", "Ann Arbor, Michigan, United States"), ("Location", "Ann Arbor, Michigan"),
+    ("What state do you live in?", "Michigan"), ("What state will you be working in?", None), ("Which city do you plan to live in this summer?", None), ("Work location", None),
+])
+def test_open_place_questions(label, want):
+    for meant in ("city", "state", "city_state", "location_choice"):
+        assert ask(meant, label, options=[], kind="text") == want
+
+
+def test_every_listed_place_only_when_setup_says_anywhere():
+    towns = ["Reno, NV", "Boston, MA"]
+    assert ask("location_choice", "Which offices are you open to working from?", options=towns, kind="checkbox") == towns
+    assert ask("location_choice", "Which offices are you open to working from?", options=[*towns, "London"], kind="checkbox") == towns
+    assert ask("location_choice", "Which office do you prefer?", options=towns) is None
+
+
+@pytest.mark.parametrize("label, want", [
+    ("Will you now or in the future need sponsorship (e.g. H-1B)?", "No"), ("We can't sponsor visas for this role. Are you authorized to work in the U.S.?", "Yes"),
+    ("Are you authorized to work in the US without sponsorship?", "Yes"), ("Are you authorized to work in the United States or Canada?", "Yes"),
+    ("Are you authorized to work in the U.S., and will you need sponsorship later?", None), ("Do you need sponsorship to work in the U.S. or Canada?", None),
+])
+def test_the_words_say_which_right_to_work_question_it_is(label, want):
+    for meant in ("auth_us", "sponsor_ever", "auth_elsewhere"):
+        assert ask(meant, label) == want
+
+
+def test_other_countries_only_from_setup():
+    q = "Are you legally authorized to work in Germany?"
+    assert ask("auth_elsewhere", q) is None   # setup says nothing about it: never assumed
+    none = {**SAID, Q["auth_elsewhere"]: "None"}
+    assert ask("auth_elsewhere", q, said=none) == "No"
+    assert ask("auth_elsewhere", "Will you need visa sponsorship to work in Germany?", said=none) == "Yes"
+    assert ask("auth_elsewhere", q, said={**SAID, Q["auth_elsewhere"]: "Germany"}) == "Yes"
+    assert ask("auth_elsewhere", "Will you need a visa to work in China?") == "No"   # a citizen of China
+
+
+def test_friends_and_relatives_are_two_facts():
+    friends = {**SAID, Q["knows_employee"]: "No"}
+    assert ask("knows_employee", "Do you have any friends who work here?") is None
+    assert ask("knows_employee", "Do you have any friends or relatives who work here?", said=friends) == "No"
+    assert ask("knows_employee", "Do you have any friends or relatives who work here?", said={**friends, Q["knows_employee"]: "Yes"}) is None
+
+
+@pytest.mark.parametrize("intent, label, kw, want", [
+    ("languages", "Are you fluent in Dutch?", {}, "No"), ("languages", "Are you fluent in English and Dutch?", {}, "No"), ("languages", "Do you speak Cantonese?", {}, None),
+    ("languages", "Which of these do you speak?", {"options": ["English", "Dutch", "None"], "kind": "checkbox"}, ["English"]),
+    ("degree_has", "Do you have a bachelor's degree?", {}, "Yes"), ("degree_has", "Do you have a law degree (JD)?", {}, "No"),
+    ("degree_has", "Do you have a bachelor's degree in nursing?", {}, None), ("degree_has", "Do you have a bachelor's degree or equivalent experience?", {}, None),
+    ("time_zone", "What time zone are you in?", {"options": ["Pacific", "Eastern"]}, "Eastern"), ("time_zone", "Are you based in the Pacific time zone?", {}, "No"),
+    ("travel_ok", "Are you willing to travel 50%?", {}, "No"), ("travel_ok", "Are you willing to travel up to 50%?", {}, None),
+    ("noncompete", "Are you bound by any agreement that limits your work (including but not limited to a non-compete)?", {}, "No"),
+    ("worked_here", "Have you worked here before?", {"options": ["No, I am not a former employee", "Yes, as an employee", "Yes, as a contractor"]}, "No, I am not a former employee"),
+    ("sponsor_ever", "Will you now or in the future require sponsorship?", {"options": ["Yes", "No, I am a U.S. citizen"]}, None),
+    ("adult", "Answer No if you are not at least 18. Are you at least 18?", {}, None),
+])
+def test_wider_reading(intent, label, kw, want):
+    assert ask(intent, label, **kw) == want
+
+
+# ---- found on the second practice set, in made-up words
+@pytest.mark.parametrize("intent, label, kw, want", [
+    ("citizenship_country", "Do you have citizenship outside of the US? If so, please list the countries.", {"who": "citizen", "options": [], "kind": "text"}, "No"),
+    ("us_citizen", "Do you hold citizenship in a country other than the U.S.?", {"who": "citizen"}, "No"),
+    ("listed_country", "Are you a citizen of Canada, Mexico or the United States?", {"who": "citizen"}, "Yes"),
+    ("clearance_held", "What is your clearance status?", {"options": ["Active", "Expired", "I do not have clearance"]}, "I do not have clearance"),
+    ("clearance_held", "What is your clearance status?", {"options": ["Active", "Expired", "Clearance pending"]}, None),
+    ("referrer_name", "Were you referred by a team member? If so, please list their name.", {"options": [], "kind": "text"}, "No"),
+    ("referrer_name", "Name of the person who referred you", {"options": [], "kind": "text"}, "N/A"),
+    ("worked_other", "Have you ever worked at Vandelay or an associated subsidiary?", {}, "No"),
+    ("worked_other", "Have you ever worked at a subsidiary of Vandelay?", {}, None),
+    ("worked_here", "Have you worked for Example Robotics or any of its entities?", {"options": ["Yes - Example", "Yes - Sample", "No - I have never worked for Example Robotics or one of its entities listed above."]},
+     "No - I have never worked for Example Robotics or one of its entities listed above."),
+    ("citizenship_country", "Do you have citizenship outside of the US?", {"options": [], "kind": "text"}, None),   # a citizen of China
+    ("school", "Which university did you graduate from?", {"options": [], "kind": "text"}, None),
+    ("shifts", "Are you okay with the shifts (including 6 hours of mandatory overtime)?", {}, None),
+    ("deadlines", "What stage are you at with other companies?", {"options": [], "kind": "text"}, None),
+    ("local_or_relocate", "Are you based in Reno, or would you need to relocate for this job?", {"options": [], "kind": "text"}, None),
+    ("living_during", "Which city will you live in during the internship?", {"options": [], "kind": "text"}, None),
+    ("languages", "Are you a native or fluent Dutch speaker?", {}, "No"), ("languages", "Are you a native English speaker?", {}, None),
+    ("languages", "What is your level of English?", {"options": ["Basic", "Intermediate", "Fluent"]}, "Fluent"),
+    ("time_zone", "Please select your time zone", {"options": ["GMT+2: Eastern European Time (EET)", "GMT-5: Eastern Standard Time (EST)", "GMT+10: Australian Eastern Time"]}, "GMT-5: Eastern Standard Time (EST)"),
+    ("job_facts", "Do you understand the compensation for this job is $20 an hour?", {}, None),
+    ("commute", "Are you already based in New-York?", {}, "No"),
+])
+def test_second_practice_set(intent, label, kw, want):
+    assert ask(intent, label, **kw) == want
+
+
+CERTS = "Which certifications do you hold? (for example Security+; None if none)"
+
+
+@pytest.mark.parametrize("label, have, want", [
+    ("Do you hold a CPA or a similar certification?", "None", "No"), ("Do you hold a CPA or a similar certification?", "Security+", None), ("Do you have a Security+ certification?", "Security+", "Yes"),
+    ("Do you hold an active teaching license?", "None", None), ("Do you have experience with certified payroll?", "None", None), ("Are you willing to obtain a CPA?", "None", None),
+])
+def test_certifications_only_from_setup(label, have, want):
+    assert ask("certification", label, said={**SAID, CERTS: have}) == want
+
+
+def test_the_job_source_is_the_true_one():
+    from jobagent.apply import meaning
+    choices = ["LinkedIn", "Company Website", "Job Board (Indeed, ZipRecruiter)", "Other"]
+    assert meaning._heard_option(choices, "Online job board / GitHub") == choices[2]
+    assert meaning._heard_option(choices[:2] + choices[3:], "Online job board / GitHub") == "Other"
+    assert meaning._heard_option(choices, "Company website or career page") == "Company Website"
+
+
+def test_policies_asked_as_a_question(monkeypatch):
+    monkeypatch.setattr(config, "settings", lambda: {"applying": {"accept_policies": True}})
+    assert ask("policy_agree", "Have you read and agree to our privacy policy?") == "Yes"
+    assert ask("policy_agree", "Data Transfer", options=["Acknowledge/Confirm", "Decline"]) == "Acknowledge/Confirm"
+    assert ask("policy_agree", "Have you read our privacy policy and have you ever been convicted?") is None
+    assert ask("texts", "We may send you text messages about your application.", options=["Yes, I consent to text messages", "No, I do not consent to text messages"]).startswith("No")
+
+
+
+def test_a_bachelor_student_has_no_graduate_school():
+    p = person()
+    now = next(e for e in p["education"] if e.get("expected") is True)
+    now.update(degree="B.S. in Computer Science", level="bachelor")
+    assert box("school", "School (Graduate)", profile=p) is None and box("school", "School (Undergraduate)", profile=p) == now["school"]
+
+
+@pytest.mark.parametrize("intent, label, who", [
+    ("auth_us", "We do not offer visa sponsorship. Are you authorized to work in the U.S.?", "sponsored"),
+    ("auth_us", "Are you authorized to work in both the U.S. and either Canada or Mexico?", "citizen"),
+    ("listed_country", "Are you a U.S. citizen with close family in China or Russia?", "citizen"),
+    ("commute", "Do you live outside of California?", "visa"), ("state", "Do you live anywhere other than Colorado or Washington?", "visa"),
+    ("degree_has", "Will you have a master's degree by June 2028?", "visa"), ("time_zone", "Are you willing to move to the Pacific time zone?", "visa"),
+])
+def test_wordings_an_independent_review_broke(intent, label, who):
+    assert ask(intent, label, who=who) is None
+
+
+@pytest.mark.parametrize("intent, label, ask_", [
+    ("fired", "Have you ever been laid off due to downsizing?", "Have you ever been laid off from a job?"),
+    ("worked_government", "Have you ever worked for a government contractor?", "Have you ever worked for a government contractor (a company with government contracts)?"),
+])
+def test_laid_off_and_contractors_are_their_own_facts(intent, label, ask_):
+    """Never fired doesn't say never laid off: each has its own setup question (owner, 2026-12-23)."""
+    assert ask(intent, label) is None
+    assert ask(intent, label, said={**SAID, ask_: "No"}) == "No"
+    assert ask(intent, label, said={**SAID, ask_: "Yes"}) is None
+
+
+START = "When can you start the internship? (for example May 18, 2027)"
+
+
+@pytest.mark.parametrize("label, want", [
+    ("Start date (MM/DD/YYYY)", "05/18/2027"), ("Start date (DD-MM-YYYY)", "18-05-2027"), ("Start date (YYYY-MM-DD)", "2027-05-18"), ("When could you start?", "May 18, 2027"),
+])
+def test_a_date_in_the_form_the_box_wants(label, want):
+    keep = {k: v for k, v in SAID.items() if not k.startswith("When can you start the internship")}
+    assert box("start_date", label, said={**keep, START: "May 18, 2027"}) == want
+    assert want == "May 18, 2027" or box("start_date", label, said={**keep, START: "Mid May"}) is None
+
+
+@pytest.mark.parametrize("intent, label, kw", [
+    ("pay_expected", "What pay do you expect? Please give a specific number.", {"options": [], "kind": "text"}),
+    ("work_dates", "What is your weekly availability, with the times for each day?", {"options": [], "kind": "text"}),
+    ("convicted", "Have you ever been indicted for or convicted of a crime?", {}), ("essential_functions", "Can you lift 40 pounds with or without accommodation?", {}),
+    ("texts", "Should we text you or email you?", {"options": [], "kind": "text"}),
+    ("onsite_ok", "This job is on site in Reno from January 2027. Can you work from the office?", {}),
+    ("local_or_relocate", "Can you work from our Reno office?", {"options": ["Yes", "Yes, I will move at my own expense", "No"]}),
+    ("local_or_relocate", "Do you live in Reno? If not, would you relocate?", {"options": [], "kind": "text"}),
+    ("local_or_relocate", "Do you live in Czechia, or would you relocate?", {}),
+    ("relocate_ok", "Are you based in Toronto, or open to relocating there?", {}),
+])
+def test_the_topic_is_right_but_the_answer_would_not_fit(intent, label, kw):
+    said = {**SAID, meaning._PAY_ASK: "Negotiable"} if intent == "pay_expected" else None
+    assert ask(intent, label, said=said, **kw) is None

@@ -3,11 +3,12 @@ setup doesn't settle the answer for exactly this field, the result is None and t
 The label only narrows: it picks between facts setup holds, or stops the answer. It never supplies one."""
 from __future__ import annotations
 
+import json
 import re
-from datetime import date
+from datetime import date, datetime
 
 from .. import config, rules
-from . import legal, meaning
+from . import legal, meaning, reading
 from .intents import INTENTS
 from .legal import norm
 
@@ -39,16 +40,24 @@ SETUP_QUESTIONS: dict[str, str] = {
     "languages": "Which languages do you speak fluently?",
     "heard_details": "If a job source asks for more detail, what should it say?",
     "recording": "May interviews be recorded or transcribed?",
+    "auth_elsewhere": "In which other countries may you work without sponsorship? (None if only in the U.S.)",
+    "knows_employee": "Do you have friends or know anyone at the companies you apply to?",
+    "remote_ok": "Can you work remotely?",
 }
 
 UNANSWERABLE: frozenset[str] = frozenset((
     "essay unknown interest_choice follow_up experience_years experience_has experience_which meets_requirements conflict "
-    "anything_else sponsor_details applied_here event_attended signature email phone other_name_part honors employer_before shifts").split())
+    "anything_else applied_here event_attended signature email phone other_name_part honors employer_before").split())
 
 _CHOICE = {"select", "radio", "buttons", "combobox", "checkbox"}
 _TEXT = {"text", "textarea"}
 _NEG = re.compile(r"\b(not|no|never|without|unless|except|nor|neither|outside|n t|cannot|unable)\b")
 _OPEN = re.compile(r"(?:please )?(?:(?:in|for|from|to|at|by|on) )?(?:what|which|where|when|who|whom|whose|why|how|list|describe|explain|provide|specify|state|share)\b")
+_TELLS = re.compile(r"\b(?:answer|select|choose|check|mark|respond) (?:yes|no)\b")   # "answer No if you do" could mean anything
+_ADDS = re.compile(r"\b(?:but|however|except|although|only|looking|prefer\w*|unless|if|because|since|and)\b")
+_CLAIMS = set("citizen resident permanent green card visa holder student opt cpt ead tn remote local subsidiary affiliate contractor intern".split())
+_DENIES = {"not", "never", "don", "t", "none", "no", "nor"}
+_PLAIN_WORDS = "i am do will would have has been a an the to of in for at any one this that is my currently listed above below".split()
 _NOW = re.compile(r"\b(now|current|currently|today|at this time|to start)\b")
 _US_NAMED = re.compile(r"\bU\.\s?S\.(?:\s?A\.)?|\bUSA?\b|(?i:\bunited states\b)")
 _MONTHS = {m: i for i, m in enumerate("january february march april may june july august september october november december".split(), 1)}
@@ -95,13 +104,32 @@ def _span(text: str) -> tuple[float, float] | None:
     return (a[0], inf) if m[3] else a
 
 
+def _dated(said: str, q) -> str | None:
+    """A saved date the way the box wants it: "05/17/2027" where it says MM/DD/YYYY. None when it wants a form the saved one can't take."""
+    form = re.search(r"(?i)\b(mm|dd|yyyy)([/.-])(mm|dd)\2(dd|yyyy|yy)\b", q.raw)
+    if not form:
+        return said if q.kind != "date" or re.fullmatch(r"20\d\d-\d\d-\d\d", said) else None
+    for style in ("%B %d, %Y", "%b %d, %Y", "%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            day = datetime.strptime(said.strip(), style)
+        except ValueError:
+            continue
+        return day.strftime(form[2].join({"mm": "%m", "dd": "%d", "yyyy": "%Y", "yy": "%y"}[form[i].lower()] for i in (1, 3, 4)))
+    return None
+
+
 class _Q:
     """One question with the setup it may be answered from."""
 
     def __init__(self, field: dict, profile: dict, row, said: dict):
         self.field, self.p, self.row, self.said = field, profile or {}, row, said or {}
         self.raw = str(field.get("label") or "")
-        self.text = norm(meaning._IF_NEEDED.sub(" ", norm(self.raw)))
+        self.address = ((profile or {}).get("contact") or {}).get("address") or {}
+        if legal._is_us_name(self.address.get("country")) is True:   # "If you live in the U.S., ..." is about this applicant
+            self.raw = re.sub(r"(?i)^if you (?:currently )?(?:reside|live|are (?:based|located))(?: \([^)]*\))? in (?:the )?(?:United States|U\.?S\.?A?\.?),\s*", "", self.raw)
+        self.core = reading.core(self.raw)   # without examples and "if yes, please explain"
+        self.asked = norm(reading.question(self.raw))
+        self.text = norm(meaning._IF_NEEDED.sub(" ", norm(self.core)))
         self.kind = field.get("kind")
         self.options = [o for o in field.get("options") or [] if isinstance(o, str) and o]
         try:
@@ -109,7 +137,6 @@ class _Q:
         except (KeyError, IndexError, TypeError):
             self.company = ""
         self.work = self.p.get("work_authorization") or {}
-        self.address = (self.p.get("contact") or {}).get("address") or {}
         now = [e for e in self.p.get("education") or [] if e.get("expected") is True]
         self.school = now[0] if len(now) == 1 else {}
         self.level = config.degree_level(self.school) if self.school else ""
@@ -132,9 +159,12 @@ class _Q:
     def fact(self, intent: str) -> bool | None:
         return {"yes": True, "no": False}.get(norm(self.mine(intent)))
 
-    def yn(self, want, neg_ok: bool = False):
-        """Yes or no in the field's own terms. A negation in the label could turn the answer round, so it stops."""
-        if not isinstance(want, bool) or (not neg_ok and _NEG.search(self.text)) or self.text.startswith("if ") or self.raw.count("?") > 1:
+    def yn(self, want, neg_ok: bool = False, read: bool = False):
+        """Yes or no in the field's own terms. A negation in the question could turn the answer round, so it stops, and so do two
+        questions at once; `read`: reading.py has already told what they ask."""
+        if not isinstance(want, bool) or _TELLS.search(self.text):
+            return None
+        if not read and ((not neg_ok and _NEG.search(self.asked)) or self.text.startswith("if ") or reading.asks(self.raw) > 1):
             return None
         if self.kind == "checkbox_single":
             return True if want else None
@@ -144,8 +174,19 @@ class _Q:
             return "Yes" if want else "No"
         if self.kind not in _CHOICE:
             return None
-        pick = legal._yes_no(want, self.options, self.text) or (None if want else meaning._deny(self.options, self.text))
+        pick = legal._yes_no(want, self.options, self.text) or (None if want else meaning._deny(self.options, self.text)) or self._said_again(want)
         return [pick] if pick and self.kind == "checkbox" else pick
+
+    def _said_again(self, want: bool):
+        """The one "Yes, ..." or "No, ..." that only says the question again in other words ("No, I will not require sponsorship")."""
+        hits = [o for o in self.options if norm(o).split(" ")[:1] == ["yes" if want else "no"]]
+        if len(hits) != 1:
+            return None
+        tail, said = norm(hits[0]).split(" ")[1:], {w[:5] for w in self.text.split()} | {w[:5] for w in _PLAIN_WORDS}
+        if _ADDS.search(" ".join(tail)) or [w for w in tail if w in _CLAIMS and w[:5] not in said]:
+            return None
+        new = [w for w in tail if w[:5] not in said and w not in _DENIES]
+        return hits[0] if not new or (not want and set(tail) & _DENIES and len(new) <= 2) else None
 
     def put(self, value: str):
         """A saved value: the one option that is it, or the words themselves in a box."""
@@ -192,6 +233,18 @@ class _Q:
 def _right_to_work(intent: str, q: _Q):
     need = q.work.get("requires_sponsorship_now_or_future")
     auth = q.work.get("authorized_to_work_in_us")
+    if intent in reading.RIGHT_TO_WORK:   # the model says it is about the right to work; the words say which question it is
+        kind = reading.right_to_work(q.raw)
+        if kind is None:
+            return None
+        abroad, us = reading.foreign(q.core), bool(_US_NAMED.search(q.core))
+        if abroad and us:
+            return q.yn(auth) if kind == "auth_us" and auth is True and q.has("or") and not q.has("and|both") and meaning._in_us(q.row) else None   # "in the U.S. or Canada"
+        if abroad:
+            return _abroad(q, kind)
+        if kind == "auth_without_sponsor" and need is not False and not re.search(rf"\b{reading._SPONSOR}\b", q.asked):
+            return None   # "We don't sponsor visas. Are you authorized to work here?"
+        intent = kind or (intent if intent != "auth_elsewhere" else "")
     if intent == "auth_elsewhere":
         ours = [norm(c) for c in meaning._citizen_of(q.p) if legal._is_us_name(c) is False]
         named = [c for c in ours if q.has(re.escape(c))]
@@ -216,9 +269,9 @@ def _right_to_work(intent: str, q: _Q):
     if intent == "auth_us_any_employer":
         lasting = q.work.get("permanent_or_indefinite") is True or q.resident() is True
         want = False if auth is False else True if auth is True and lasting and need is False else None
-        return q.yn(want, neg_ok=q.has("without (?:any )?restrictions?") and not q.has("not|never"))
+        return q.yn(want, neg_ok=bool(re.search(r"\bwithout (?:any )?restrictions?\b", q.asked)) and len(_NEG.findall(q.asked)) == 1)
     if intent == "auth_without_sponsor":
-        if not isinstance(auth, bool) or not isinstance(need, bool) or len(_NEG.findall(q.text)) > 1 or (need and _NOW.search(q.text)
+        if not isinstance(auth, bool) or not isinstance(need, bool) or len(_NEG.findall(q.asked)) > 1 or (need and _NOW.search(q.text)
                                                                                                       and not q.has("future")):
             return None
         return q.yn(auth and not need, neg_ok=True)
@@ -244,7 +297,30 @@ def _right_to_work(intent: str, q: _Q):
         return q.yn(q.flag("Are you authorized to work under OPT"))
     if intent == "work_status":
         return _status(q)
+    if intent == "sponsor_details":   # "which kind of sponsorship would you need?"
+        return q.one(lambda n: bool(re.match(r"(?:none|not applicable|n a)\b", n))) if need is False and q.options else None
     return None
+
+
+def _abroad(q: _Q, kind: str):
+    """The right to work outside the U.S.: citizenship there, or what setup says about other countries. Never assumed."""
+    ours = [norm(c) for c in meaning._citizen_of(q.p) if legal._is_us_name(c) is False]
+    said = q.mine("auth_elsewhere")
+    others = [c for c in (norm(x) for x in re.split(r",|;| and ", said)) if c and c not in ("none", "no", "n a")]
+    may = [*ours, *others]
+    rest = q.raw
+    for c in may:
+        rest = re.sub(rf"(?i)\b{re.escape(c)}\b", " ", rest)
+    named = [c for c in dict.fromkeys(may) if q.has(re.escape(c))]
+    if named and not reading.foreign(rest):
+        can = True
+    elif not named and said and not others:
+        can = False   # setup: nowhere else
+    else:
+        return None
+    if not kind or q.has("citizen\\w*"):
+        return None
+    return q.yn(not can if kind.startswith("sponsor") else can, neg_ok=kind == "auth_without_sponsor")
 
 
 def _status(q: _Q):
@@ -270,7 +346,15 @@ def _status(q: _Q):
     return words if q.kind in _TEXT and q.has("status|citizenship") else None
 
 
+_BESIDES = r"outside|other than|another|besides|additional|dual|second|any other|in addition"
+
+
 def _citizenship(intent: str, q: _Q):
+    if q.has(_BESIDES):   # "Do you hold citizenship outside the U.S.?"
+        plain = q.has("citizen\\w*|nationality") and _US_NAMED.search(q.core) and not _OPEN.match(q.asked) and not reading.foreign(q.core)
+        return q.yn(False, read=True) if plain and q.only_us() and q.has("outside|other than|besides|in addition") and len(_NEG.findall(q.asked)) <= 1 else None
+    if intent != "export_license" and q.citizen() is True and _US_NAMED.search(q.core) and reading.foreign(q.core) and q.has("citizen\\w*") and q.has("or") and not q.has("and|with|family"):
+        return q.yn(True) if not _OPEN.match(q.asked) else None   # "a citizen of Canada, Mexico or the United States"
     if intent in ("us_citizen", "citizen_or_resident"):
         if not q.us_job():
             return None
@@ -326,8 +410,8 @@ def _history(intent: str, q: _Q):
         held = norm(q.get("Do you hold a U.S. security clearance"))
         if held in ("no", "none") and not _NEG.search(q.text):
             if q.options:
-                pick = q.one(lambda n: n in ("no", "none", "no clearance", "i do not hold a clearance", "i do not have a clearance",
-                                             "i do not hold a security clearance", "no i do not"))
+                pick = q.one(lambda n: bool(re.fullmatch(r"no|none|no i do not|(?:no )?(?:i (?:do not|don t) (?:currently )?(?:have|hold) )?(?:an? |any |no )?(?:active |current )?(?:security )?clearance", n)
+                                             and re.search(r"\bno|\bdon t", n)))
                 return pick
             return q.yn(False) if q.kind != "text" or q.has("do you|are you") else "None"
         return None if held in ("", "yes") else q.put(q.get("Do you hold a U.S. security clearance"))
@@ -339,28 +423,41 @@ def _history(intent: str, q: _Q):
     if intent in ("worked_here", "works_here_now", "worked_other"):
         return _never_worked(intent, q)
     if intent == "worked_government":
-        if q.has("family|relatives?|spouse|partner|household|political\\w*|public office"):
+        if q.has("family|relatives?") and q.has("you or") and q.flag("Does a close family member") is False and not q.has("friends?|associates?"):
+            pass   # both are answered in setup
+        elif q.has("family|relatives?|spouse|partner|household|political\\w*|public office"):
             return None
-        did = q.flag("Do you work for a government, or have you served")
-        return q.yn(False) if did is False else None
+        facts = [q.flag("Have you ever worked for a government contractor")] if q.has("contractors?|contracts?") else []
+        if not facts or q.has("contractors? or|or (?:an? |any )?(?:\\w+ )?contractors?"):   # "for the government or a government contractor"
+            facts.append(q.flag("Do you work for a government, or have you served"))
+        return q.yn(False) if set(facts) == {False} else None
     if intent == "knows_employee":
-        if not q.has("relatives?|family members?|related") or q.has("friends?|know|knows|household|acquaint\\w*|partner|refer\\w*"):
+        if q.has("refer\\w*|government|competitors?|vendors?|clients?|customers?"):
             return None
-        return q.yn(q.flag("Do you have relatives working at the company"))
+        family, friends = q.has("relatives?|relations?|family|related|spouse|household|partner"), q.has("friends?|know|knows|acquaint\\w*|personal relationships?")
+        facts = [q.flag("Do you have relatives working at the company")] * family + [q.fact("knows_employee")] * friends
+        if not facts or None in facts or (len(facts) == 2 and facts[0] != facts[1]) or (True in facts and q.has("household|partner|spouse")):
+            return None
+        return q.yn(facts[0])
     nobody = norm(q.mine("referrer_name")) in ("n a", "na", "none", "nobody", "no one")
     if intent == "referred":
         return q.yn(False) if nobody else None
     if intent == "referrer_name":
+        if nobody and re.match(r"(?:were|are|have|did) you\b", q.asked):
+            return q.yn(False)
         return "N/A" if nobody and q.kind in _TEXT else None
     if intent == "noncompete":
         bound = q.flag("Are you bound by a non-compete")
         return q.yn(bound) if bound is False or q.has("non ?compete|non ?competition") else None
     if intent == "convicted":
         did = q.flag("Have you ever been convicted")
-        if q.has("pending|charged?|charges|arrest\\w*|pled|plea|contest|deferred") or (did and q.has("felony|misdemeanor|years")):
+        if q.has("pending|charged?|charges|arrest\\w*|pled|plea|contest|deferred") or (did and q.has("felony|misdemeanor|years")) or (q.has("indict\\w*|accused|investigat\\w*")):
             return None
         return q.yn(did)
     if intent == "fired":
+        if q.has("laid off|layoffs?|downsiz\\w*"):
+            facts = [q.flag("Have you ever been laid off")] + [q.flag("Have you ever been fired")] * q.has("fired|terminat\\w*|dismiss\\w*|resign\\w*|discharged?")
+            return q.yn(False) if set(facts) == {False} else None
         did = q.flag("Have you ever been fired")
         return None if did and q.has("resign|asked|cause|years") else q.yn(did)
     if intent == "debarred":
@@ -379,8 +476,9 @@ def _never_worked(intent: str, q: _Q):
         return None
     if intent == "worked_other":
         others = [n for n in meaning.names_in(q.raw) if norm(n) not in norm(q.company)]
-        if not others or q.has("competitors?|clients?|customers?|vendors?|suppliers?|auditors?|audit|government|agency|firms?|big (?:four|4)|"
-                               "fortune|faang|parent|subsidiar\\w+|affiliates?|that|which"):
+        text = re.sub(r"\b(?:or|and) (?:(?:at|for|by|with) )?(?:an?|any|one)(?: of)?(?: its| their)?(?: \w+)? (?:subsidiar\w+|affiliates?)\b", " ", q.asked)
+        if not others or re.search(r"\b(?:subsidiar\w+|affiliates?)\b", text) or q.has("competitors?|clients?|customers?|vendors?|suppliers?|auditors?|audit|government|agency|firms?|big (?:four|4)|"
+                               "fortune|faang|owned|portfolio|parent|that|which"):
             return None
     elif q.has("competitors?|clients?|government|family|relatives?"):
         return None
@@ -402,7 +500,7 @@ def _body(intent: str, q: _Q):
             return q.one(lambda n: n in ("n a", "not applicable")) if q.options else "N/A" if q.kind in _TEXT else None
         return q.yn({"yes": True, "no": False}.get(said))
     if intent == "essential_functions":
-        return None if q.has("without (?:a |any )?(?:reasonable )?accommodations?") and not q.has("with or without") \
+        return None if q.has("lift\\w*|carry|pounds|lbs|kg|stand|climb\\w*") or q.has("without (?:a |any )?(?:reasonable )?accommodations?") and not q.has("with or without") \
             else q.yn(q.fact(intent), neg_ok=q.has("with or without") and len(_NEG.findall(q.text)) == 1)
     if intent == "accommodation":
         return q.yn(q.fact(intent))
@@ -428,9 +526,15 @@ def _who(intent: str, q: _Q):
         return None
     box = q.kind in _TEXT
     if intent == "full_name":
+        middle = str(name.get("middle") or "").strip()
+        if middle and q.has("legal|government|passport|identification|exactly|id"):
+            return f"{first} {middle} {last}" if box and first and last and not q.has("former|maiden|other|no middle") else None
         return f"{first} {last}" if box and first and last and not q.has("middle|former|maiden|other") else None
     if intent == "preferred_name":
-        return str(name.get("preferred") or first) or None if box and not q.has("last|full") else None
+        short = str(name.get("preferred") or first)
+        if box and short and last and q.has("first and last|full"):
+            return f"{short} {q.mine('preferred_last_name') or last}"
+        return short or None if box and not q.has("last|full") else None
     if intent == "preferred_last_name":
         return q.mine(intent) or None if box else None
     if intent == "other_names":
@@ -458,7 +562,8 @@ def _who(intent: str, q: _Q):
         if intent == "website" and not value and not q.has("other|additional"):
             value = links.get("github")
         if q.has("user ?name|handle|user id") and not q.has("url|link"):
-            return None
+            own = re.fullmatch(r"(?:https?://)?(?:www\.)?github\.com/([\w-]+)/?", str(links.get("github") or ""))
+            return own[1] if own and intent == "github" and not q.has("linked ?in") else None
         return str(value or "") or None
     return None
 
@@ -513,6 +618,8 @@ def _eeo(intent: str, q: _Q):
         return None
     if q.options:
         pick = legal._identity(key, value, eeo, q.options)
+        if pick is None and key == "gender_identity" and not any(re.search(r"\b(?:cis\w*|trans\w*|two spirit)\b", norm(o)) for o in q.options):
+            pick = legal._identity("gender", value, eeo, q.options)
         return [pick] if pick and q.kind == "checkbox" else pick
     return value if q.kind in _TEXT and key not in ("race", "gender_identity", "transgender") else None
 
@@ -527,6 +634,8 @@ def _study(intent: str, q: _Q):
         return None
     degree, major = str(school.get("degree") or ""), q.get("What is your major")
     if intent == "school":
+        if (q.level == "bachelor" and re.search(r"(?<!under )\bgraduate\b(?! from)|\bpost ?grad\w*", q.text)) or q.has("did you|graduated|completed|high school"):
+            return None   # another degree's school
         names = [str(n) for n in (school.get("school"), *(school.get("aliases") or [])) if n]
         if not names:
             return None
@@ -556,7 +665,7 @@ def _study(intent: str, q: _Q):
     if intent == "degree_done":
         said = q.get("What is the highest degree you have COMPLETED")
         if norm(said).startswith("high school"):
-            return q.one(lambda n: bool(re.fullmatch(r"high school(?: diploma)?(?: or (?:equivalent|ged))?", n))) if q.options else q.put(said)
+            return q.one(lambda n: bool(re.fullmatch(r"high school(?: diploma)?(?: (?:or )?(?:equivalent|ged))*", n))) if q.options else q.put(said)
         levels = meaning._levels_in(norm(said))
         return _degree(q, levels.pop(), said) if len(levels) == 1 else None
     if intent == "degree_highest":
@@ -583,9 +692,38 @@ def _study(intent: str, q: _Q):
         return q.yn(True)
     if intent == "enrolled_later":
         return _enrolled_later(q)
+    if intent == "degree_has":
+        return _has_degree(q)
     if intent == "school_credit":
         return None if q.has("understand|acknowledge|aware") else q.yn(q.fact(intent))
     return None
+
+
+_LEVEL_ASKED = {"high school": r"high school|ged|secondary school", "associate": r"associate s?(?: degree)?", "bachelor": r"bachelor\w*|undergraduate degree|b ?s|b ?a|4 year degree|four year degree",
+                "master": r"master s?|masters|mba|m ?s", "phd": r"ph ?d|doctora\w*|doctor\w*", "jd": r"j ?d|juris\w*|law degree", "md": r"m ?d|medical degree"}
+
+
+def _has_degree(q: _Q):
+    """"Do you have a bachelor's degree (in ...)?": yes only for a finished one in a named field, no when none of that level is finished."""
+    if q.has("or (?:equivalent|relevant|related|comparable) (?:\\w+ ){0,2}experience|in progress|pursuing|working towards?|enrolled|expected|will|by|and|minor|high(?:er|est)|years?"):
+        return None
+    asked = {k for k, words in _LEVEL_ASKED.items() if q.has(words)}
+    asked -= {"phd"} if asked & {"jd", "md"} else set()   # "Juris Doctor", "Doctor of Medicine"
+    done = [e for e in q.p.get("education") or [] if e.get("expected") is False]
+    levels = {config.degree_level(e) for e in done}
+    said = norm(q.get("What is the highest degree you have COMPLETED"))
+    if len(asked) != 1 or not said or not all(e.get("expected") in (True, False) for e in q.p.get("education") or []):
+        return None
+    level = asked.pop()
+    if level == "high school":
+        return q.yn(True) if said.startswith("high school") or levels else None
+    if level not in levels:
+        return q.yn(False) if said.startswith("high school") or levels else None
+    fields = re.search(r"\b(?:in|of) (?!the\b)(.+)", q.asked)
+    if not fields:
+        return q.yn(True)
+    mine = [norm(re.split(r"\b(?:in|of)\b", str(e.get("degree") or ""), maxsplit=1)[-1]) for e in done if config.degree_level(e) == level]
+    return q.yn(True) if any(m and m in fields[1] for m in mine) else None
 
 
 def _degree(q: _Q, level: str, name: str):
@@ -700,6 +838,9 @@ def _gpa(intent: str, q: _Q):
     if not m or any(float(next(x for x in n if x)) != float(scale) for n in named):
         return None
     if intent in ("gpa", "gpa_other_degree"):
+        spans = {o: [float(x) for x in re.findall(r"\d\.\d+|\b\d\b", o)] for o in q.options}
+        if q.options and (hits := [o for o, s in spans.items() if len(s) == 2 and s[0] <= float(m[1]) <= s[1]]):
+            return q.one(lambda n: n == norm(hits[0])) if len(hits) == 1 else None
         return q.put(m[1])
     need = re.findall(r"(?<![\d.])([0-4]\.\d+)(?![\d.])(?!\s*(?:point )?scale)", re.sub(r"(out of|scale of) [\d.]+", " ", q.raw.lower()))
     words = set(re.sub(r"\d+", " ", q.text).split())
@@ -715,6 +856,16 @@ def _time(intent: str, q: _Q):
         return _graduation_range(q)
     if intent == "dates_ok":
         span = meaning._span(q.p)
+        if q.options and span:   # "I am available May 17 to August 6", one choice per period
+            whole = {}
+            for o in q.options:
+                ends = re.findall(rf"\b({'|'.join(_MONTHS)})\b(?: \d{{1,2}})?(?: (20\d\d))?", norm(o))
+                year = next((int(y) for _, y in ends if y), None) or next((int(y) for y in re.findall(r"20\d\d", q.raw)), None)
+                if len(ends) == 2 and year:
+                    whole[o] = span[0] <= year * 12 + _MONTHS[ends[0][0]] and year * 12 + _MONTHS[ends[1][0]] <= span[1]
+            if whole and not any(norm(o).split(" ")[0] == "yes" for o in q.options):
+                hits = [o for o, fits in whole.items() if fits]
+                return (hits if q.kind == "checkbox" else hits[0]) if len(hits) == 1 else None
         low = re.sub(r"[–—]", "-", q.raw.lower())
         phrase = rf"(?:{_M})\b(?: 20\d\d)? *(?:-|to|through|until) *(?:{_M})\b,? *20\d\d"
         found = re.findall(phrase, low)
@@ -739,17 +890,32 @@ def _time(intent: str, q: _Q):
             return None
         can = q.fact(intent)
         return q.yn(True) if can else None
+    if intent == "shifts":
+        if re.search(r"(?i)\bmandatory\b|\b\d+ hours\b", q.raw) or q.has("lift\\w*|pounds|lbs|stand\\w*|physical\\w*|outdoors?|heights?|climb\\w*|noise|weather|on ?call|mandatory|\\d+ hours"):
+            return None
+        return q.yn(q.flag("Can you work flexible hours or shifts")) if q.has("shifts?|weekends?|evenings?|nights?|overtime|holidays?|hours|schedule|time ?zones?|monday") else None
+    if intent == "notice_period":
+        said = q.get("What is your notice period")
+        if norm(said) in ("none", "no", "0", "n a", "immediate", "immediately") and q.options:
+            return q.one(lambda n: bool(re.fullmatch(r"(?:available )?immediate(?:ly)?(?: joiner| start)?|none|no notice(?: period)?|0(?: days| weeks)?|not applicable|n a", n)))
+        return q.put(said)
+    if intent == "time_zone":
+        return _time_zone(q)
     if intent == "hours":
-        return q.put(q.mine(intent))
+        return q.put(q.mine(intent) or ("40" if q.fact("fulltime_ok") else ""))
     if intent == "start_date":
         if q.has("graduat\\w+|full time (?:job|role|position)"):
             return None
         said = q.get("When can you start the internship")
-        return said if q.kind == "date" and re.fullmatch(r"20\d\d-\d\d-\d\d", said) else q.put(said)
+        said = _dated(said, q)
+        return said if q.kind == "date" else q.put(said)
     if intent == "end_date":
         said = q.get("What is the latest date you could work until")
-        return said if q.kind == "date" and re.fullmatch(r"20\d\d-\d\d-\d\d", said) else q.put(said)
+        said = _dated(said, q)
+        return said if q.kind == "date" else q.put(said)
     if intent == "work_dates":
+        if q.has("weekly|each day|every day|per day|days of the week|times?|hours"):
+            return None   # the days and hours of a week, not the months
         said = str(q.p.get("availability") or "").strip()
         return said or None if q.kind in _TEXT and not q.options else None
     if intent == "season":
@@ -760,12 +926,14 @@ def _time(intent: str, q: _Q):
             return None
         year = years.pop()
         if q.options:
-            return q.one(lambda n: n in (season[0], f"{season[0]} {year}"))
+            return q.one(lambda n: n == season[0] or n.startswith(f"{season[0]} {year}"))
         return q.put(f"{season[0].title()} {year}")
     if intent == "fulltime_after":
         return q.put(q.get("When could you start full-time work after graduating"))
     if intent == "deadlines":
         said = q.get("Do you have other offers or deadlines")
+        if _OPEN.match(q.asked):
+            return None   # "What stage are you at with other companies?"
         if norm(said) in ("no", "none"):
             return q.yn(False) if q.options or q.kind == "checkbox_single" else said if q.kind in _TEXT else None
         return None
@@ -779,38 +947,176 @@ def _time(intent: str, q: _Q):
     return None
 
 
+def _time_zone(q: _Q):
+    mine, named = reading.time_zone(q.address), reading.zones_in(q.asked)
+    if q.has("hours|overlap|shifts?|align|support|work in|working in"):
+        return q.yn(q.flag("Can you work flexible hours or shifts"))
+    if not mine or q.has("will|during|office|company|willing|move|moving|relocat\\w*|open to|outside|other than"):
+        return None
+    if named and not _OPEN.match(q.asked):
+        return q.yn(mine in named)
+    if q.options:
+        return q.one(lambda n: reading.zones_in(n) == {mine})
+    return f"{mine.title()} Time ({mine[0].upper()}T)" if q.kind in _TEXT or q.kind == "combobox" else None
+
+
+# ---- places: the model says it is about a place, reading.py says what exactly ---------------------------------------------
+def _stance(option: str) -> str:
+    """What a described choice says: "local", "will" (move), "away", "no", or "" for a plain yes, no or a place."""
+    n = norm(option)
+    move = re.search(r"\b(?:relocat\w*|move|moving)\b", n)
+    if re.search(r"\b(?:not|unable|cannot|can t|never|don t want)\b(?: \w+){0,4} (?:willing|open|able|relocat\w*|move|moving|be on ?site|work)\b|\bremote\b", n):
+        return "no"
+    if move:
+        return "will"
+    if re.search(r"\b(?:not|don t|outside)\b(?: \w+){0,3} (?:local|live|located|based|reside|in|of)\b", n):
+        return "away"
+    return "local" if re.search(r"\b(?:i|already|currently|am)\b(?: \w+){0,3} (?:live|local|located|based|reside|in the|within)\b|\bwithin commut\w+", n) else ""
+
+
+def _somewhere(q: _Q) -> bool | None:
+    """Does the applicant live where the question means: at the places it names, else where the job is."""
+    text = reading.place_text(q.raw)
+    if not any(reading._named(text)) and not reading.foreign(text) and not _US_NAMED.search(text):
+        if not q.has("job|role|position|locations?|offices?|hubs?|here|local|on ?site"):
+            return None
+        try:
+            text = "; ".join(json.loads(q.row["locations"] or "[]")) + " area"
+        except (KeyError, IndexError, TypeError, ValueError):
+            return None
+    return reading.lives(text, q.address)
+
+
+def _place(intent: str, q: _Q):
+    move = {"yes": True, "no": False}.get(norm((q.p.get("defaults") or {}).get("willing_to_relocate")))
+    office = q.flag("Can you work on site or in the office")
+    if q.kind == "checkbox_single" or reading.asks(q.raw) > 1 and not re.search(r"\?\s*(?:if not|or)\b", q.core.lower()) or q.has("own expense|at your|without (?:any )?relocation") \
+            or any(re.search(r"\bown expense\b", norm(o)) for o in q.options) or re.search(rf"(?i)\b(?:{_M})\b\.?,? *(?:of )?20\d\d", q.raw) \
+            or (not q.options and reading.asks(q.raw) > 1):
+        return None   # also "from January 2027, on site": the dates would go unread
+    here = _somewhere(q)
+    stance = {o: _stance(o) for o in q.options}
+    if set(stance.values()) & {"will", "away"}:   # "I live there", "I would move", "neither"
+        order = ["local"] if here is True else ["will", *(["away"] if "will" not in stance.values() else [])] if here is False and move is True else ["no"] if here is False and move is False else []
+        for want in order:
+            hits = [o for o, s in stance.items() if s == want]
+            if len(hits) == 1:
+                return hits if q.kind == "checkbox" else hits[0]
+        if here is None or not {"yes", "no"} <= {norm(o) for o in q.options}:
+            return None
+    ask = reading.place_ask(q.raw)
+    if not ask and not q.options and not _OPEN.match(q.asked) and reading._MUST_MOVE.search(q.asked):
+        return None   # "Are you based there, or would you need to relocate?", in a box
+    if _OPEN.match(q.asked) or not ask:
+        return _which_place(intent, q, move)
+    if q.options and not any(norm(o).split(" ")[0] in ("yes", "no") for o in q.options):
+        return _which_place(intent, q, move)
+    if ask in ("live", "live_or_move") and q.options and (mine := legal._address({**q.field, "options": q.options}, q.p, "state")):
+        return [mine] if q.kind == "checkbox" else mine   # "one of these states?", with the states as choices
+    if ask == "live":
+        return q.yn(here if here is not True or not re.search(r"\band (?!or\b)(?:\w+ )?(?:available|willing|able|can|will|understand)", q.asked) else None, read=True)
+    if ask == "live_and_office":
+        return q.yn(False if here is False else True if here and office else None, read=True)
+    if ask == "live_or_move" and here is not True and reading.foreign(where := reading.place_text(q.raw)) and not any(reading._named(where)):
+        return None   # moving abroad isn't what setup's "yes" is about
+    if ask == "live_or_move":
+        return q.yn(True if here or move else False if here is False and move is False else None, read=True)
+    text = reading.place_text(q.raw)
+    towns = any(reading._named(text))
+    if reading.foreign(text) and not towns and not _US_NAMED.search(text) and ask == "office":
+        return q.yn(False if norm(q.mine("auth_elsewhere")) in ("none", "no") and q.only_us() else None, read=True)   # may not work there
+    if (reading.foreign(text) and not (towns and q.has("or"))) or not (towns or meaning._in_us(q.row)):
+        return None   # outside the U.S.
+    if ask == "must_move":
+        return q.yn(True if here is False and move else False if here else None, read=True)
+    if ask == "move":
+        return q.yn(move, read=True) if move is not None else None
+    return q.yn(office if office is False or here or move else None, read=True)
+
+
+_ANYWHERE = re.compile(r"\b(?:any ?where|any(?: location| office)?|all(?: locations)?|everywhere)\b")
+
+
+def _which_place(intent: str, q: _Q, move: bool | None):
+    """An open question: where the applicant lives, in the parts it asks for, or which of the listed places suit."""
+    a = q.address
+    get = lambda k: str(a.get(k) or "").strip()  # noqa: E731
+    lives = reading._LIVE.search(q.asked) and not reading._LATER.search(q.asked)
+    if q.options:
+        usable = [o for o in q.options if any(reading._named(o)) and not reading.foreign(o)]
+        none = [o for o in q.options if re.fullmatch(r"none(?: of (?:the above|these|them))?|other|not applicable|n a", norm(o))]
+        if usable and q.has("which|select|following") and lives and len(usable) + len(none) + sum(map(reading.foreign, q.options)) == len(q.options) \
+                and not all(legal._state_names(o)[1] for o in usable):
+            near = {o: reading.lives(f"{o} area" if q.has("miles?|near|commut\\w*|area") else o, a) for o in usable}
+            hits = [o for o, v in near.items() if v] or (none if all(v is False for v in near.values()) else [])
+            return (hits if q.kind == "checkbox" else hits[0]) if len(hits) == 1 else None
+        open_to = _ANYWHERE.search(norm(q.get("Which locations are you open to")))
+        if not lives and open_to and move and intent in ("location_choice", "onsite_ok", "local_or_relocate", "relocate_ok"):
+            if q.kind == "checkbox" and q.has("open to|willing|would you|able to"):
+                return usable if usable and len(usable) + len(none) + sum(map(reading.foreign, q.options)) == len(q.options) else None
+            return q.one(lambda n: bool(re.fullmatch(r"(?:i have )?no preference|any(?: location| office| of (?:the above|these))?|open to (?:any|all)(?: locations?| offices?)?|either|flexible", n)))
+    elif intent == "location_choice" and not lives and (reading._LATER.search(q.asked) or len(q.text.split()) > 3 or q.has("prefer\\w*")):
+        said = q.get("Which locations are you open to")
+        return said or None if q.kind in _TEXT and not reading._LATER.search(q.asked) and q.has("which|prefer\\w*|open to|willing|interested|choice|consider") and not q.has("current\\w*") else None
+    if intent == "in_us" and _US_NAMED.search(q.core) and not reading.foreign(q.core) and not _OPEN.match(q.asked):
+        us = legal._is_us_name(get("country")) if get("country") else None
+        return q.yn(us) if us is True or (us is False and not q.has("will|during")) else None
+    if intent == "location_choice" and q.options and not lives or reading._LATER.search(q.asked) or q.has("will|intend|plan\\w*|anticipat\\w*|prefer\\w*|birth|school|university|emergency|previous|"
+            "citizen\\w*|origin|e ?mail|ip|open to|apply\\w*|employer|company|how long") or (q.has("work\\w*|job|office|role|position") and not lives and not q.has("current work\\w* location")):
+        return None
+    if (reading._US.search(q.core) and q.has("outside")) or q.has("time ?zones?"):
+        return None
+    city, state, country, code = q.has("city|cities|town|municipality"), q.has("states?|provinces?"), q.has("countr\\w+"), q.has("zip(?: ?code)?|postal|postcode")
+    if not (city or state or country or code):
+        if not (lives or q.has("location|where|based|located")):
+            return None
+        names = [norm(o) for o in q.options]
+        country = any(legal._is_us_name(n) is True for n in names)
+        state = not country and sum(bool(legal._state_names(n)[1]) for n in names) >= 5
+        if not (country or state):
+            city = state = True
+    if q.options:
+        if country and not (city or state or code):
+            us = legal._is_us_name(get("country")) is True
+            return q.one(lambda n: n == norm(get("country")) or (us and legal._is_us_name(re.sub(r"\s*\+?\s*1$", "", n)) is True))
+        key = "zip code" if code and not (city or state) else "current location" if city and state else "city" if city else "state" if state and not country and not code else ""
+        pick = legal._address({**q.field, "options": q.options}, q.p, key) if key else None
+        return [pick] if pick and q.kind == "checkbox" else pick
+    if q.kind not in _TEXT and not (q.kind == "combobox" or (q.kind == "number" and code and not city)):
+        return None
+    parts = [get(k) for k, wanted in (("city", city), ("state", state), ("country", country)) if wanted]
+    if not all(parts) or (code and not get("zip")):
+        return None
+    return " ".join(x for x in (", ".join(parts), get("zip") if code else "") if x) or None
+
+
 def _place_and_job(intent: str, q: _Q):
-    if intent in ("onsite_ok", "relocate_ok", "local_or_relocate", "travel_ok", "transport", "drivers_license", "commute"):
+    if intent in ("travel_ok", "transport", "drivers_license"):
         if not meaning._in_us(q.row) or rules._NON_US.search(q.raw) or rules._NON_US_CITY.search(q.raw):
             return None
-        relocate = {"yes": True, "no": False}.get(norm((q.p.get("defaults") or {}).get("willing_to_relocate")))
-        if intent == "onsite_ok":
-            return q.yn(q.flag("Can you work on site or in the office"))
-        if intent == "relocate_ok":
-            return None if q.has("own expense|at your|assistance") else q.yn(relocate)
-        if intent == "local_or_relocate":
-            return q.yn(True) if relocate else None
         if intent == "travel_ok":
             most = re.search(r"\d+", q.get("How much travel would you accept"))
-            if any(not most or int(n) > int(most[0]) for n in re.findall(r"(\d+) ?(?:%|percent)", q.raw.lower())):
+            asked = [int(n) for n in re.findall(r"(\d+) ?(?:%|percent)", q.raw.lower())]
+            if q.has("international\\w*|abroad|overseas|passport|own (?:car|vehicle)|weeks?|nights?") or (asked and not most):
                 return None
+            if asked and max(asked) > int(most[0]):
+                return q.yn(False) if min(asked) > int(most[0]) and not q.has("up to") else None
             return q.yn(q.flag("Are you willing to travel"))
         if intent == "transport":
             return q.yn(q.flag("Do you have reliable transportation"))
-        if intent == "drivers_license":
-            return None if q.has("commercial|cdl|clean|record") else q.yn(q.flag("Do you have a valid driver"))
-        city, state = norm(q.address.get("city")), legal._state_names(str(q.address.get("state") or ""))
-        other = [c for c in re.findall(r", *([A-Z]{2})\b", q.raw) if c != state[1]]
-        if not city or not q.has(re.escape(city)) or other or q.has("or|relocat\\w+"):
-            return None
-        return q.yn(True)
-    if intent == "location_choice":
-        return q.get("Which locations are you open to") or None if q.kind in _TEXT and not q.options else None
+        return None if q.has("commercial|cdl|clean|record|vehicle|car|insurance|insured|own") else q.yn(q.flag("Do you have a valid driver"))
+    if intent == "remote_ok":
+        return None if q.has("from (?:outside|abroad)|countr\\w+|only") else q.yn(q.fact(intent))
     if intent == "living_during":
-        return q.mine(intent) or None if q.kind in _TEXT and not q.options else None
+        said = q.mine(intent)
+        if q.has("city|state|town|province|country") and not any(reading._named(said)):
+            return None   # "near the job" names no city
+        return said or None if q.kind in _TEXT and not q.options else None
     if intent == "pay_expected":
         said = q.get(meaning._PAY_ASK)
-        if not said or len(said) > 60 or q.options or q.has("current|previous|last|minimum") or q.kind not in (*_TEXT, "number"):
+        if not re.search(r"\d", said) and re.search(r"(?i)\b(?:numeric\w*|numbers?|figures?|exact|specific|digits?|not (?:say|write|enter|put|use|accept\w*))\b", q.raw):
+            return None   # "please enter a number"
+        if not said or len(said) > 60 or q.options or q.has("current(?! (?:salary |pay |compensation )?expect\\w*)|previous|last|minimum") or q.kind not in (*_TEXT, "number"):
             return None
         if number := re.fullmatch(r"\$?([\d,]+)(?:\.\d+)?", said):
             amount = int(number[1].replace(",", "") or 0)
@@ -827,6 +1133,8 @@ def _place_and_job(intent: str, q: _Q):
             return q.put(last) if not q.has("current") or none_now or norm(now) == norm(last) else None
         return q.put(now)
     if intent == "title_now":
+        if q.has("current|present") and not q.has("recent|last|latest|previous") and norm(q.get("Who is your current employer")) in ("n a", "na", "none"):
+            return "N/A" if q.kind in _TEXT else None
         return q.put(q.mine(intent))
     if intent == "contact_employer":
         return None if q.has("references?") else q.yn(q.fact(intent))
@@ -834,7 +1142,7 @@ def _place_and_job(intent: str, q: _Q):
         said = q.mine(intent)
         if not re.fullmatch(r"\d{1,2}", said):
             return None
-        if q.has("have you (?:ever )?(?:had|completed|done|held)") and not q.has("how many|number") and not re.search(r"\d", q.text):
+        if q.has("have you (?:ever )?(?:had|completed|done|held)|do you have (?:any )?(?:prior|previous|past)") and not q.has("how many|number") and not re.search(r"\d", q.text):
             return q.yn(int(said) > 0)
         return q.put(said)
     if intent == "languages":
@@ -850,9 +1158,50 @@ def _place_and_job(intent: str, q: _Q):
     return None
 
 
+def _certified(intent: str, q: _Q):
+    """"Do you hold a CPA?": from the setup question about certifications. Never about experience, and no "no" once setup lists some."""
+    said = q.get("Which certifications")
+    if not said or q.has("licen[sc]\\w*|experience|years?|willing|obtain|clearance|driving|degree|skills?|training|able to|eligible|study\\w*|pursuing"):
+        return None
+    if norm(said) in ("none", "no", "n a"):
+        if not q.options or any(norm(o).split(" ")[0] in ("yes", "no") for o in q.options):
+            return "None" if not q.options and _OPEN.match(q.asked) else q.yn(False)
+        return q.one(lambda n: bool(re.fullmatch(r"none(?: of (?:the above|these|them))?|n a|not applicable", n)))
+    mine = [norm(x) for x in re.split(r"[,;]", said) if norm(x)]
+    return q.yn(True) if any(re.search(rf"(?<!\w){re.escape(m)}(?!\w)", q.text) for m in mine) and not q.has("and") else None
+
+
+_TONGUES = ("english spanish french german portuguese italian dutch russian ukrainian polish arabic hebrew hindi urdu bengali punjabi tamil telugu mandarin cantonese chinese japanese korean "
+            "vietnamese thai tagalog indonesian malay turkish persian farsi greek swedish norwegian danish finnish czech hungarian romanian swahili").split()
+
+
 def _languages(q: _Q):
     said = q.mine("languages")
     fluent = [norm(x) for x in re.split(r"[,;]| and ", said) if norm(x)]
+    also = {t for t in _TONGUES if re.search(rf"\b{t}\b", norm(q.get("Which languages do you speak, and how well")))} - set(fluent)
+    if fluent and {"mandarin", "cantonese", "chinese"} & (set(fluent) | also):
+        also |= {"mandarin", "cantonese", "chinese"} - set(fluent)
+    if fluent and not q.has("programming|coding|sign"):
+        named = [t for t in _TONGUES if t in q.asked.split()]
+        if named and not _OPEN.match(q.asked) and not set(named) & (also | set(fluent)):
+            return q.yn(False)   # not one setup lists at all, however well it is asked for
+        if q.has("native|mother tongue|write|written"):
+            return None
+        if len(named) == 1 and named[0] in fluent and q.options and _OPEN.match(q.asked):
+            return q.one(lambda n: bool(re.fullmatch(r"(?:fully )?fluent(?: or native)?|(?:native or )?fluent", n)))
+        if q.kind == "checkbox" and q.options:
+            listed = {o: {t for t in _TONGUES if re.search(rf"\b{t}\b", norm(o))} for o in q.options}
+            listed = {o: t - {"chinese"} if len(t) > 1 else t for o, t in listed.items()}   # "Mandarin Chinese"
+            if any(len(t) > 1 or t & also for t in listed.values()):
+                return None
+            picks = [o for o, t in listed.items() if t & set(fluent)]
+            none = [o for o, t in listed.items() if not t and re.match(r"(?:none|not applicable|n a)\b", norm(o))]
+            return picks or (none if len(none) == 1 else None)
+        if named and not _OPEN.match(q.asked) and not set(named) & also:
+            have = [t in fluent for t in named]
+            if all(have) or not any(have):
+                return q.yn(have[0])
+            return q.yn(q.has("or")) if q.has("or") != q.has("and") else None
     if not fluent:
         return q.put(q.get("Which languages do you speak, and how well")) if not q.options else None
     if q.options:
@@ -880,14 +1229,15 @@ def _boxes(intent: str, q: _Q):
         if q.kind in ("checkbox", "checkbox_single") and not field.get("required"):
             return None
         if q.kind in _TEXT:
-            return "No" if field.get("required") else None
-        return legal._pick(field, False)
+            return "No" if field.get("required") and not q.has("or|prefer\\w*") else None   # "text or email?"
+        return legal._pick(field, False) or (q._said_again(False) if q.kind in _CHOICE - {"checkbox"} and not _TELLS.search(q.text) else None)
     if intent == "recording":
         return q.yn(q.fact(intent))
     if not accept:
         return None
     if intent == "policy_agree":
-        return legal.policy_agreement(field, q.p, q.said)
+        plain = re.sub(r"(?i)^have you read and (?:do you )?(?=(?:agree|accept|understand|acknowledge)\b)", "I have read and ", q.raw)
+        return legal.policy_agreement({**field, "label": re.sub(r"(?i)\bdata transfer\b", "personal data transfer", plain)}, q.p, q.said)
     if intent == "electronic_records":
         return legal.electronic_records(field, q.p)
     if intent == "calls":
@@ -905,7 +1255,7 @@ def _acknowledge(q: _Q, field: dict):
     if facts or legal.HOLD(q.raw, q.options) or legal.categories(q.raw, q.options) - {"consent"} \
             or any(p.search(t) for t in every for p in (legal._ABOUT_ME, legal._ABOUT_MINE, legal._PLEDGE)) \
             or not q.has("agree|acknowledge|understand|confirm|certify|attest|accept|aware") \
-            or q.has("background|credit|drug|compete|arbitrat\\w+|salary|deduct\\w*|fees?|sponsor\\w*|visas?|waive\\w*|did you|have you|do you (?:use|have)"):
+            or q.has("background|credit|drug|compete|arbitrat\\w+|salary|compensation|pay|deduct\\w*|fees?|sponsor\\w*|visas?|waive\\w*|did you|have you|do you (?:use|have)"):
         return None
     if q.kind == "checkbox_single":
         return True
@@ -919,20 +1269,22 @@ def _acknowledge(q: _Q, field: dict):
 
 _GROUPS = (
     (_right_to_work, "auth_us auth_us_any_employer auth_without_sponsor auth_elsewhere auth_proof sponsor_now sponsor_ever sponsor_future "
-                     "sponsor_plain opt_cpt work_status"),
+                     "sponsor_plain opt_cpt work_status sponsor_details"),
     (_citizenship, "us_citizen citizen_or_resident us_person export_license citizenship_country listed_country"),
     (_history, "clearance_held clearance_obtain clearance_applied worked_here works_here_now worked_other worked_government knows_employee "
                "referred referrer_name noncompete convicted fired debarred"),
     (_body, "adult minor_permit essential_functions accommodation screening_agree tobacco_vaccine"),
     (_who, "full_name preferred_name preferred_last_name other_names pronounce_name pronouns other_email linkedin github website"),
-    (_home, "address city city_state state zip country in_us"),
+    (_home, "address zip"),
+    (_place, "city city_state state country in_us commute local_or_relocate relocate_ok onsite_ok location_choice"),
     (_eeo, "gender race hispanic veteran disability orientation"),
     (_study, "school school_country major minor degree_now degree_and_major degree_done degree_highest graduation "
-             "study_year enrolled enrolled_later enrolled_bachelor enrolled_graduate studies_field school_credit"),
+             "study_year enrolled enrolled_later enrolled_bachelor enrolled_graduate studies_field degree_has school_credit"),
     (_gpa, "gpa gpa_other_degree gpa_scale gpa_minimum"),
-    (_time, "graduation_range start_date end_date work_dates dates_ok weeks_ok fulltime_ok hours season fulltime_after deadlines today"),
-    (_place_and_job, "onsite_ok relocate_ok commute local_or_relocate location_choice living_during travel_ok transport drivers_license "
+    (_time, "graduation_range start_date end_date work_dates dates_ok weeks_ok fulltime_ok hours season fulltime_after deadlines today shifts notice_period time_zone"),
+    (_place_and_job, "living_during travel_ok transport drivers_license remote_ok "
                      "pay_expected pay_ok employer_now title_now contact_employer internships_count languages heard heard_details"),
+    (_certified, "certification"),
     (_boxes, "policy_agree truthful other_jobs marketing texts calls recording ai_rules electronic_records job_facts"),
 )
 _HANDLERS = {name: handler for handler, names in _GROUPS for name in names.split()}

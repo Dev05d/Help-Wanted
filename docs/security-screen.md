@@ -329,6 +329,9 @@ Off by default (`applying.classifier`). How it works and what was measured: `doc
   steer the choice to another meaning on the list, which the word checks can still reject. The answer is always the one from setup.
 - **Legal questions.** Which setup answer is asked for may now be decided with a model's help, which wasn't so before. It is asked twice, needs 70%, and the words must fit. The answer is still only what
   the owner stated, and a missing one still stops the job.
-- **Known risk.** On 104 unseen companies 7 of 263 answers weren't right, none of them legal. The word checks added for those seven are tested with made-up wordings, not on new companies.
+- **A legal answer needs the right claim, not only the right topic** (phase 3.4). An independent review found invented wordings that got a false legal answer, such as being asked about a *denied* work permit. The model is now also asked
+  what a "Yes" would state, and can only stop the answer. Tested with stand-ins for the model, and measured with the real one on 154 trap questions.
+- **Known risk.** In the third exam 17 of 213 answers weren't right, 2 of them legal. That was before the check above, which hasn't been measured on unseen companies. Of the 90 independent traps about five still got an answer that setup doesn't
+  support; two of those (laid off, government contractors) are now setup questions of their own. **Turning it on for real applications isn't advised yet.**
 
 Tested in `test_understand.py` and `test_resolve.py`. Not tested on a real employer's site.

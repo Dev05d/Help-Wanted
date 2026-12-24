@@ -269,3 +269,18 @@
 - match: "^(have you used any )?(other|former) names( used)?$"
   ask: "Which former or other names have you used? (None if none)"
   answer: FILL_IN
+- match: "^(in )?(which|what) other countries (may|can) you work( in)?( without sponsorship)?$"
+  ask: "In which other countries may you work without sponsorship? (None if only in the U.S.)"
+  answer: FILL_IN
+- match: "^do you have (any )?friends (at|working at|who work at) (the|this|our) company$"
+  ask: "Do you have friends or know anyone at the companies you apply to?"
+  answer: FILL_IN
+- match: "^can you work (fully )?remotely$"
+  ask: "Can you work remotely?"
+  answer: FILL_IN
+- match: "^have you ever been laid off( from a job)?$"
+  ask: "Have you ever been laid off from a job?"
+  answer: FILL_IN
+- match: "^have you (ever )?worked for a government contractor$"
+  ask: "Have you ever worked for a government contractor (a company with government contracts)?"
+  answer: FILL_IN
