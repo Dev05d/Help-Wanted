@@ -59,7 +59,8 @@ Form fields:
 
 # Identity fields are copied from the profile, never paraphrased by the LLM.
 _IDENTITY = [
-    (r"^(legal )?first name|^given name|^first$", lambda p: p["name"]["first"]),
+    (r"^(what is |please enter )?(your )?(legal )?(first|given) (name )?(and |or )?(last|family|sur ?)( ?names?)?$", lambda p: f"{p['name']['first']} {p['name']['last']}"),
+    (r"^(legal )?first name(?! (and )?(last|family|sur))|^given name(?! (and )?(last|family|sur))|^first$", lambda p: p["name"]["first"]),
     (r"^(legal )?last name|^surname|^family name|^last$", lambda p: p["name"]["last"]),
     (r"^(what is your )?preferred (first )?name|^nickname", lambda p: p["name"].get("preferred") or p["name"]["first"]),
     (r"^(full |legal |your )?name$|^(what is )?(your )?(full legal|legal full|full|legal) name$", lambda p: f"{p['name']['first']} {p['name']['last']}"),
@@ -73,6 +74,10 @@ _IDENTITY = [
 # ... but never into a box about somebody else (owner, 2026-12-23: a relative's or referrer's name stays blank)
 _SOMEONE_ELSE = re.compile(r"\b(referr\w+|references?|relatives?|family members?|parents?|guardians?|spouse|partner|emergency|supervisors?|"
                            r"(hiring )?managers?|recruiters?|professors?|advis[eo]rs?|colleagues?|friends?|employee (who|that|you))\b")
+# a heading for a reference or another person, and the plain boxes that then are about them
+_ABOUT_OTHERS = re.compile(r"\b(?:professional |personal )?references?\b|\bemergency contacts?\b|\b(?:former |previous |current )?supervisors?\b")
+_PLAIN_BOX = re.compile(r"(?:(?:full |first |last |their |contact )?name|(?:job |current )?title|position|(?:current )?(?:company|employer|organi[sz]ation|school)(?: (?:name|organi[sz]ation|school|employer|company))*|"
+                        r"(?:mobile |cell |work )?(?:phone|telephone)(?: number)?(?: (?:x+|\d+))*|e ?mail(?: address)?|address|relation(?:ship)?(?: to (?:you|applicant|candidate))?|(?:number of )?years known|how (?:do|long have) you know(?:n)? (?:them|this person))")
 _TEXTUAL = {"text", "email", "tel", "url"}
 _LINKED = re.compile(r"\b(linkedin|linked in|github|git hub)\b")
 # "Years of experience with GitHub", "If LinkedIn, say so": about the site, not a box for the address
@@ -893,6 +898,29 @@ def drop_answered(db, llm: LLM | None = None) -> int:
     return dropped
 
 
+def about_others(fields: list[dict]) -> set:
+    """The boxes about a reference or another person: "Name", "Company" and "Phone" after "Please list two references", or around
+    "Relationship to you". Nothing about the applicant belongs there."""
+    labels, out = [norm(f.get("label")) for f in fields], set()
+    boxed = [f.get("kind") in _TEXTUAL | {"textarea"} and not f.get("options") and bool(_PLAIN_BOX.fullmatch(label)) for f, label in zip(fields, labels)]
+    for i, label in enumerate(labels):
+        kin = bool(re.fullmatch(r"relation(?:ship)?(?: to (?:you|applicant|candidate))?", label))
+        if not kin and (not _ABOUT_OTHERS.search(label) or fields[i].get("options")):
+            continue
+        j = i + 1
+        while j < len(fields) and boxed[j]:
+            out.add(fields[j]["id"])
+            j += 1
+        if not kin:
+            continue
+        out.add(fields[i]["id"])
+        j = i - 1
+        while j >= 0 and boxed[j] and (labels[j] in labels[:j] or not re.search(r"name|mail|phone", labels[j])):   # the applicant's own come first on the form
+            out.add(fields[j]["id"])
+            j -= 1
+    return out
+
+
 def is_essay(f: dict) -> bool:
     """A required question that wants the applicant's own writing, not a fact."""
     label = norm(f.get("label"))
@@ -920,10 +948,15 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
                       and meaning.answer(f, profile, row) is None]
         if out.essays:
             return out   # the applicant does this form: nothing is typed, and its other questions aren't asked
+    others = about_others(fields)
     for f in fields:
         label = f.get("label") or f["id"]
         if f["id"] in switched_off and is_empty(f):
             continue  # ticking "Current role" removes this end date
+        if f["id"] in others:   # a reference's name, company or phone: setup only knows the applicant's
+            if f.get("required"):
+                out.unknown.append(label)
+            continue
         if (item := _deterministic(f, profile, row) or entry_items.get(f["id"])) is not None:
             if item.value != "" or item.basis == "clear":
                 out.items.append(item)

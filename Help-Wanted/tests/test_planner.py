@@ -479,3 +479,32 @@ def test_a_form_with_an_essay_is_left_to_the_applicant(monkeypatch):
     assert plan.essays == [WHY] and not plan.items and not plan.ask and not approvals.pending() and not model.prompts
     approvals.approve(approvals.propose(fields[2], ROW["company"], "Intern", ROW["id"], "My own words", "none"), "My own words", "job")
     assert not _plan(fields, Model()).essays                             # written and approved: the form can go on
+
+
+@pytest.mark.parametrize("label, want", [
+    ("First Name and Last Name", "Alex Example"), ("First and Last Name", "Alex Example"), ("Legal First Name", "Alex"), ("First Name", "Alex"),
+])
+def test_both_names_asked_in_one_box(label, want):
+    p = copy.deepcopy(config.profile())
+    p["name"] = {"first": "Alex", "last": "Example"}
+    item = answers._deterministic(_f("n", "text", label), p, None)
+    assert item is not None and item.value == want
+
+
+def _ids(*labels):
+    return [_f(str(i), "text", label) for i, label in enumerate(labels)]
+
+
+@pytest.mark.parametrize("labels, others", [
+    (("Full Name", "Email", "Phone", "Please provide contact information for two references", "Full Name", "Relationship To You", "Title", "Company/Organization", "Phone (XXX-XXX-XXXX)", "Start date"), "45678"),
+    (("Name", "Email", "Phone", "Name", "Relationship", "Phone", "Why us?"), "345"),        # no heading: the second name is somebody else's
+    (("Full Name", "Email", "Phone", "Current company", "Title", "School"), ""),
+    (("Full Name", "Do you have references?", "Email"), "2"),                               # rather asked than wrong
+    (("Name", "Emergency contact", "Name", "Phone"), "23"),
+])
+def test_boxes_about_a_reference_are_never_the_applicants(labels, others):
+    fields = _ids(*labels)
+    assert answers.about_others(fields) == set(others)
+    plan = _plan(fields, Model())
+    assert not {i.field["id"] for i in plan.items} & set(others)
+    assert len(plan.unknown) >= len(others)

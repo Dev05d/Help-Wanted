@@ -335,3 +335,10 @@ Off by default (`applying.classifier`). How it works and what was measured: `doc
   support; two of those (laid off, government contractors) are now setup questions of their own. **Turning it on for real applications isn't advised yet.**
 
 Tested in `test_understand.py` and `test_resolve.py`. Not tested on a real employer's site.
+
+## 16. Boxes that got the wrong name (2026-12-24)
+
+**Fixed.** Tested in `test_planner.py`; the tests fail without the fixes. Found in a test on forms, with nothing sent.
+
+- "First Name and Last Name" in one box got only the first name. It now gets both.
+- In a block about a reference, an emergency contact or a supervisor, a plain "Full Name", "Company" or "Phone" box got the applicant's own details. Such boxes, and those around "Relationship to you", now stay blank, and a required one is asked.
