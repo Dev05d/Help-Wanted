@@ -25,6 +25,12 @@ def page(browser):
     page.close()
 
 
+@pytest.mark.parametrize("options, pick", [(["Freedonia", "USA"], "USA"), (["United States Minor Outlying Islands", "United States of America"], "United States of America"),
+                                          (["U.S.A.", "Freedonia"], "U.S.A."), (["US", "USA"], None), (["United States Minor Outlying Islands"], None)])
+def test_the_united_states_by_its_other_names(options, pick):
+    assert forms.best_option("United States", options, fuzzy=False) == pick
+
+
 @pytest.mark.parametrize("want, options", [
     ("Yes", ["Yes, but only with sponsorship", "No"]),
     ("Yes", ["Yes, I will require sponsorship", "No"]),

@@ -52,11 +52,14 @@ _OPTIONS_JS = """() => {
 
 
 # Scroll the open dropdown's list one screen further (Workday renders only the options in view). True if it moved.
-_SCROLL_OPTIONS_JS = """() => { const o = document.querySelector('[data-ja-opt]'); if (!o) return false;
+_TOP_OF_LIST_JS = """() => { const o = document.querySelector('[data-ja-opt]');
+  for (let a = o && o.parentElement; a; a = a.parentElement)
+    if (/(auto|scroll)/.test(getComputedStyle(a).overflowY) && a.scrollHeight > a.clientHeight + 2) { a.scrollTop = 0; return; } }"""
+_SCROLL_OPTIONS_JS = """(toEnd) => { const o = document.querySelector('[data-ja-opt]'); if (!o) return false;
   for (let a = o.parentElement; a; a = a.parentElement) {
     const s = getComputedStyle(a);
     if (/(auto|scroll)/.test(s.overflowY) && a.scrollHeight > a.clientHeight + 2) {
-      const before = a.scrollTop; a.scrollTop = before + Math.max(40, a.clientHeight - 30); return a.scrollTop > before; } }
+      const before = a.scrollTop; a.scrollTop = toEnd ? a.scrollHeight : before + Math.max(40, a.clientHeight - 30); return a.scrollTop > before; } }
   return false; }"""
 
 
@@ -110,6 +113,9 @@ def _conflicts(a: str, b: str) -> bool:
     return bool(wa & _NEGATION) != bool(wb & _NEGATION)
 
 
+_US_NAMES = ("united states", "united states of america", "usa", "us", "u s", "u s a")
+
+
 def best_option(want, options: list[str], fuzzy: bool = True) -> str | None:
     """The option that clearly means `want`, else None: a wrong answer goes out in the applicant's name, so never the
     first, the shortest or a merely similar one. Exact, a synonym or state code, the one "Yes, ..." / "No, ..." without
@@ -131,6 +137,8 @@ def best_option(want, options: list[str], fuzzy: bool = True) -> str | None:
         return exact[0]
     if (code := _state_alias(str(want).strip())) and (hit := next((o for o, n in pairs if n == code), None)):
         return hit
+    if w in _US_NAMES and len(us := [o for o, n in pairs if n in _US_NAMES]) == 1:
+        return us[0]
     if w in ("yes", "no"):  # a bare yes/no: only the single option that starts with it and adds no condition
         starts = [(o, n) for o, n in pairs if n.split()[:1] == [w]]
         if len(starts) == 1 and not _adds_condition(set(starts[0][1].split()[1:]), _BARE_CONDITIONS):
@@ -357,8 +365,69 @@ _RELOAD = re.compile(r"(?i)\bdegree\b|(visa|immigration) (status|type)")
 _BROWSE = re.compile(r"(?i)^(all|partial list( \([^)]*\))?|search results?( \(\d+\))?)$")
 
 
-def load_dropdown_options(page: Page, fields: list[dict], limit: int = 5000) -> None:   # one college list had 1,790
-    """Open each empty custom dropdown once to read its options. Type-ahead ones (no list until typing) stay empty."""
+_LONG = 60   # choices; in a longer list the classifier may say what to search for as well
+_MAKES_NEW = re.compile(r"(?i)^(?:create|add|use)\b.*[\"\u201c\u201d]")   # 'Create "Springfield"' isn't a choice of the list
+_NOTHING = re.compile(r"(?i)^no (?:options|results|matches|items)")
+
+
+def _offered(page: Page) -> list[str]:
+    return [t for t in visible_option_texts(page) if not _NO_OPTIONS.match(t) and not _MAKES_NEW.match(t) and not re.fullmatch(r"(?i)[-– ]*(?:please )?(?:select|choose)(?: one| an option)?[-–. ]*", t)]
+
+
+def _wordings(value: str, label: str) -> list[str]:
+    """What to type, one after the other: the answer itself, then other ways to write it."""
+    if norm(value) in ("yes", "no"):
+        return [value]
+    terms = _search_terms(value, bool(_SCHOOL_LABEL.search(label)))
+    if (state := _state_alias(value)):
+        terms.append(state)
+    if norm(value) in _US_NAMES:
+        terms += ["United States", "USA", "US"]
+    if "," in value:
+        terms.append(value.split(",")[0])   # "Springfield, Illinois"
+    return list(dict.fromkeys(t for t in terms if t.strip()))
+
+
+def _look_up(page: Page, f: dict, loc, value: str, wanted: Callable[[dict], str | None], deep: bool = False) -> list[str] | None:
+    """Setup's answer typed into the open list: the choices it finds, when they settle the question. Picks nothing and leaves no text
+    behind. None: not settled this way, the whole list has to be read."""
+    if not f.get("editable"):
+        page.keyboard.type(value.split()[0][:12], delay=60)   # jumps there; a space would pick what is highlighted
+        page.wait_for_timeout(500)
+        texts = _offered(page)
+        if page.evaluate("(id) => { const a = document.activeElement; return !!a && a.dataset.jaId !== id && a.tagName === 'INPUT' && !!a.value; }", f["id"]):
+            page.keyboard.press("Control+A")   # the list has a search box of its own: leave nothing in it
+            page.keyboard.press("Backspace")
+        same = [t for t in texts if norm(t) == norm(value)]   # only a part of the list shows: nothing but the same words counts
+        return texts if len(same) == 1 and wanted({**f, "options": texts, "typed": value, "deep": deep}) == same[0] else None
+    before, first = loc.input_value(), _offered(page)
+    school = bool(_SCHOOL_LABEL.search(f.get("label") or ""))
+    try:
+        for term in _wordings(value, f.get("label") or ""):
+            loc.fill("")
+            loc.press_sequentially(term[:60], delay=20)
+            last, empty = None, 0
+            for _ in range(14):
+                page.wait_for_timeout(200)
+                texts = _offered(page)
+                if texts and texts == last:   # the search has settled
+                    break
+                empty = empty + 1 if any(_NOTHING.match(t) for t in visible_option_texts(page)) else 0
+                if empty >= (8 if school else 3):   # a school may be searched for on the server
+                    break
+                last = texts
+            same = any(norm(t) == norm(value) for t in texts)
+            if texts and (same or texts != first) and wanted({**f, "options": texts, "typed": value, "deep": deep}) in texts:   # unchanged: it doesn't search
+                return texts
+        return None
+    finally:
+        _restore(loc, before)
+
+
+def load_dropdown_options(page: Page, fields: list[dict], wanted: Callable[[dict], str | None] | None = None, limit: int = 5000) -> None:
+    """The choices of each empty custom dropdown. With `wanted` (setup's answer to a field, answers.to_type) that answer is typed first,
+    then its other wordings; only when no choice found this way settles the question is the list read to its end.
+    Type-ahead ones (no list until typing) stay empty when nothing is found."""
     for f in fields:
         prefilled_degree = bool(f.get("value")) and _RELOAD.search(f.get("label") or "")
         if f["kind"] != "combobox" or f.get("options") or (f.get("value") and not prefilled_degree):
@@ -366,14 +435,52 @@ def load_dropdown_options(page: Page, fields: list[dict], limit: int = 5000) -> 
         loc = _loc(page, f["id"])
         try:
             loc.scroll_into_view_if_needed(timeout=3000)
+            value = wanted({**f, "options": []}) if wanted and f.get("editable") and not f.get("prompt") and not f.get("value") else None
             loc.click(timeout=3000)
-            page.wait_for_timeout(700)
-            texts = [t for t in visible_option_texts(page) if not _NO_OPTIONS.match(t)]
+            for _ in range(4 if value else 0):
+                page.wait_for_timeout(200)
+                if visible_option_texts(page):
+                    break
+            if value and not _offered(page):
+                continue   # it only lists what is typed: searched for when it is filled in, and what it suggests now isn't the whole list
+            if not value:
+                page.wait_for_timeout(700)
+            found = _look_up(page, f, loc, value, wanted) if value else None
+            if value and found is None:
+                if not visible_option_texts(page):   # looking closed it
+                    loc.click(timeout=3000)
+                page.wait_for_timeout(700)
+                page.evaluate(_TOP_OF_LIST_JS)
+                page.wait_for_timeout(200)
+            texts = _offered(page)
+            stale, deeper = 0, wanted if not value and not f.get("value") else None   # looking could clear a pre-filled box
             for _ in range(40):  # long lists render a screenful at a time (Wawa's degrees: B.S. was out of view)
-                if not page.evaluate(_SCROLL_OPTIONS_JS):
+                if found is not None:
+                    break
+                if deeper and len(texts) > _LONG:
+                    value, deeper = deeper({**f, "options": [], "deep": True}), None
+                    if value and f.get("prompt"):
+                        found = []   # Workday picks a single hit by itself: searched for when it is filled in
+                        break
+                    if value and (found := _look_up(page, f, loc, value, wanted, True)) is not None:
+                        break
+                    if value:   # from the top again: the search moved the list
+                        if not visible_option_texts(page):
+                            loc.click(timeout=3000)
+                            page.wait_for_timeout(700)
+                        page.evaluate(_TOP_OF_LIST_JS)
+                        page.wait_for_timeout(300)
+                        texts, stale = _offered(page), 0
+                if stale > 2 or not page.evaluate(_SCROLL_OPTIONS_JS, stale == 2):   # everything was there already: once to the end, in case that loads more
                     break
                 page.wait_for_timeout(250)
-                texts += [t for t in visible_option_texts(page) if not _NO_OPTIONS.match(t) and t not in texts]
+                have = set(texts)
+                fresh = [t for t in _offered(page) if t not in have]
+                texts, stale = texts + fresh, 0 if fresh else stale + 1
+            if found is not None:
+                f["options"], f["option_count"] = found, len(found)
+                log.info("   Found by typing: %s", (f.get("label") or "")[:80])
+                continue
             if _RELOAD.search(f.get("label") or "") and len(texts) >= 6:
                 # lists that don't scroll as a container: walk them by keyboard, to the end (J&J / Regeneron list
                 # hundreds of international degrees before the bachelor's ones; it stops once nothing new shows)
@@ -791,6 +898,7 @@ def _fill_prompt_once(page: Page, f: dict, value: str, strict: bool, school: boo
     except PlaywrightError:
         pass
     close_list(page)
+    log.info("   \"%s\": no choice fits %r. Offered: %s", (f.get("label") or "")[:50], value[:40], " | ".join(dict.fromkeys(t[:40] for t in seen))[:1500])
     return f"{reasons.NO_OPTION}: could not pick {value!r} (options seen: {', '.join(texts[:6]) or 'none'})"
 
 

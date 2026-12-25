@@ -86,6 +86,18 @@ def test_the_activation_email_is_used(page, monkeypatch):
     assert got.inside and got.create == 1 and asked
 
 
+def test_a_refused_first_sign_in_waits_for_the_activation_email(page, monkeypatch):
+    seen = []
+
+    def verify(page, ctx):
+        seen.append(page.evaluate("window.sent.signin"))
+        ctx.workday_verified = True
+    monkeypatch.setattr(adapters.ADAPTERS["workday"], "_verify_via_email", verify)
+    got = sign_in(page, "signin-broken", mailbox=object())
+    assert seen == [2] and got.create == 1 and got.signin == 3   # once before the account, once after, once after the email
+    assert not got.inside and "signing in to it failed" in got.error
+
+
 @pytest.mark.parametrize("how, says", [("exists", "already has an account"), ("rules", "didn't accept the new account"),
                                        ("signin-broken", "signing in to it failed")])
 def test_a_refusal_stops_the_job_and_no_password_is_tried_again(page, how, says, monkeypatch):

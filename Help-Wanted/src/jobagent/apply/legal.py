@@ -244,8 +244,8 @@ def policy_agreement(field: dict, profile: dict | None = None, said: dict | None
     label, options, kind = norm(field.get("label") or ""), list(field.get("options") or []), field.get("kind")
     every = " | ".join([label, *map(norm, options)])
     said_text = " | ".join([label, *(norm(o) for o in options if not re.search(r"\b(not|no|decline|disagree)\b", norm(o)))])
-    if not _POLICY.search(every):
-        return None
+    if not _POLICY.search(every) or not field.get("required") and _CHECKS.search(label):
+        return None   # leave to check the answers or call the references goes along only where the form requires it
     rest, facts = riders(said_text, profile, said)
     sensitive = {"authorization", "clearance", "export", "record", "secret"} - ({"export"} if facts.get("us_person") else set())
     if not all(facts.values()) or _MORE.search(rest) or _ABOUT_ME.search(rest) or _ABOUT_MINE.search(rest) or _PLEDGE.search(rest) \
@@ -331,6 +331,28 @@ def _said(field: dict, allowed: set[str], company: str, names_too: bool = False)
 # a capital letter must not hide a word that changes the question
 _LOUD = set("""us u s usa gpa ai nda sms ead cpt opt dhs itar ear citizen citizenship visa felony clearance background drug credit weekends non
 compete arbitration never convicted signature sponsorship government military relocate relocation salary not no""".split())
+
+
+# "only allow checking my info and contacts if its required": the information given, and the references named
+_CHECKS = re.compile(r"\b(?:verify|verif\w+|check|confirm|validate)\b(?: \w+){0,4} (?:information|answers|statements|application|accuracy|them)\b|\b(?:contact|call|speak (?:to|with)|reach out to|check)\b(?: \w+){0,5} references?\b")
+_LETS = re.compile(r"\b(?:authori[sz]e|allow|permit|consent|agree|permission|may we|can we)\b")
+_EVERY_CHECK = set("""i hereby certify attest declare confirm affirm acknowledge agree understand and or that the this my a an all of to in for by with is are be do does you your have has provided given submitted supplied entered
+made contained herein above information answers answer responses statements statement application resume form true accurate correct truthful complete accuracy best knowledge belief any
+authorize authorise consent allow permit permission give grant may can we us company verify verification verifying check checking validate contact contacting call speak reach out reference references listed named
+professional personal them its representatives yes no please select checking box""".split())
+
+
+def check_consent(field: dict, company: str = ""):
+    """Leave to check the information in the application or to contact the references: yes where the form requires it. None when it says
+    anything more (a background check, employers, a release from liability), and for an optional question, which stays blank."""
+    text = norm(field.get("label") or "")
+    if HOLD(field.get("label"), field.get("options") or []) or categories(field.get("label"), field.get("options") or []) - {"consent"} or re.search(r"\bany (?:company|information)\b|\binformation about\b", text):
+        return None
+    if not field.get("required") or not _CHECKS.search(text) or not _LETS.search(text) or not _said(field, _EVERY_CHECK, company) or re.search(r"\b(?:not|no|never)\b", text):
+        return None
+    if field.get("kind") in ("radio", "select", "combobox", "buttons", "checkbox") and not field.get("options"):
+        return None
+    return _pick(field, True)
 
 
 def _pick(field: dict, agree: bool):

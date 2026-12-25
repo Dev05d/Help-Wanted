@@ -339,3 +339,81 @@ def test_onsite_all_along_and_without_moving_money(label, pays, want):
     p["defaults"] = {**p["defaults"], "willing_to_relocate": "yes"}
     said = {**_said(), "Would you pay for your own housing and move if the company doesn't?": pays}
     assert ask("onsite_ok", label, profile=p, said=said) == want
+
+
+VERIFY = "I authorize Example Robotics to verify all information I have provided and to contact my references."
+
+
+@pytest.mark.parametrize("label, options, required, want", [
+    (VERIFY, [], True, True), (VERIFY, [], False, None), ("May we contact your references?", ["Yes", "No"], True, "Yes"), ("May we contact your references?", ["Yes", "No"], False, None),
+    ("I certify that my answers are true and authorize the company to verify them.", [], True, True), ("I certify that my answers are true and authorize the company to verify them.", [], False, None),
+    ("I authorize Example Robotics to verify my information and run a background check.", [], True, None), ("I authorize you to contact my references and release them from liability.", [], True, None),
+    ("I authorize Example Robotics to verify my employment and contact my references.", [], True, None), ("I authorize you to contact my references and any company at which I was employed.", [], True, None),
+    ("I authorize you to verify my information and agree that employment can be terminated at any time at will by the company.", [], True, None),
+    ("I certify I was employed by Example Robotics and authorize you to verify the information.", [], True, None), ("I authorize Example Robotics and its agents to check any information about me.", [], True, None),
+    ("I do not authorize you to contact my references.", [], True, None), ("Please list your references", [], True, None), ("May we contact your current employer?", ["Yes", "No"], True, None)])
+def test_checking_answers_and_references_only_where_required(label, options, required, want):
+    f = {"id": "1", "label": label, "kind": "combobox" if options else "checkbox_single", "options": options, "required": required, "nth": 0, "value": ""}
+    assert answers.legal.check_consent(f, "Example Robotics") == want
+
+
+@pytest.mark.parametrize("said, required, want", [("Yes", True, 0), ("Yes", False, 1), ("Only if required", True, 0), ("Only if required", False, 1), ("No", True, 1), ("", True, None)])
+@pytest.mark.parametrize("label, options", [("May we record the interview?", ["Yes", "No"]), ("Recording consent", ["I Agree", "I Do Not Agree"])])
+def test_recording_only_where_required(label, options, said, required, want):
+    setup = {**_said(), "May interviews be recorded or transcribed?": said}
+    assert ask("recording", label, options, "radio", said=setup, required=required) == (None if want is None else options[want])
+    if required and options[0] == "Yes":
+        assert ask("recording", label, (), "checkbox_single", said=setup, required=False) is None   # an optional box stays empty
+
+
+@pytest.mark.parametrize("more", ["and share the recording with third parties", "and to a background check", "and the use of your voice and image for marketing", "and release Example Robotics from all liability"])
+def test_recording_with_anything_more_is_asked(more):
+    assert ask("recording", f"Do you agree to interviews being recorded {more}?", ["Yes", "No"], "radio", said={**_said(), "May interviews be recorded or transcribed?": "Yes"}) is None
+
+
+@pytest.mark.parametrize("required, want", [(True, True), (False, None)])
+def test_a_policy_that_also_lets_them_check_needs_to_be_required(required, want):
+    f = {"id": "1", "label": "I agree to the privacy policy and the processing of my personal data to verify my information", "kind": "checkbox_single", "options": [], "required": required}
+    assert answers.legal.policy_agreement(f, person(), {}) in ((want, None) if required else (None,))
+
+
+@pytest.mark.parametrize("label, want", [
+    ("Are you comfortable working from Dayton, OH?", "Yes"), ("Location: we like to see each other often; are you willing to work in Dayton, OH? (Or another office on the posting.)", "Yes"),
+    ("Are you legally able to work in Ohio?", None), ("Are you comfortable working in Toronto, Canada?", None), ("Are you able to work from home in Ohio?", None)])
+def test_working_from_a_named_town(label, want):
+    p = person()
+    p["defaults"] = {**p["defaults"], "willing_to_relocate": "yes"}
+    assert ask("onsite_ok", label, profile=p) == want
+
+
+@pytest.mark.parametrize("label, said, want", [
+    ("Defense: some customers are government agencies; are you comfortable working on defense contracts?", "Yes", "Yes"), ("Are you comfortable working on military projects?", "No", "No"),
+    ("Are you comfortable working on defense contracts?", "", None), ("Are you willing to get a clearance for defense work?", "Yes", None), ("Are you uncomfortable working on defense projects?", "Yes", None),
+    ("Are you willing to join the military?", "Yes", None), ("Do you have experience with defense contracts?", "Yes", None)])
+def test_defense_work_as_setup_says(monkeypatch, label, said, want):
+    from jobagent.apply import meaning
+    monkeypatch.setattr(meaning, "_setup", lambda: (("Are you comfortable working on defense or military projects?", said),))
+    assert meaning._defense({"label": label, "kind": "radio", "options": ["Yes", "No"]}) == want
+
+
+def test_a_question_code_read_whole_needs_no_judge(monkeypatch):
+    p = person()
+    q = decide._Question({"label": "Can you start in 2027, are you available for the Spring and Summer semester?", "kind": "radio", "options": ["Yes", "No"]}, ROW, [])
+    q.votes = {"dates_ok": .53}
+    monkeypatch.setattr(decide.resolve.meaning, "_span", lambda profile: (2027 * 12 + 5, 2027 * 12 + 8))
+    assert decide._read_by_code(q, "No", p)
+    q.label = q.f["label"] = "Can you start in summer 2027, are you available?"
+    assert not decide._read_by_code(q, "No", p)
+    q.votes = {"opt_cpt": .9}
+    monkeypatch.setattr(decide.resolve._Q, "resident", lambda self: True)
+    assert decide._read_by_code(q, "No", p) and not decide._read_by_code(q, "Yes", p)
+    monkeypatch.setattr(decide.resolve._Q, "resident", lambda self: False)
+    assert not decide._read_by_code(q, "No", p)
+
+
+@pytest.mark.parametrize("schools, want", [(1, "B.S."), (2, None)])
+def test_the_only_school_on_the_resume_needs_no_name_on_the_page(monkeypatch, schools, want):
+    monkeypatch.setattr(answers, "structured_resume", lambda kind: {"education": [{"school": f"Quill {i}", "degree": "B.S. in Computer Science", "level": "bachelor", "end": "2099-05"} for i in range(schools)]})
+    f = {"id": "d", "label": "Education 1 — Degree", "kind": "combobox", "options": ["HS", "B.A.", "B.S.", "M.S."], "value": "", "required": True}
+    got = answers._education_by_school([f], ROW).get("d")
+    assert (got.value if got else None) == want

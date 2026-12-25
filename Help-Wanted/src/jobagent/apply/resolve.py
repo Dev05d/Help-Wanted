@@ -1761,9 +1761,13 @@ def _boxes(intent: str, q: _Q):
         if q.kind in _TEXT:
             return "No" if field.get("required") and not q.has("or|prefer\\w*") else None   # "text or email?"
         return legal._pick(field, False) or (q._said_again(False) if q.kind in _CHOICE - {"checkbox"} and not _TELLS.search(q.text) else None)
+    if intent == "recording" and (_MORE_THAN_RECORDING.search(q.text) or legal.categories(q.raw, q.options) - {"consent"}):
+        return None
     if intent == "recording":
         want, first = q.fact(intent), {o: norm(o).split(" ")[0] for o in q.options}
-        yes = [o for o, w in first.items() if w == "yes" and not _NEG.search(norm(o))]
+        if norm(q.mine(intent)) == "only if required" or want:   # "only consent to recording if its required"
+            want = bool(field.get("required"))
+        yes = [o for o, w in first.items() if (w == "yes" or re.fullmatch(r"i (?:agree|consent|accept)", norm(o))) and not _NEG.search(norm(o))]
         no = [o for o, w in first.items() if w == "no" or re.match(r"opt out|i (?:do not|don t) (?:consent|agree)|decline", norm(o))]
         if len(yes) == len(no) == 1 and len(q.options) == 2 and re.search(r"\b(?:record\w*|transcri\w*|not(?:e|es) ?tak\w*)\b", q.text) and isinstance(want, bool):
             return [(yes if want else no)[0]] if q.kind == "checkbox" else (yes if want else no)[0]   # the choices say themselves which is which
@@ -1792,6 +1796,8 @@ def _boxes(intent: str, q: _Q):
     return None if intent == "other_jobs" else _acknowledge(q, field)
 
 
+_MORE_THAN_RECORDING = re.compile(r"\b(?:shar(?:e|ed|ing)|sell|sold|third part(?:y|ies)|background|credit|drug|criminal|marketing|advertis\w*|promot\w*|publish\w*|publicity|likeness|image|voice|biometric\w*|facial|releas\w*|liab\w*|waive\w*|"
+                                  r"indemnif\w*|arbitrat\w*|non ?compete|medical|references?|employers?|train(?:ing)? (?:ai|models?|algorithms?))\b")
 _BY_NAME = re.compile(r"(?i)^\s*(?:certification\s*:\s*)?by (?:typing|entering|writing|signing|providing) (?:my|your) (?:full |legal |first and last )*name(?: (?:below|here|in this box))?,?\s+")
 _MAY_CHECK = re.compile(r"(?i)\bI (?:hereby )?authori[sz]e [\w&.' -]{1,60}? to (?:verify|check|confirm) (?:all |any |the )*information (?:that )?(?:I have |I )?(?:provided|given|submitted)(?: (?:here|above|in this application))?"
                         r"(,? and (?:to )?contact (?:any |all |the |my )*(?:provided |listed )?references(?: (?:I have )?(?:provided|listed))?)?\.")

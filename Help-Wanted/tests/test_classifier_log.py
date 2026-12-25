@@ -102,7 +102,7 @@ def test_a_form_ends_the_same_with_and_without_the_log(folder, switch, monkeypat
     """The real step: the plan stops the form either way, and only the note differs."""
     switch(setting)
     fields = [field("First Name"), field("Favourite colour")]
-    monkeypatch.setattr(runner.forms, "load_dropdown_options", lambda page, todo: None)
+    monkeypatch.setattr(runner.forms, "load_dropdown_options", lambda page, todo, wanted=None: None)
     adapter = SimpleNamespace(relevant=lambda f: True, prepare=lambda page, ctx: False, root="form")
     llm = SimpleNamespace(json_chat=lambda *a, **k: {"answers": {}})
     ctx = runner.ApplyContext(llm, config.profile(), "dry_run", None, None, folder)

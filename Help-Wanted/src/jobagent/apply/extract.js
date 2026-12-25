@@ -247,7 +247,7 @@
       const opts = Array.from(el.options).map((o) => clean(o.text)).filter((t) => t && !placeholder(t));
       // Zotec (JazzHR): the selected placeholder "-- No answer --" has a value, and "No" in it passed for an answer
       const picked = el.selectedIndex >= 0 && el.value ? clean(el.options[el.selectedIndex].text) : '';
-      fields.push({ ...base, kind: 'select', options: opts.slice(0, 400), option_count: opts.length, value: placeholder(picked) ? '' : picked });
+      fields.push({ ...base, kind: 'select', options: opts.slice(0, 5000), option_count: opts.length, value: placeholder(picked) ? '' : picked });
     } else if (el.getAttribute('data-uxi-widget-type') === 'selectinput') {
       // Workday search-and-pick prompt; selection is announced as "1 item selected, <value>"
       const box = el.closest('[data-automation-id="multiSelectContainer"]') || el.parentElement;

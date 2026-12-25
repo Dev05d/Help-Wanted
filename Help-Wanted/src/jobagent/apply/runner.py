@@ -299,7 +299,7 @@ def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: App
         if not todo:
             break
         _doing(ctx, f"Reading {len(todo)} question(s) and working out the answers")
-        forms.load_dropdown_options(page, todo)
+        forms.load_dropdown_options(page, todo, lambda f: answers.to_type(f, todo, ctx.profile, row, ctx.llm, ctx.answer_cache))   # noqa: B023  used at once
         ctx.field_options.update({(f["label"], f.get("nth", 0)): f["options"] for f in todo if f.get("options")})
         plan = answers.plan(todo, ctx.llm, ctx.profile, row, resume_pdf, ctx.answer_cache)
         _note_for_classifier(ctx, plan, todo, row)

@@ -708,6 +708,20 @@ def answer(field: dict, profile: dict, row):
     return hit
 
 
+_DEFENSE = re.compile(r"\b(?:comfortable|willing|ok|okay|open|happy)\b.{0,40}\b(?:defen[cs]e|military|dod)\b")
+_NOT_ONLY_DEFENSE = re.compile(r"\b(?:not|uncomfortable|unwilling|objection\w*|clearances?|citizen\w*|serv(?:e|ed|ing)|join\w*|enlist\w*|deploy\w*|abroad|overseas|travel|relocat\w*|experience|ever)\b")
+
+
+def _defense(field: dict):
+    """"Are you comfortable working on defense contracts?", whatever is said before it: from the setup question about that."""
+    from . import reading
+    asked = norm(reading.question(field.get("label") or ""))
+    said = norm(next((a for q, a in _setup() if q.startswith("Are you comfortable working on defense")), ""))
+    if said not in ("yes", "no") or not _DEFENSE.search(asked) or _NOT_ONLY_DEFENSE.search(asked) or reading.asks(field.get("label") or "") > 1:
+        return None
+    return legal._yes_no(said == "yes", field.get("options") or [], asked)
+
+
 def _answer(field: dict, profile: dict, row):
     simple = _on("simple_answers")
     if row is None or not (simple or enabled()):
@@ -726,6 +740,8 @@ def _answer(field: dict, profile: dict, row):
         return "setup answer: phone type", value
     if (value := _pay(field)) is not None:
         return "setup answer: pay", value
+    if (value := _defense(field)) is not None:
+        return "setup answer: defense work", value
     if (hit := everyday(field, profile, row, get("company"))) is not None:
         return f"setup answer: {hit[0]}", hit[1]
     if (hit := from_approved(field, get("company"), get("id"))) is not None:

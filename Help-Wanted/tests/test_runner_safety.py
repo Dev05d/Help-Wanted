@@ -388,7 +388,7 @@ def _plan(monkeypatch, world, **parts):
     snapshot = world.snapshot
     monkeypatch.setattr(forms, "snapshot", lambda page, root: SimpleNamespace(
         **{**vars(snapshot(page, root)), "fields": [field]}))
-    monkeypatch.setattr(forms, "load_dropdown_options", lambda page, todo: None)
+    monkeypatch.setattr(forms, "load_dropdown_options", lambda page, todo, wanted=None: None)
     monkeypatch.setattr(forms, "missing_required", lambda fields: [])
     monkeypatch.setattr(forms, "is_empty", lambda f: True)
     monkeypatch.setattr(answers, "plan", lambda *a: plan)

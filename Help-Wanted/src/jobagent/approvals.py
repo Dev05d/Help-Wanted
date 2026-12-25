@@ -131,6 +131,14 @@ def find(field: dict, company: str, job_id: str = ""):
     return value
 
 
+def same_words(field: dict, company: str, job_id: str = "") -> bool:
+    """The applicant approved an answer to these words here, whatever the choices were."""
+    label, co, job = _key(field)[0], _co(company), str(job_id or "")
+    with _locked():
+        items = _read("approved.json")
+    return any(a["key"][0] == label and (a["scope"] == "general" or a["scope"] == "company" and _co(a["company"]) == co or a["scope"] == "job" and a["job_id"] == job) for a in items)
+
+
 def _still_shown(field: dict, same_wording: list[dict]) -> str | None:
     """A draft's dropdown whose list wasn't opened, so its options are unknown: what it shows is kept when the applicant
     approved exactly that for these words. It never fills or changes anything."""

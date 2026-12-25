@@ -750,6 +750,9 @@ class Workday(Adapter):
                 return True
             if not (link := self._visible(page, "createAccountLink")):
                 return True  # still loading, perhaps: the next pass tries again, a few times at most
+            if ctx.workday_account_created and ctx.mailbox is not None and not getattr(ctx, "workday_verified", False):
+                self._verify_via_email(page, ctx)   # many sites say "wrong password" until the address is confirmed; the password isn't tried again before that
+                return True
             if ctx.workday_account_created:
                 raise Blocked("The new Workday account was made, but signing in to it failed; sign in by hand, then run this job again")
             if not ctx.create_accounts:

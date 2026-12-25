@@ -246,10 +246,21 @@ def _from_setup(q: _Question, profile: dict, known: dict, llm) -> None:
             return
     elif sure < LIKELY:
         return
+    if _read_by_code(q, value, profile):
+        return q.settle(value, f"setup: {topic}")
     judged = _judge(q, value, known, llm)
     if judged < _needed(q, value) or q.share(value) < CLEAR and judged < CLEAR_JUDGED:
         return
     q.settle(value, f"setup: {topic}")
+
+
+def _read_by_code(q: _Question, value, profile: dict) -> bool:
+    """The rule behind the answer read the whole question, so nobody has to judge it: two seasons with one the applicant isn't free in;
+    OPT or CPT for a permanent resident, who has neither."""
+    asked = resolve._Q(q.f, profile, q.row, dict(meaning._setup()))
+    if q.top == "dates_ok":
+        return resolve._both_terms(asked)
+    return q.top == "opt_cpt" and q.votes[q.top] >= .8 and _flat(value) == "no" and asked.resident() is True
 
 
 def _needed(q: _Question, value) -> float:

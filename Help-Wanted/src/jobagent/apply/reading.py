@@ -210,6 +210,9 @@ _IF_ELSEWHERE = re.compile(r"\bif you (?:are |re )?(?:currently )?(?:not|based o
 _PLANS = re.compile(r"\b(?:any|have) plans? to (?:relocate|move)\b")
 
 
+_WORK_THERE = re.compile(r"\b(?:comfortable|willing|able|open|happy|ok|okay) (?:to |with )?work(?:ing)? (?:from|in|out of|at)\b")
+
+
 def place_ask(label) -> str:
     """"live", "live_and_office", "live_or_move", "move", "must_move", "office" or "" for a yes/no question about places."""
     text = norm(core(label))
@@ -223,6 +226,8 @@ def place_ask(label) -> str:
     if _LATER.search(asked) and not _MOVE.search(asked) and not re.search(r"\b(?:do|are) you (?:currently )?(?:live|reside|based|located)\b", asked):
         return ""
     live, move = _LIVE.search(asked), _MOVE.search(asked)
+    if not live and not move and _WORK_THERE.search(asked) and any(_named(question(label))) and not re.search(r"\b(?:legal\w*|authori[sz]\w*|eligib\w*|permit\w*|remote\w*|licen[sc]\w*|visas?|sponsor\w*|home|time zone|hours)\b", asked):
+        return "office"   # "comfortable working from Springfield, IL?"
     if _MUST_MOVE.search(asked):
         return "" if live else "must_move"
     if move and (_IF_ELSEWHERE.search(asked) or live):

@@ -399,6 +399,8 @@ def _deterministic(f: dict, profile: dict, row) -> Item | None:
             return Item(f, link, "fact")
         if (site := _own_site(label, profile["links"])):
             return Item(f, site, "fact")
+    if (config.settings().get("applying") or {}).get("accept_policies") is True and (agreed := legal.check_consent(f, str(row["company"]) if row is not None else "")) is not None:
+        return Item(f, agreed, "privacy")
     opts = [o for o in f.get("options") or [] if o]
     if f["kind"] in CHOICE_KINDS and row is not None and _APPLIED_BEFORE.search(label) \
             and not re.search(r"\bif (yes|so)\b|\bwhen\b|\bwhich\b", label) \
@@ -461,6 +463,8 @@ def _education_by_school(fields: list[dict], row) -> dict[str, Item]:
              if (m := _EDU_SCHOOL.match(norm(f.get("label", "")))) and f.get("value")}
     same = lambda have, name: bool(best_option(bare(name), [bare(have)], fuzzy=False))  # noqa: E731
     shown = {i + 1: e for i, e in resume_fill.entries_shown(named, schools, "school", same).items()}
+    if not named and len(schools) == 1:   # the page doesn't show the school (yet), and there is only the one
+        shown = {1: schools[0]}
     out: dict[str, Item] = {}
     for f in fields:
         label, value = norm(f.get("label", "")), f.get("value") if isinstance(f.get("value"), str) else ""
@@ -959,6 +963,28 @@ def _settled(f: dict, profile: dict, row, llm: LLM | None = None, cache: dict | 
     if value is None and llm is not None and legal_answer_stands(f, profile, row):
         value = _understood(f, profile, row, llm, {} if cache is None else cache)
     return None if value in (None, "", []) or _sensitive_conflict(f, value, profile) else value
+
+
+def to_type(f: dict, fields: list[dict], profile: dict, row, llm: LLM | None = None, cache: dict | None = None) -> str | None:
+    """What to type into a dropdown, by the same steps as `plan`: called without the choices for the words to type, then with the choices
+    those words found ("typed"). Only a part of the list shows then, so a yes, a no, a degree or a legal answer has to be there word for word; else the
+    whole list is read. `plan` still decides the answer itself. "deep": the classifier may help."""
+    label, typed = f.get("label") or "", f.get("typed")
+    if f["id"] in about_others(fields) or approvals.same_words(f, _job(row)[0], str(row["id"])):
+        return None   # an approved answer goes with its whole list of choices
+    page = [f if x["id"] == f["id"] else x for x in fields]
+    data = structured_resume(resume_key(row))
+    item = _deterministic(f, profile, row) or {**_education_by_school(page, row), **_experience_by_company(page, row)}.get(f["id"])
+    value = item.value if item else None
+    if value is None and data and (legal.category(f.get("label", ""), ()) is None or resume_fill.in_entry(f.get("label", ""))):
+        value = resume_fill.resolve(page, data).get(f["id"])
+    if value is None:
+        value = _settled(f, profile, row, llm if f.get("required") and f.get("deep") else None, cache)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    if typed and norm(value) != norm(typed) and (re.search(r"\bdegree\b", norm(label)) or degrees.level_of(typed) or norm(typed).split(" ")[0] in ("yes", "no", "n", "none") or legal.category(label, f.get("options") or ()) is not None):
+        return None
+    return value.strip()
 
 
 def legal_answer_stands(f: dict, profile: dict, row) -> bool:
