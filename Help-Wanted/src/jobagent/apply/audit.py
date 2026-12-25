@@ -495,7 +495,7 @@ def _matches(f: dict, want, value: str) -> bool:
     a, b = _date(want), _date(value)
     if a and b:
         return a[:2] == b[:2] and (a[2] is None or b[2] is None or a[2] == b[2])
-    if a and re.fullmatch(r"\d{4}", value) and (f.get("format") == "YYYY" or "year" in label):
+    if a and re.fullmatch(r"\d{4}", value) and (f.get("format") == "YYYY" or "year" in label or re.search(r"\beducation \d+ (?:from|to|start|end)\b", label)):   # a box for the year only
         return a[0] == int(value)
     if f["kind"] in CHOICE_KINDS and norm(want):
         if re.match(r"(?i)^united states", want):
@@ -557,6 +557,13 @@ def _seen(ctx, items: list[dict]) -> list[dict]:
     return [dict(f) for key, f in last.items() if key not in here]
 
 
+def _state_in_address(label: str, value: str, page: str, profile: dict) -> bool:
+    """The review page writes the state as in an address: "Ann Arbor, MI 48104"."""
+    a = (profile.get("contact") or {}).get("address") or {}
+    code = legal._state_names(value)[1] if re.fullmatch(r"state(?: province)?(?: region)?", label) else ""
+    return bool(code and a.get("city") and a.get("zip")) and re.search(rf" {re.escape(norm(a['city']))} {code.lower()} {re.escape(norm(str(a['zip'])))}", page) is not None
+
+
 def _not_on_review(text: str, ctx, qa: list[dict], items: list[dict] = ()) -> list[Problem]:
     """Legal, identity and contact answers the review page doesn't show: long ones anywhere, short ones by label. A field
     on this very page that shows a value is compared by _unentered (a form of three questions isn't a review page)."""
@@ -575,7 +582,7 @@ def _not_on_review(text: str, ctx, qa: list[dict], items: list[dict] = ()) -> li
         if q.get("kind") == "tel" or _PHONE.search(label) and len(re.sub(r"\D", "", value)) >= 7:
             found = re.sub(r"\D", "", value) in digits
         elif value != "checked" and len(wanted[0]) > 3:
-            found = f" {wanted[0]} " in page
+            found = f" {wanted[0]} " in page or _state_in_address(label, value, page, ctx.profile)
         else:
             after = [page[m.end() - 1: m.end() + 120] for m in re.finditer(re.escape(f" {label} "), page)]
             found = any(f" {w} " in part for part in after for w in wanted)

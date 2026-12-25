@@ -256,7 +256,7 @@ def _enter(page: Page, f: dict, value, ctx, row) -> str | None:
     find = lambda v: resolve_file(ctx.profile, row, v, f.get("accept", ""))  # noqa: E731
     if f["kind"] != "file":
         return forms.fill_field(page, f, value, find)
-    if ctx.mode == "dry_run":
+    if ctx.mode == "dry_run" and not (ctx.accounts_in_dry_run and sites.system_of(page.url) == "workday"):   # nosend.py lets those through
         log.info("   Dry run: the file isn't sent to the site, so the page may show it as missing or still loading")
         return forms.fill_field(page, f, value, find)
     with forms.Upload(page) as upload:

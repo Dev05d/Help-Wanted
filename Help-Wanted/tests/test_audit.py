@@ -756,7 +756,7 @@ def test_ashby_marks_required_questions_only_in_the_title_and_names_each_box():
 def test_a_short_form_is_not_mistaken_for_a_review_page():
     # some forms ask only for a name, an email and a resume
     from types import SimpleNamespace
-    ctx = SimpleNamespace(corrections={})
+    ctx = SimpleNamespace(profile={}, corrections={})
     qa = [{"label": "Email", "kind": "email", "value": "alex@example.com", "nth": 0}]
     here = [_f(0, "email", "Email", "alex@example.com")]
     assert audit._not_on_review("Name Email Resume", ctx, qa, here) == []
@@ -871,3 +871,18 @@ def test_the_model_cannot_overrule_an_answer_the_classifier_took_from_setup(basi
     items = [_f(0, "text", "Hoped-for yearly pay?", "75000")]
     qa = [{"label": "Hoped-for yearly pay?", "kind": "text", "value": entered, "basis": basis, "error": None, "nth": 0}]
     assert bool(audit.judge(FakeLLM(), config.profile(), ROW, items, "", qa)) is stops
+
+
+@pytest.mark.parametrize("label, shows, same", [("Education 1 — From", "2026", True), ("Education 1 — From", "2025", False), ("Education 1 — To", "2026", True),
+                                                ("Work Experience 1 — From", "2026", False), ("Notes", "2026", False)])
+def test_a_box_for_the_year_only_shows_no_month(label, shows, same):
+    assert audit._matches({"label": label, "kind": "text"}, "2026-09", shows) is same
+
+
+@pytest.mark.parametrize("page, found", [
+    ("Address 1 Main St, Ann Arbor, MI 48104 United States", True), ("Address 1 Main St, Ann Arbor, OH 48104", False), ("Email me at MI", False)])
+def test_the_review_page_writes_the_state_inside_the_address(page, found):
+    profile = {"contact": {"address": {"city": "Ann Arbor", "state": "Michigan", "zip": "48104"}}}
+    ctx = SimpleNamespace(profile=profile, corrections={}, row=ROW)
+    qa = [{"label": "State", "kind": "combobox", "value": "Michigan", "nth": 0, "error": None}]
+    assert (audit._not_on_review(page, ctx, qa) == []) is found

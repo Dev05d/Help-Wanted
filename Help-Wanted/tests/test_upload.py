@@ -40,7 +40,7 @@ def upload(browser, tmp_path, monkeypatch):
         page.route("https://storage.test/**", storage)
         page.goto("https://form.test/")
         f = next(x for x in forms.snapshot(page).fields if x["kind"] == "file")
-        return runner._enter(page, f, "resume", SimpleNamespace(mode=mode, profile={}), ROW), len(asked)
+        return runner._enter(page, f, "resume", SimpleNamespace(mode=mode, profile={}, accounts_in_dry_run=False), ROW), len(asked)
     yield go
     page.close()
 
