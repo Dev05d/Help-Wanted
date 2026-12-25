@@ -270,6 +270,23 @@ def _harmless(label: str, value: str, expected, entered: str | None) -> bool:
     return bool(re.search(r"\bdegree\b", norm(label))) and bool(degrees.types_of(value)) and re.fullmatch(rf"{re.escape(short)} (?:in|of) .+", whole) is not None
 
 
+def _set_from_setup(qa: list[dict], label: str, nth: int | None, value: str) -> bool:
+    """The question classifier took this value from setup, and two models checked that it fits the question (decide.py)."""
+    hits = [q for q in qa if q.get("kind") not in ("file", "audit") and norm(q.get("label")) == norm(label) and (nth is None or q.get("nth", 0) == nth)]
+    return bool(hits) and hits[-1].get("basis") == "setup" and not hits[-1].get("error") and bool(norm(value)) and norm(hits[-1].get("value")) == norm(value)
+
+
+_NO_NAME = set("education work experience employment history section field form entry item question answer the your of a an and or in for to is no label".split())
+
+
+def _made_up(label: str, items: list[dict]) -> bool:
+    """The complaint names a field that shares no word with any on the page: the form has only a school, the model misses a degree. One that
+    names a field loosely ("Start" for "Start date") shares a word and still stops the form."""
+    words = lambda text: {w.rstrip("s") for w in norm(text).split() if w not in _NO_NAME and not w.isdigit()}  # noqa: E731
+    named = words(label)
+    return bool(named) and all(f.get("label") for f in items) and not any(named & words(f"{f['label']} {shown(f)}") for f in items)
+
+
 def _resume_says(f: dict, fields: list[dict], value: str, row) -> bool:
     """The parsed resume has exactly this value in the entry whose company or school the page shows. Models mix entries
     up; code can't. Without a company or school shown, the complaint stands."""
@@ -307,7 +324,13 @@ def judge(llm, profile: dict, row, items: list[dict], text: str, qa: list[dict],
         # a form with name, email and resume only, all checked by code. Shown an empty list, the model made up two
         # date fields and complained about them
         return []
-    data = _ask_judge(llm, system, "\n\n".join(p for p in parts if p))
+    asked = "\n\n".join(p for p in parts if p)
+    data = _ask_judge(llm, system, asked)
+    if not text and _well_formed(data) and (invented := [n for p in data.get("problems") or [] if type(p.get("item")) is not int and _made_up(n := str(p.get("field") or ""), items)]):
+        # a form with only a school: the model missed a degree, a major and a start date. Told so once; if it insists, the form stops
+        log.info("   The model complained about fields this form doesn't have (%s), so it's asked again", ", ".join(invented)[:120])
+        data = _ask_judge(llm, system, f"{asked}\n\nThis form has ONLY the fields listed above. It has no field for: {'; '.join(invented)}. A field the form doesn't have is not a problem. "
+                                       "Check only the listed fields and report a problem only with its [number].")
     if not _well_formed(data):
         return [Problem("(pre-submit check)", "", "a clear verdict from the model; it gave none", None, source="llm")]
     out = []
@@ -328,7 +351,7 @@ def judge(llm, profile: dict, row, items: list[dict], text: str, qa: list[dict],
         if f is None:  # can't tell which field it means: don't guess, stop instead
             out.append(Problem(label, str(p.get("shown") or ""), str(p.get("expected") or ""), None, source="llm"))
             continue
-        about_it = norm(p.get("shown")) in ("", norm(value))  # not about something we never saw on the page
+        about_it = norm(p.get("shown")) in ("", norm(value), *(["blank"] if not norm(value) else []))  # not about something we never saw on the page
         if about_it and (_same_value(p.get("expected"), value) or _resume_says(f, beside, value, row) or _harmless(label, value, p.get("expected"), _entered(qa, label, nth))):
             continue
         if (approved := _approval(f, row)) is not None and _matches(f, approved, value):
@@ -337,7 +360,7 @@ def judge(llm, profile: dict, row, items: list[dict], text: str, qa: list[dict],
             qa.append({"label": label, "kind": "audit", "basis": "audit", "error": None, "nth": nth or 0,
                        "value": f"you approved \"{value[:60]}\"; the model expected \"{str(p.get('expected'))[:60]}\""})
             continue
-        if not nth and (same := meaning.answer(f, profile, row)) is not None and _matches(f, same[1], value):
+        if _set_from_setup(qa, label, nth, value) or not nth and (same := meaning.answer(f, profile, row)) is not None and _matches(f, same[1], value):
             # worked out by code from setup (the model gets simple date comparisons wrong)
             log.info("   The model questions an answer taken from setup: %s", label[:60])
             qa.append({"label": label, "kind": "audit", "basis": "audit", "error": None, "nth": nth or 0,
@@ -620,7 +643,10 @@ def _file_problems(page: Page, snap: forms.Snapshot, ctx, qa: list[dict]) -> lis
     out += [bad("Resume", f"{n} is listed", path.name) for n in resume.file_names() if n != path.name and listed(n)]
     uploaded = any(q.get("kind") == "file" and not q.get("error") and q.get("value") == "resume" for q in qa)
     wanted = any(re.search(r"(?i)resume|\bcv\b", label) for label in fields.values())
-    if wanted and not resume_held and not uploaded and not listed(path.name):
+    sent = [q for q in qa if q.get("kind") == "file" and q.get("value") == "resume"]
+    if sent and sent[-1].get("error") and not listed(path.name):   # chosen, but the site didn't take it
+        out.append(bad("Resume", str(sent[-1]["error"]), path.name))
+    elif wanted and not resume_held and not uploaded and not listed(path.name):
         out.append(bad("Resume", "no file", path.name))
     return out
 

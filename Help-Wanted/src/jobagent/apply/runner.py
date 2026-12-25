@@ -251,6 +251,21 @@ def _show(v) -> str:
     return str(v)
 
 
+def _enter(page: Page, f: dict, value, ctx, row) -> str | None:
+    """Fill one field; a file counts only once the site has taken it. A dry run holds uploads back (nosend.py), so there is nothing to wait for."""
+    find = lambda v: resolve_file(ctx.profile, row, v, f.get("accept", ""))  # noqa: E731
+    if f["kind"] != "file":
+        return forms.fill_field(page, f, value, find)
+    if ctx.mode == "dry_run":
+        log.info("   Dry run: the file isn't sent to the site, so the page may show it as missing or still loading")
+        return forms.fill_field(page, f, value, find)
+    with forms.Upload(page) as upload:
+        err = forms.fill_field(page, f, value, find) or upload.problem()
+    if err:
+        log.warning("   %s: %s", f["label"] or "File", err)
+    return err
+
+
 def _uploaded(page: Page, path: Path | None) -> bool:
     """The file's name is already listed on the page (Workday redraws the upload box after each upload)."""
     try:
@@ -324,14 +339,14 @@ def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: App
             _doing(ctx, f"{'Uploading' if f['kind'] == 'file' else 'Filling'}: {f['label'] or f['kind']}")
             if f["kind"] == "file" and _uploaded(page, resolve_file(ctx.profile, row, str(it.value), f.get("accept", ""))):
                 continue  # already uploaded; uploading again would attach a second copy
-            err = forms.fill_field(page, f, it.value, lambda v, f=f: resolve_file(ctx.profile, row, v, f.get("accept", "")))
+            err = _enter(page, f, it.value, ctx, row)
             qa.append({"label": f["label"], "kind": f["kind"], "value": _show(it.value), "basis": it.basis, "error": err,
                        "nth": f.get("nth", 0)})
             if f["kind"] == "combobox":
                 forms.close_list(page)  # never leave a dropdown open over the next fields
             if err and f.get("required"):
                 retry.append((it, len(qa) - 1))
-            if f["kind"] == "file" and not err:
+            if f["kind"] == "file" and not err and ctx.mode == "dry_run":
                 page.wait_for_timeout(3500)  # let resume parsing finish before typing answers
         if retry:  # Workday redraws sections after a pick, so look the field up again instead of reusing a stale id
             page.keyboard.press("Escape")
@@ -354,7 +369,7 @@ def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: App
                     log.info("   \"%s\": using %s from the resume (%r is not an option)", f["label"][:60], fix.value, it.value)
                     it = answers.Item(f, fix.value, fix.basis)
                     qa[qa_index].update(value=_show(it.value), basis=it.basis)
-            err = forms.fill_field(page, f, it.value, lambda v, f=f: resolve_file(ctx.profile, row, v, f.get("accept", "")))
+            err = _enter(page, f, it.value, ctx, row)
             qa[qa_index]["error"] = err
             if err:
                 errors.append(f"{f['label'][:60]}: {err}")

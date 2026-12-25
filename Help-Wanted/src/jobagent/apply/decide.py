@@ -317,6 +317,8 @@ def _may_read(q: _Question) -> bool:
 def _stands(q: _Question, value) -> bool:
     """The limits of a reading: nothing the program knows better, nothing the question doesn't show."""
     mine, text = q.says.get(q.top), f"{q.label} {value}"
+    if q.kind == "checkbox" and len(q.options) > 1 and not all(re.match(r"(?:yes|no|none|n a|not applicable|i do not|i have not)\b", norm(str(v))) for v in value):
+        return False   # several boxes may be true, and a reading names only one
     if mine is not None and _flat(mine) != _flat(value):
         return False   # setup's own answer for the likeliest topic is another one: neither is sure
     if q.top == "internships_count" and re.search(r"(?i)\b(?:industry|corporate|paid)\b", q.label) or q.top in ("season", "dates_ok", "work_dates") and _DAYS.search(text):

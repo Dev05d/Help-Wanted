@@ -876,6 +876,51 @@ def _tick(page: Page, jid: str, want: bool) -> str | None:
     return f"the box did not stay {'ticked' if want else 'unticked'}"
 
 
+_CARRIES_FILE = re.compile(r"(?i)multipart/|application/(?:pdf|octet-stream|msword|vnd\.)")
+
+
+class Upload:
+    """Watches what a page sends when a file is chosen. Many sites (Greenhouse, Lever, Ashby) send it to their storage at once, so a chosen file
+    isn't an uploaded one: the site may refuse it, or the connection may break."""
+
+    def __init__(self, page: Page):
+        self.page, self.begun, self.ended, self.bad = page, [], [], []
+        self._on = {"request": self._begin, "response": self._answer, "requestfailed": self._fail}
+
+    def __enter__(self) -> "Upload":
+        for event, act in self._on.items():
+            self.page.on(event, act)
+        return self
+
+    def __exit__(self, *exc) -> None:
+        for event, act in self._on.items():
+            self.page.remove_listener(event, act)
+
+    def _begin(self, request) -> None:
+        if request.method in ("POST", "PUT", "PATCH") and _CARRIES_FILE.match(request.headers.get("content-type") or ""):
+            self.begun.append(request)
+
+    def _answer(self, response) -> None:
+        if response.request in self.begun:
+            self.ended.append(response.request)
+            if response.status >= 400:
+                self.bad.append(f"error {response.status}")
+
+    def _fail(self, request) -> None:
+        if request in self.begun and request not in self.ended:   # "aborted" after an answer: the page only didn't read the rest of it
+            self.ended.append(request)
+            self.bad.append(str(request.failure or "no connection"))
+
+    def problem(self, first: float = 3.5, longest: float = 90) -> str | None:
+        """Wait until everything sent has an answer. None: the site took the file, or it leaves only with the form itself."""
+        start = time.monotonic()
+        while (waited := time.monotonic() - start) < first or len(self.ended) < len(self.begun):
+            if waited > longest:
+                return "the site didn't finish taking the file"
+            self.page.wait_for_timeout(250)
+        return f"the site didn't take the file ({self.bad[-1][:80]})" if self.bad else None
+
+
 def fill_field(page: Page, f: dict, value, resolve_file: Callable[[str], Path | None]) -> str | None:
     """Set one field and read it back. Returns an error message (instead of raising) when the field can't be set or
     doesn't show what was entered. Raises Blocked, before anything is typed or uploaded, if the page has left the

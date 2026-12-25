@@ -851,6 +851,7 @@ def _decided(f: dict, profile: dict, row, llm: LLM, cache: dict):
         for (x, _, _), got in zip(asked, decide.decide(asked, profile, llm)):
             cache[name(x)] = got
     value, why = cache[name(f)]
+    cache["why"] = why
     log.info("   %s (%s): %s", "Asked" if value is None else "Understood", why, (f.get("label") or "")[:100])
     return value
 
@@ -893,7 +894,8 @@ def _understood(f: dict, profile: dict, row, llm: LLM, cache: dict):
 def _by_model(out: Plan, f: dict, profile: dict, row, llm: LLM, cache: dict) -> bool:
     if (value := _understood(f, profile, row, llm, cache)) is None:
         return False
-    _add(out, f, value, "understood")
+    why = cache.pop("why", "")   # set by _decided
+    _add(out, f, value, "setup" if why.startswith("setup:") else "read" if why.startswith("read") else "understood")
     return True
 
 
@@ -1136,4 +1138,4 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
 
 
 # where a planned value may come from: code (facts, the parsed resume, legal.py) or the applicant's approval
-_TRUSTED = {"fact", "resume", "default", "clear", "legal", "privacy", "approved", "meaning", "understood"}
+_TRUSTED = {"fact", "resume", "default", "clear", "legal", "privacy", "approved", "meaning", "understood", "setup"}   # not "read": a model's reading of the saved facts (decide.py) is never good enough for a legal question

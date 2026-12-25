@@ -34,8 +34,8 @@ from pathlib import Path
 from . import classifier_log, config, pipeline, report, sites
 from .db import DB
 
-DRY_RUN_NOTICE = ("Dry run: Submit is never clicked, but each employer's page is opened, your resume is uploaded and your "
-                  "answers are typed there.")
+DRY_RUN_NOTICE = ("Dry run: Submit is never clicked, but each employer's page is opened and your answers are typed there. "
+                  "Nothing leaves this computer, so your resume is chosen but not uploaded: the page may show it as missing.")
 
 
 def submit_mode(args) -> str:

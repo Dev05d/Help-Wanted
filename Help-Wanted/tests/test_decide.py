@@ -232,7 +232,8 @@ def test_a_reading_that_leaves_a_part_open_is_no_answer(one):
 def test_a_text_box_is_read_too_and_checkboxes_get_a_list(one):
     label = "Which town was your last internship in?"
     assert one(box(label), Models({}, {label: "Austin"}, 1.0)) == "Austin"
-    assert one(f(TOOL, "checkbox", TOOLS), Models({}, {TOOL: "Python"}, 1.0)) == ["Python"]
+    assert one(f(TOOL, "checkbox", [*TOOLS, "None of these"]), Models({}, {TOOL: "None of these"}, 1.0)) == ["None of these"]
+    assert one(f(TOOL, "checkbox", TOOLS), Models({}, {TOOL: "Python"}, 1.0)) is None   # there may be more to tick
 
 
 def test_a_reading_never_overrules_setup(one):
@@ -440,7 +441,7 @@ def sent(monkeypatch):
 
 def test_a_decided_answer_goes_into_the_plan_as_understood(page):
     out = page([f(TOOL, options=TOOLS)], Models({}, {TOOL: "Python"}, 1.0))
-    assert [(i.value, i.basis) for i in out.items] == [("Python", "understood")] and not out.ask and not out.conflicts
+    assert [(i.value, i.basis) for i in out.items] == [("Python", "read")] and not out.ask and not out.conflicts
     assert page([f(TOOL, options=TOOLS)], Models({}, {TOOL: "Python"}, .1)).ask == [TOOL]
 
 

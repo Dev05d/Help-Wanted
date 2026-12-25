@@ -836,8 +836,38 @@ def test_the_judge_cannot_stop_a_form_over_a_blank_optional_box_or_a_shorter_deg
         def json_chat(self, system, user, max_tokens):
             return {"ok": False, "problems": [
                 {"item": 0, "field": "Degree", "shown": "Master of Science", "expected": "Master of Science in Computer Science", "fix": None},
-                {"item": 1, "field": "Honors", "shown": "", "expected": "Dean's List", "fix": "Dean's List"},
+                {"item": 1, "field": "Honors", "shown": "(blank)", "expected": "Dean's List", "fix": "Dean's List"},
                 {"item": 2, "field": "Education 2 — Degree", "shown": "Master of Arts", "expected": "Master of Science in Computer Science", "fix": None}]}
     items = [_f(0, "select", "Degree", "Master of Science"), _f(1, "text", "Honors", "", required=False), _f(2, "text", "Education 2 — Degree", "Master of Arts")]
     got = audit.judge(FakeLLM(), config.profile(), ROW, items, "", [])
     assert [p.field for p in got] == ["Education 2 — Degree"]   # another degree is still a problem
+
+
+@pytest.mark.parametrize("named, text, second, asked, stops", [
+    ("Education 1 — Degree", "", [], 2, False),              # told that the form has no such field, the model finds nothing else
+    ("Education 1 — Degree", "", ["Honors/Activities"], 2, True),   # it insists: stop
+    ("School name", "", [], 1, True), ("Education 1", "", [], 1, True),   # may mean a field that is there
+    ("Education 1 — Degree", "Review", [], 1, True)])        # a review page doesn't list every field
+def test_a_complaint_about_a_field_the_form_doesnt_have_is_asked_again(named, text, second, asked, stops):
+    class FakeLLM:
+        prompts = []
+
+        def json_chat(self, system, user, max_tokens):
+            self.prompts.append(user)
+            names = [named] if len(self.prompts) == 1 else second
+            return {"ok": not names, "problems": [{"item": None, "field": n, "shown": "blank", "expected": "Master of Science", "fix": None} for n in names]}
+    llm = FakeLLM()
+    llm.prompts = []
+    items = [_f(0, "combobox", "Education 1 — School", "University of Michigan"), _f(1, "text", "LinkedIn Profile", "")]
+    assert bool(audit.judge(llm, config.profile(), ROW, items, text, [])) is stops
+    assert len(llm.prompts) == asked and (asked == 1 or f"no field for: {named}" in llm.prompts[1])
+
+
+@pytest.mark.parametrize("basis, entered, stops", [("setup", "75000", False), ("read", "75000", True), ("setup", "80000", True)])
+def test_the_model_cannot_overrule_an_answer_the_classifier_took_from_setup(basis, entered, stops):
+    class FakeLLM:
+        def json_chat(self, system, user, max_tokens):
+            return {"ok": False, "problems": [{"item": 0, "field": "Hoped-for yearly pay?", "shown": "75000", "expected": "", "fix": None}]}
+    items = [_f(0, "text", "Hoped-for yearly pay?", "75000")]
+    qa = [{"label": "Hoped-for yearly pay?", "kind": "text", "value": entered, "basis": basis, "error": None, "nth": 0}]
+    assert bool(audit.judge(FakeLLM(), config.profile(), ROW, items, "", qa)) is stops

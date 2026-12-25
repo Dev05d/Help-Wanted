@@ -151,3 +151,44 @@ def test_some_college_needs_no_judge_when_only_that_can_be_meant():
     assert decide._needed(q, "Some College") == 0
     q.says["degree_highest"] = "Bachelors"
     assert decide._needed(q, "Some College") == decide.JUDGED
+
+
+@pytest.mark.parametrize("why, label, basis, stops", [
+    ("setup: relocate_ok", "Would you move?", "setup", False), ("read from the saved facts", "Would you move?", "read", False),
+    ("read from the saved facts", "Do you hold a security clearance?", "read", True), ("follows a no", "Would you move?", "understood", False)])
+def test_where_an_answer_came_from_is_kept(monkeypatch, why, label, basis, stops):
+    """A model's reading never stands for a legal question, even if every earlier step let it through."""
+    from jobagent import config
+    real = config.settings()
+    monkeypatch.setattr(config, "settings", lambda: {**real, "applying": {**real["applying"], "classifier": True}})
+    monkeypatch.setattr(decide, "ready", lambda llm: True)
+    monkeypatch.setattr(decide, "decide", lambda asked, *a: [("Yes", why)] * len(asked))
+    f = {"id": "1", "label": label, "kind": "radio", "options": YN, "required": True, "nth": 0, "value": ""}
+    monkeypatch.setattr(answers, "legal_answer", lambda *a, **k: None)
+    monkeypatch.setattr(answers.meaning, "answer", lambda *a, **k: None)
+    out = answers.plan([f], None, person(), ROW, config.ROOT / "materials/SWE.pdf")
+    assert [i.basis for i in out.items] == [basis] and bool(out.conflicts) is stops
+
+
+OFFICES = ["Dayton, OH", "New York, NY", "Stamford, CT"]
+
+
+@pytest.mark.parametrize("label, kind, want", [
+    ("We are an office-first team and our interns work in the office all week. Please read the posting before applying to see where the job is.", "checkbox", OFFICES),
+    ("Which offices are you interested in?", "checkbox", OFFICES), ("Which location(s) are you applying for?", "checkbox", OFFICES),
+    ("Pick one office", "checkbox", None), ("What is your first choice of office?", "checkbox", None), ("Which offices have you visited?", "checkbox", None), ("Which offices would you NOT work at?", "checkbox", None),
+    ("Which office is closest to you?", "checkbox", None), ("Which location are you applying for?", "radio", None)])
+def test_every_office_is_ticked_where_several_can_be(label, kind, want):
+    p = person()
+    p["defaults"] = {**p["defaults"], "willing_to_relocate": "yes"}
+    said = {**_said(), "Which locations are you open to?": "Anywhere in the U.S.", "Can you work on site or in the office?": "Yes"}
+    for intent in ("location_choice", "onsite_ok"):
+        assert ask(intent, label, OFFICES, kind, profile=p, said=said) == want
+    assert ask("location_choice", "Which offices suit you?", [*OFFICES, "London, UK"], "checkbox", profile=p, said=said) == OFFICES   # none abroad
+
+
+@pytest.mark.parametrize("options, value, stands", [
+    (OFFICES, ["New York, NY"], False), (["Yes", "No"], ["Yes"], True), (["None of these", "Chess", "Go"], ["None of these"], True), (["Python", "Java", "Go"], ["Python"], False)])
+def test_a_reading_of_one_box_isnt_enough_where_several_can_be_true(options, value, stands):
+    q = decide._Question({"label": "Which of these?", "kind": "checkbox", "options": options}, ROW, [])
+    assert decide._stands(q, value) is stands

@@ -1467,8 +1467,8 @@ def _which_place(intent: str, q: _Q, move: bool | None):
             return (hits if q.kind == "checkbox" else hits[0]) if len(hits) == 1 else None
         open_to = _ANYWHERE.search(norm(q.get("Which locations are you open to")))
         if not lives and open_to and move and intent in ("location_choice", "onsite_ok", "local_or_relocate", "relocate_ok"):
-            if q.kind == "checkbox" and q.has("all that apply|open to|willing|would you|able to|interested|interests?|prefer\\w*|desired?|consider") \
-                    and not q.has("one|single|commit\\w*|guarantee\\w*|permanent|legal\\w*|right|current\\w*|(?<!that )appl(?:y|ied|ying)"):
+            if q.kind == "checkbox" and not q.has("one|single|commit\\w*|guarantee\\w*|permanent|legal\\w*|right|current\\w*|applied|interviewed|worked|visited|not|except|closest|nearest|(?:first|top) (?:choice|preference|pick)") \
+                    and not _NEG.search(q.asked):   # several can be ticked: every U.S. office
                 remote = [o for o in q.options if re.search(r"\bremote(?:ly)?\b", norm(o)) and not reading.foreign(o)]
                 if len(set(usable) | set(remote)) + len(none) + sum(map(reading.foreign, q.options)) != len(q.options):
                     return None   # a place it doesn't know
