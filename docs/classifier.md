@@ -9,7 +9,7 @@ Setting `applying.classifier`: `true` answers by itself, `log` only writes open 
 model (`llm.sort_model`, `ollama pull d3:4b`), the local reading model (`llm.ollama_model`), `embeddinggemma:300m`, and the trained classifier's two private files
 `data/classifier/own.json` and `own.f32`. Without those files the older, simpler version runs (topic by the decision model alone, setup's answer, claim check).
 
-1. **Rules first.** Name, contact, saved approvals, the legal rules and `meaning.py` run as before. Only a *required* question none of them can answer goes further. Essays never do.
+1. **Rules first.** Name, contact, saved approvals, the legal rules and `meaning.py` run as before. Only a *required* question none of them can answer goes further. Essays never do: a form with one, required or optional, is left to the owner.
 2. **What is asked?** (`decide.py`) Two votes, half each: a small classifier trained on about 8,000 labelled questions, and the decision model, which picks from a shortlist of the
    146 known topics. Neither sees a fact about the owner at this step.
 3. **Setup answers.** Topics that lead to the same answer count together: two likely meanings with one answer leave nothing unclear. `resolve.py` turns the topic into the answer the owner gave in setup, for exactly this field. No fact, no answer.

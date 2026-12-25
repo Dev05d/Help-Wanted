@@ -467,7 +467,7 @@ WHY = "What are you most proud of building? Feel free to share a link or demo."
     ("Please describe your criminal convictions", "textarea", False), ("Why not?", "select", False)])
 def test_what_counts_as_an_essay(label, kind, essay):
     assert answers.is_essay(_f("e", kind, label)) is essay
-    assert not answers.is_essay(_f("e", kind, label, required=False))
+    assert answers.is_essay(_f("e", kind, label, required=False)) is (essay and not label.startswith("Anything we should know"))   # an optional one waits for the applicant too
 
 
 def test_a_form_with_an_essay_is_left_to_the_applicant(monkeypatch):

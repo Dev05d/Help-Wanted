@@ -192,3 +192,19 @@ def test_every_office_is_ticked_where_several_can_be(label, kind, want):
 def test_a_reading_of_one_box_isnt_enough_where_several_can_be_true(options, value, stands):
     q = decide._Question({"label": "Which of these?", "kind": "checkbox", "options": options}, ROW, [])
     assert decide._stands(q, value) is stands
+
+
+@pytest.mark.parametrize("label, kind, required, held", [
+    ("Why would you like to join us?", "textarea", False, True), ("What excites you about robots?", "text", False, True), ("Tell us about a project you enjoyed", "textarea", False, True),
+    ("Why would you like to join us?", "textarea", True, True),
+    ("Additional information: a cover letter or anything else you want to add", "textarea", False, False), ("Cover letter", "textarea", False, False),
+    ("Share a link to your portfolio", "text", False, False), ("Name pronunciation", "text", False, False), ("If you were referred, tell us by whom", "text", False, False)])
+def test_a_form_with_an_optional_essay_waits_for_the_applicant_too(monkeypatch, label, kind, required, held):
+    from jobagent import config
+    real = config.settings()
+    monkeypatch.setattr(config, "settings", lambda: {**real, "applying": {**real["applying"], "essays": "by_hand"}})
+    f = {"id": "1", "label": label, "kind": kind, "options": [], "required": required, "nth": 0, "value": ""}
+    assert answers.is_essay(f) is held
+    if held:
+        out = answers.plan([f], None, person(), ROW, config.ROOT / "materials/SWE.pdf")
+        assert out.essays == [label] and not out.items

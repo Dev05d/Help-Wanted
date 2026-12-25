@@ -597,6 +597,11 @@ _ESSAY = re.compile(r"\bwhy\b|\bdescribe\b|\btell us\b|\bproud(est)?\b|\bwhat (i
                     r"\bexplain (why|how)\b|\bshare (an?|your|something)\b|\bin (your own words|\d+ (words|sentences))\b|\bwalk us through\b|"
                     r"\bessay\b|\bpersonal statement\b|\bfavou?rite project\b|\bhow (would|have) you\b|\bwhat do you (hope|want)\b|"
                     r"\b(most|biggest|greatest) (\w+ )?(challeng\w+|impressive|accomplishment|achievement|project)\b|\bcover letter\b")
+# an optional box that plainly asks for the applicant's own words; a cover letter, a link or "anything else" isn't one
+_OPTIONAL_ESSAY = re.compile(r"\bwhy\b|\bdescribe\b|\btell us\b|\bproud(?:est)?\b|\bwhat (?:interests|excites|motivates|draws|attracts|inspires)\b|\bin (?:your own words|\d+ (?:words|sentences))\b|"
+                             r"\bwalk us through\b|\bessay\b|\bpersonal statement\b|\bfavou?rite project\b|\bwhat do you (?:hope|want) to\b|"
+                             r"\bhow would you (?:improve|solve|approach|design|build|handle|use|change|make)\b|"
+                             r"\b(?:most|biggest|greatest) (?:\w+ )?(?:challeng\w+|impressive|accomplishment|achievement|project)\b")
 _NOT_ESSAY = re.compile(r"^if\b|\bif (you|yes|so|not|applicable)\b|\b(hear|heard|learn|find out) (about|of)\b|\badditional\b|\bsalary\b|\bcompensation\b")
 _PLAIN_YES_NO = re.compile(r"(?:are|can|do|will|would) you\b")
 _TELL_MORE = re.compile(r"\b(?:list|name|which|what|how|share|provide|include|examples?|details?|elaborate|specify|summari[sz]e|write|link)\b")
@@ -1002,9 +1007,12 @@ def about_others(fields: list[dict]) -> set:
 
 
 def is_essay(f: dict) -> bool:
-    """A required question that wants the applicant's own writing, not a fact."""
+    """A question that wants the applicant's own writing, not a fact. An optional one too when it plainly does: left blank, an
+    application went out without its "why us?"."""
     label = norm(f.get("label"))
-    if not f.get("required") or f.get("options") or f["kind"] not in ("text", "textarea") or _NOT_ESSAY.search(label) \
+    if not f.get("required") and not _OPTIONAL_ESSAY.search(label):
+        return False
+    if f.get("options") or f["kind"] not in ("text", "textarea") or _NOT_ESSAY.search(label) \
             or legal.category(f.get("label", "")) is not None:
         return False
     if not _ESSAY.search(label) and _PLAIN_YES_NO.match(label) and str(f.get("label")).count("?") == 1 and len(label.split()) <= 30 and not _TELL_MORE.search(label):
