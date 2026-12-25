@@ -311,7 +311,7 @@ def _may_read(q: _Question) -> bool:
     """An everyday question whose answer can be in the facts."""
     if q.legal or q.kind not in (*_CHOICE, *_TEXT) or q.kind in _CHOICE and not q.options or len(q.options) > MOST or q.votes.get("texts", 0) >= .3:
         return False
-    if q.kind in _TEXT and q.votes.get("essay", 0) >= .3 or _about_law(q.label, q.options) or any(sum(p for m, p in v.items() if m in _LEGAL) >= .15 for v in (q.votes, q.own)):
+    if q.kind in _TEXT and q.votes.get("essay", 0) >= .3 or _about_law(q.label, q.options) or legal.category(q.label, q.options) is not None or any(sum(p for m, p in v.items() if m in _LEGAL) >= .15 for v in (q.votes, q.own)):
         return False
     return sum(p for m, p in q.own.items() if m.startswith(("experience_years", "meets"))) < .5   # setup doesn't say
 
@@ -337,12 +337,20 @@ def _confirms(q: _Question):
 
 
 # ---- 4. a follow-up to a "no" ----------------------------------------------------------------------------------------
-_IF_YES = re.compile(r"(?i)^\W*(?:if (?:yes|so|you (?:answered|selected|said|responded|chose|checked) \W*yes|your (?:answer|response)[^,]{0,40}? (?:is|was) \W*yes|\W*yes\W)"
+_IF_YES = re.compile(r"(?i)^\W*(?:if (?:yes|so|you (?:answered|selected|said|responded|chose|checked)\W+yes|your (?:answer|response)[^,]{0,40}? (?:is|was) \W*yes|\W*yes\W)"
                      r"|if the (?:answer|response)[^,]{0,50}\byes\b)")
 _SAYS_NO = re.compile(r"(?:no|none|n a|i am not|i have not|i do not)\b")
 
 
 _IF_OTHER = re.compile(r"(?i)^\W*if (?:you )?(?:(?:selected|chose|picked|answered|checked|said) )?\W*other\b(?! than)")
+
+
+_EACH_CHOICE = re.compile(r"(?i)\bdetails?\b.{0,30}\b(?:each|every|the|any) (?:options?|choices?|answers?|items?) (?:that )?(?:you )?(?:selected|chose|picked|checked)\b")
+
+
+def follows(label: str) -> bool:
+    """The question makes sense only with the answer to the one before it."""
+    return bool(_IF_YES.search(label) or _IF_OTHER.search(label) or _EACH_CHOICE.search(label))
 
 
 _FARTHER = re.compile(r"(?i)\b(?:any|either|both|all|one or more|questions?) (?:of )?(?:the |these |those )?(?:above|questions?|previous|prior|preceding|items?|\d+)\b|\babove questions\b|\bquestions? ?#?\d+")
@@ -353,6 +361,9 @@ def _follows_a_no(q: _Question):
     if _FARTHER.search(q.label) or kind in _LEGAL_KINDS and last not in (kind, "other"):
         return None   # it isn't only about the question right before it, or not about that one at all
     said = norm(str(q.before[-1][1])) if q.before and q.before[-1][1] is not None else ""
+    if _EACH_CHOICE.search(q.label):   # "LinkedIn - specify", "Our website - no details needed"
+        return "N/A" if re.search(r"\bno (?:more |further |additional )?details? (?:needed|required|necessary)\b", said) and not re.search(r"\b(?:specify|provide|list|describe)\b", said) \
+            and q.kind in ("text", "textarea") and not q.options else None
     if not said or not (_IF_YES.search(q.label) and _SAYS_NO.match(said) or _IF_OTHER.search(q.label) and "other" not in said.split()):
         return None
     if q.options:

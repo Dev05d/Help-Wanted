@@ -155,7 +155,7 @@ def test_some_college_needs_no_judge_when_only_that_can_be_meant():
 
 @pytest.mark.parametrize("why, label, basis, stops", [
     ("setup: relocate_ok", "Would you move?", "setup", False), ("read from the saved facts", "Would you move?", "read", False),
-    ("read from the saved facts", "Do you hold a security clearance?", "read", True), ("follows a no", "Would you move?", "understood", False)])
+    ("read from the saved facts", "Do you hold a security clearance?", "read", True), ("follows a no", "Would you move?", "setup", False), ("nothing to add or choose", "Would you move?", "setup", False)])
 def test_where_an_answer_came_from_is_kept(monkeypatch, why, label, basis, stops):
     """A model's reading never stands for a legal question, even if every earlier step let it through."""
     from jobagent import config
@@ -253,3 +253,89 @@ def test_military_status_for_someone_who_never_served(monkeypatch):
     assert answers.legal_answer(f, p, ROW) == options[1]
     monkeypatch.setattr(answers.resolve.meaning, "_setup", lambda: ())
     assert answers.legal_answer(f, p, ROW) is None
+
+
+FOLLOW = 'If you answered, "yes" to the previous question, please add some context below.'
+
+
+@pytest.mark.parametrize("label, before, want", [
+    (FOLLOW, "N/A - I am a U.S. citizen or resident", "N/A"), (FOLLOW, "No", "N/A"), (FOLLOW, "Yes", None), (FOLLOW, None, None),
+    ("Please add details for each option you selected above", "['Our website - no details needed']", "N/A"),
+    ("Please add details for each option you selected above", "['Career fair - specify the school']", None),
+    ("Please add details for each option you selected above", "['Our website - no details needed', 'Career fair - specify the school']", None)])
+def test_a_follow_up_goes_by_the_answer_before_it(label, before, want):
+    assert decide.follows(label)
+    q = decide._Question({"label": label, "kind": "textarea", "options": []}, ROW, [("Do you hold a temporary status?", before)])
+    assert decide._follows_a_no(q) == want
+
+
+@pytest.mark.parametrize("first_known", [True, False])
+def test_a_follow_up_is_never_queued_without_the_question_before_it(monkeypatch, first_known):
+    asked = []
+    monkeypatch.setattr(answers.approvals, "propose", lambda f, *a: asked.append(f["label"]))
+    monkeypatch.setattr(answers.approvals, "find", lambda f, *a: "Blue" if first_known and f["label"].startswith("Which colour") else None)
+    llm = type("L", (), {"json_chat": lambda self, *a, **k: {"answers": {}}})()
+    from jobagent import config
+    fields = [{"id": str(i), "label": label, "kind": "text", "options": [], "required": True, "nth": 0, "value": ""} for i, label in enumerate(("Which colour is your badge?", FOLLOW))]
+    out = answers.plan(fields, llm, person(), ROW, config.ROOT / "materials/SWE.pdf")
+    assert asked == ([FOLLOW] if first_known else ["Which colour is your badge?"]) and out.ask == asked   # the form still waits
+
+
+@pytest.mark.parametrize("label, options, want", [
+    ("Which college did you attend?", ["State College (OH)", "University of Michigan (MI)", "University of Michigan--Flint (MI)", "Other"], "University of Michigan (MI)"),
+    ("Which college did you attend?", ["State College (OH)", "Other"], "Other"), ("Which college have you graduated from?", ["University of Michigan (MI)", "Other"], None)])
+def test_the_school_is_found_with_its_state_in_brackets(label, options, want):
+    p = person()
+    p["education"] = [{**p["education"][0], "school": "University of Michigan", "aliases": []}]
+    assert ask("school", label, options, "combobox", profile=p) == want
+    p["education"] *= 2
+    assert ask("school", "Which college did you attend?", options, "combobox", profile=p) is None   # which one isn't clear
+
+
+SIGN = "By typing my name below, I confirm that the facts set forth in this application are true and complete to the best of my knowledge. I understand that if I am employed, false statements may result in my dismissal."
+CHECK = " I authorize Example Robotics to verify all information I have provided and to contact any provided references."
+
+
+@pytest.mark.parametrize("label, contact, want", [
+    (SIGN, "Yes", "Alex Rivera"), (SIGN + CHECK, "Yes", "Alex Rivera"), (SIGN + CHECK, "No", None),
+    (SIGN + " I agree to binding arbitration.", "Yes", None), (SIGN + " I am a U.S. citizen.", "Yes", None), (SIGN + " I authorize Example Robotics to share my data with others.", "Yes", None),
+    ("By typing my name below, I waive my right to a jury trial.", "Yes", None), ("Type your name", "Yes", None)])
+def test_a_name_under_my_answers_are_true_and_nothing_else(monkeypatch, label, contact, want):
+    from jobagent import config
+    real = config.settings()
+    monkeypatch.setattr(config, "settings", lambda: {**real, "applying": {**real["applying"], "accept_policies": True}})
+    said = {**_said(), "Do you agree to a background check or drug test?": "Yes", "May companies contact your current employer?": contact}
+    assert box("truthful", label, said=said) == want
+    assert box("truthful", label, said=said, required=False) is None
+
+
+@pytest.mark.parametrize("options, want", [
+    (["Online - Example Robotics website or careers page – No details needed", "Online - LinkedIn – Specify the post", "Other"], 0), (["Example Robotics Careers Page", "Indeed", "Other"], 0),
+    (["Online - Example Robotics publication – Provide its title", "Online - LinkedIn"], None)])
+def test_the_companys_own_site_in_a_wordy_list(options, want):
+    p = person()
+    p["defaults"] = {**p["defaults"], "how_did_you_hear": "Career website or company website"}
+    assert ask("heard", "How did you hear about us?", options, "checkbox", profile=p) == (None if want is None else [options[want]])
+
+
+@pytest.mark.parametrize("label, weeks, want", [
+    ("Can you work in person for 11 weeks of our program?", "13 weeks", "Yes"), ("Can you work in person for 11 weeks of our program?", "10 weeks", None),
+    ("Can you work in person for 11 weeks of our program?", "", None), ("Can you work in person for 11 weeks without pay?", "13 weeks", None)])
+def test_in_person_for_some_weeks_needs_the_weeks_to_fit(label, weeks, want):
+    said = {**_said(), "How many weeks or months are you available for an internship?": weeks}
+    assert ask("onsite_ok", label, said=said) == want
+
+
+ONSITE = "Are you able to work onsite at the location listed"
+NO_MONEY = " Note that housing assistance is not provided."
+
+
+@pytest.mark.parametrize("label, pays, want", [
+    (f"{ONSITE}?", "", "Yes"), (f"{ONSITE} during the internship?", "", "Yes"), (f"{ONSITE} during the role's duration?", "", "Yes"), (f"{ONSITE} for the entire duration of the program?", "", "Yes"),
+    (f"{ONSITE} during the role's duration?{NO_MONEY}", "Yes", "Yes"), (f"{ONSITE}?{NO_MONEY}", "No", None), (f"{ONSITE}?{NO_MONEY}", "", None),
+    (f"{ONSITE}? Please note that you must be a U.S. citizen.", "Yes", None), (f"{ONSITE} during the school year?", "Yes", None), (f"{ONSITE} without pay?", "Yes", None), (f"{ONSITE}? This role is unpaid.", "Yes", None)])
+def test_onsite_all_along_and_without_moving_money(label, pays, want):
+    p = person()
+    p["defaults"] = {**p["defaults"], "willing_to_relocate": "yes"}
+    said = {**_said(), "Would you pay for your own housing and move if the company doesn't?": pays}
+    assert ask("onsite_ok", label, profile=p, said=said) == want

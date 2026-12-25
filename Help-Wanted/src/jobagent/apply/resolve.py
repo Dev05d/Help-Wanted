@@ -795,8 +795,9 @@ def _study(intent: str, q: _Q):
         return None
     degree, major = str(school.get("degree") or ""), q.get("What is your major")
     if intent == "school":
-        if (q.level == "bachelor" and re.search(r"(?<!under )\bgraduate\b(?! from)|\bpost ?grad\w*", q.text)) or q.has("did you|graduated|completed|high school"):
-            return None   # another degree's school
+        if (q.level == "bachelor" and re.search(r"(?<!under )\bgraduate\b(?! from)|\bpost ?grad\w*", q.text)) or q.has("graduated|completed|high school") \
+                or q.has("did you") and (len(q.p.get("education") or []) != 1 or not re.search(r"\bdid you (?:attend|go to|study at)\b", q.text)):
+            return None   # another degree's school; with one school in setup, "did you attend" can only mean that one
         if q.has("cit(?:y|ies)|state|located|location|address|zip") or re.search(r"\b(?:and|or|&) (?:(?:your|the|what|which) )*(?:program\w*|major|degree|course|field|year)\b", q.text):
             return None   # where it is, or more than its name
         names = [str(n) for n in (school.get("school"), *(school.get("aliases") or [])) if n]
@@ -804,7 +805,9 @@ def _study(intent: str, q: _Q):
             return None
         if not q.options:
             return q.put(names[0])
-        picks = {p if isinstance(p, str) else p[0] for n in names if (p := q.put(n))}
+        bare = lambda text: norm(re.sub(r"\s*\((?:[A-Z]{2}|USA?)\)\s*$", "", str(text)))  # noqa: E731   "State University--Springfield (IL)"
+        plain = [o for o in q.options if bare(o) in {bare(n) for n in names}]
+        picks = {plain[0]} if len(plain) == 1 else {p if isinstance(p, str) else p[0] for n in names if (p := q.put(n))}
         pick = picks.pop() if len(picks) == 1 else None
         if not picks and not pick:   # not on the list: the one choice that says so
             pick = q.one(lambda n: bool(re.fullmatch(r"others?(?: (?:school|university|college|institution|(?:non|not) .*|please specify))*|(?:my )?(?:school|university|college) (?:is )?not listed|not listed|none of the above", n)))
@@ -1680,7 +1683,8 @@ def _own_site(q: _Q, said: str) -> str | None:
     if not re.search(r"\b(?:company|careers?|employer)\b.*\b(?:site|website|page)\b", norm(said)):
         return None
     ours = {w for w in norm(q.company).split() if len(w) > 2}
-    hits = [o for o in q.options if (w := set(norm(o).split())) & ours and w & {"website", "site", "page", "careers", "com"} and w <= ours | _SITE_WORDS]
+    said_by = lambda o: norm(re.sub(r"(?i)^\s*(?:online|website|web|internet)\s*[-–—:]\s*|\s*[-–—(]\s*no (?:further |additional )?details? (?:needed|required)\)?\s*$", "", o)).replace(" or ", " ")  # noqa: E731
+    hits = [o for o in q.options if (w := set(said_by(o).split())) & ours and w & {"website", "site", "page", "careers", "com"} and w <= ours | _SITE_WORDS]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -1780,10 +1784,32 @@ def _boxes(intent: str, q: _Q):
         box = {**field, "kind": "checkbox_single", "label": plain}
         agreed = legal.consent_answer(box, q.company) is True and legal._TRUE.search(q.text)
         return "".join(str(name[k])[0].upper() for k in ("first", "last")) if agreed and name.get("first") and name.get("last") else None
+    if intent == "truthful" and q.kind in _TEXT and not q.options and field.get("required") and _BY_NAME.search(q.raw):
+        return _signed(q, field)
     if intent in ("truthful", "other_jobs") and (pick := legal.consent_answer(field, q.company)) is not None:
         wanted = legal._TRUE if intent == "truthful" else legal._OTHER_JOBS
         return pick if wanted.search(q.text) else None
     return None if intent == "other_jobs" else _acknowledge(q, field)
+
+
+_BY_NAME = re.compile(r"(?i)^\s*(?:certification\s*:\s*)?by (?:typing|entering|writing|signing|providing) (?:my|your) (?:full |legal |first and last )*name(?: (?:below|here|in this box))?,?\s+")
+_MAY_CHECK = re.compile(r"(?i)\bI (?:hereby )?authori[sz]e [\w&.' -]{1,60}? to (?:verify|check|confirm) (?:all |any |the )*information (?:that )?(?:I have |I )?(?:provided|given|submitted)(?: (?:here|above|in this application))?"
+                        r"(,? and (?:to )?contact (?:any |all |the |my )*(?:provided |listed )?references(?: (?:I have )?(?:provided|listed))?)?\.")
+
+
+def _signed(q: _Q, field: dict):
+    """"By typing my name below, I confirm that my answers are true": the applicant's name, when that is all it says. Leave to check what was
+    said counts as given when setup agrees to policies, background checks and a call to the employer."""
+    plain = _BY_NAME.sub("", q.raw)
+    if _MAY_CHECK.search(plain):
+        if (config.settings().get("applying") or {}).get("accept_policies") is not True or q.flag("Do you agree to a background check or drug test") is not True or q.fact("contact_employer") is not True:
+            return None
+        plain = _MAY_CHECK.sub(" ", plain)
+    plain = re.sub(r"(?i)\bif I am (?:employed|hired)\b,?|\bincluding (?=any (?:additional )?information provided in my (?:resume|application)\b)", " ", plain)   # these words only here: "I am a citizen" must stop it
+    plain = re.sub(r"(?i)\bset forth\b", "made", re.sub(r"(?i)\b(?:or )?other supplementary\b|\badditional (?=information provided)", " ", plain))
+    first, last = (str((q.p.get("name") or {}).get(k) or "").strip() for k in ("first", "last"))
+    fine = legal._TRUE.search(norm(plain)) and legal.consent_answer({**field, "kind": "checkbox_single", "label": plain}, q.company) is True
+    return f"{first} {last}" if fine and first and last else None
 
 
 def _acknowledge(q: _Q, field: dict):
@@ -2003,6 +2029,14 @@ def _own_cost(q: _Q):
     return q.yn(True)
 
 
+_FOR_WEEKS = re.compile(r"(?i),? for (?:all |the (?:full |entire )?)?(\d{1,2})[ -]weeks?(?: (?:during|of|in|over) (?:the|this|our) (?:summer |entire |full )?(?:internship|program|summer|co-op)(?: program)?)?(?=\s*[?.]?\s*$)")
+
+
+_NO_MOVING_MONEY = re.compile(r"(?i)(?<=[?.])\s*(?:please )?note(?: that)?,?(?: while this (?:role|position|internship) is paid,)? (?:a |any )?(?:separate )?(?:relocation|housing)(?: or (?:relocation|housing))? (?:stipend|assistance|support|allowance)s? "
+                              r"(?:will not be|is not|are not|isn['\u2019]t|won['\u2019]t be) (?:provided|offered|available|included)\.?\s*$")
+_ALL_ALONG = re.compile(r"(?i),? (?:during|throughout|for) (?:the|this|our|your) (?:(?:entire |full |whole )?(?:duration|length) of (?:the|this|our|your) )?(?:summer )?(?:internship|role|program|position)(?:['\u2019]s (?:entire |full )?duration)?(?=\s*\??\s*$)")
+
+
 def answer(intent: str, field: dict, profile: dict, row, said: dict[str, str] | None = None) -> object | None:
     """The applicant's answer to a question of this meaning, in the field's own terms; None means ask."""
     if intent in ("city", "city_state") and field.get("kind") in _TEXT and not field.get("options") and re.match(r"(?:(?:home|current|mailing|full) )?address\b", norm(field.get("label"))):
@@ -2019,6 +2053,21 @@ def answer(intent: str, field: dict, profile: dict, row, said: dict[str, str] | 
         return None
     if re.search(r"(?i)\[(?:insert )?(?:the )?(?:country|company|state|city|location|name|date|role|position|job)(?: name| title)?\]", str(field.get("label") or "")):
         return None   # "authorized to work in [Country]?": the employer never filled it in
+    if intent in ("onsite_ok", "relocate_ok", "local_or_relocate", "hours", "fulltime_ok", "weeks_ok", "dates_ok") and re.search(r"(?i)\b(?:unpaid|without (?:any )?(?:pay|compensation|salary)|for free|volunteer\w*)\b", str(field.get("label") or "")):
+        return None   # setup never agreed to work for nothing
+    if intent == "onsite_ok" and (re.search(r"(?i)\b(?:school|academic) year\b|\bsemesters?\b|\bwhile (?:in school|taking classes|classes are)\b", str(field.get("label") or ""))
+                                  or re.search(r"(?i)\b(?:citizen\w*|visas?|sponsor\w*|(?:legally|work) authori[sz]\w*|authori[sz]ed to work|clearances?|export|itar|green card|permanent resident|non-?compete|convict\w*)\b", str(field.get("label") or ""))):
+        return None   # setup's yes is about the summer; and a legal condition in the same question isn't answered by it
+    if intent == "onsite_ok" and (long := _FOR_WEEKS.search(str(field.get("label") or ""))):   # "in person for 12 weeks": the weeks have to fit, then where the work is
+        mine = re.fullmatch(r"(\d{1,2}) weeks?", norm((dict(meaning._setup()) if said is None else said).get("How many weeks or months are you available for an internship?")))
+        if not mine or int(long[1]) > int(mine[1]):
+            return None
+        return answer(intent, {**field, "label": _FOR_WEEKS.sub("", field["label"], count=1)}, profile, row, said)
+    if intent == "onsite_ok" and (plain := _NO_MOVING_MONEY.sub("", str(field.get("label") or ""), count=1)) != field.get("label"):   # paying for the move has its own answer in setup
+        pays = _Q(field, profile, row, dict(meaning._setup()) if said is None else said).flag("Would you pay for your own housing and move") is True
+        return answer(intent, {**field, "label": plain}, profile, row, said) if pays else None
+    if intent == "onsite_ok" and (plain := _ALL_ALONG.sub("", str(field.get("label") or ""), count=1)) != field.get("label"):
+        return answer(intent, {**field, "label": plain}, profile, row, said)
     q = _Q(field, profile, row, dict(meaning._setup()) if said is None else said)
     if intent in ("local_or_relocate", "relocate_ok", "onsite_ok", "transport") and q.has("housing|own expense|your own cost|not (?:be )?(?:provided|reimbursed|covered)|without (?:relocation )?assistance"):
         return _own_cost(q)

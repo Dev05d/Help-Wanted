@@ -357,7 +357,7 @@ _RELOAD = re.compile(r"(?i)\bdegree\b|(visa|immigration) (status|type)")
 _BROWSE = re.compile(r"(?i)^(all|partial list( \([^)]*\))?|search results?( \(\d+\))?)$")
 
 
-def load_dropdown_options(page: Page, fields: list[dict], limit: int = 1000) -> None:
+def load_dropdown_options(page: Page, fields: list[dict], limit: int = 5000) -> None:   # one college list had 1,790
     """Open each empty custom dropdown once to read its options. Type-ahead ones (no list until typing) stay empty."""
     for f in fields:
         prefilled_degree = bool(f.get("value")) and _RELOAD.search(f.get("label") or "")

@@ -277,7 +277,7 @@ def test_essays_are_drafted_only_and_a_no_ai_question_is_left_to_the_applicant()
 
 def test_a_required_gpa_or_job_box_gets_nothing_by_itself():
     plan = _plan([_f("g", "text", "Current GPA"), _f("o", "text", "If you selected Other, specify")])
-    assert plan.items == [] and len(plan.ask) == 2
+    assert plan.items == [] and plan.ask == ["Current GPA"]   # "If you selected Other" is worked out once the question before it is answered
 
 
 PRIVATE = {"street": "77 Quillfeather Road", "city": "Zarnville", "zip": "90817", "phone": "(555) 010-4477",

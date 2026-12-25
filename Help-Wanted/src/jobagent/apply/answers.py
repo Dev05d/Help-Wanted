@@ -852,7 +852,7 @@ def _decided(f: dict, profile: dict, row, llm: LLM, cache: dict):
             value = _settled(x, profile, row)
             if x.get("required") and value is None and x.get("kind") != "file" and name(x) not in cache and not mine(x):
                 asked.append((x, row, list(before)))
-            before.append((str(x.get("label") or ""), None if value is None else str(value)[:80]))
+            before.append((str(x.get("label") or ""), None if value is None else str(value)[:300]))
         if not any(x is f for x, _, _ in asked):
             asked.append((f, row, []))
         for (x, _, _), got in zip(asked, decide.decide(asked, profile, llm)):
@@ -902,7 +902,7 @@ def _by_model(out: Plan, f: dict, profile: dict, row, llm: LLM, cache: dict) -> 
     if (value := _understood(f, profile, row, llm, cache)) is None:
         return False
     why = cache.pop("why", "")   # set by _decided
-    _add(out, f, value, "setup" if why.startswith("setup:") else "read" if why.startswith("read") else "understood")
+    _add(out, f, value, "setup" if why.startswith(("setup:", "follows a no", "nothing to add or choose")) else "read" if why.startswith("read") else "understood")
     return True
 
 
@@ -1038,7 +1038,7 @@ def whole_address(fields: list[dict], f: dict, value, profile: dict):
 def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cache: dict | None = None) -> Plan:
     """`cache` (one per job) keeps the model's suggestions, so a page that has to be filled again costs no new call."""
     out = Plan()
-    rest = []
+    rest, later = [], []
     cache = {} if cache is None else cache
     cache["page"] = fields
     data = structured_resume(resume_key(row))
@@ -1105,6 +1105,8 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
             continue
         elif (mine := legal.suggestion(f, extra_answers()) or _suggested(f, _hint(f, profile), profile)):
             _ask(out, f, row, _suggested(f, mine, profile), "setup answers")
+        elif decide.follows(label) and any(x is f for x in fields[1:]):
+            later.append((f, next(fields[i] for i, x in enumerate(fields[1:]) if x is f)))
         else:
             rest.append(f)
 
@@ -1135,6 +1137,12 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
                     and (placeholder := _gpa_if_required(profile)):
                 suggestion, source = placeholder, "setup answers"
             _ask(out, f, row, suggestion, source)
+
+    for f, first in later:   # "If you answered yes to the previous question, ..." means nothing by itself: the question before it is asked, and this one is
+        if (first.get("label") or first["id"]) in (*out.ask, *out.unknown, *out.open_ended):   # worked out from its answer on the next run
+            log.info("   Not asked yet, it depends on the question before it: %s", (f.get("label") or f["id"])[:80])
+        else:
+            _ask(out, f, row, "", "none")
 
     for it in out.items:
         label = it.field.get("label", "")
