@@ -908,8 +908,8 @@ def test_the_new_setup_questions_match_only_their_own_wording():
     import yaml
     entries = yaml.safe_load((Path(resolve.__file__).parents[3] / "config" / "answers.example.yaml").read_text(encoding="utf-8"))
     new = [e["match"] for e in entries if e["ask"].startswith(("Has a relative ever", "Did a friend or relative", "Do you, a relative", "Do you have felony"))]
-    assert len(new) == 4
-    for other in ("Has a relative ever worked for a government?", "Have you or a family member ever worked for a competitor?", "If any relative ever worked here, who?",
+    assert len(new) == 5
+    for other in ("Are you or a relative a vendor of ours?", "Do you, or does a friend, own shares in a broker or dealer?", "Has a relative ever worked for a government?", "Have you or a family member ever worked for a competitor?", "If any relative ever worked here, who?",
                   "Were you convicted, or are felony charges pending?", "If you have a relative in asset management, who?"):
         assert not any(re.search(m, other, re.I) for m in new)
 

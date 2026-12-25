@@ -662,6 +662,8 @@ def legal_answer(f: dict, profile: dict, row, fields: list[dict] | None = None):
     value = legal.answer(f, profile, _job(row)[0])
     if value is None and (shown := legal.as_shown(f)) is not None:
         value = legal.answer(shown, profile, _job(row)[0])
+    if value is None and re.fullmatch(r"(?:what is your )?(?:military|veteran)(?: service)? status", norm(f.get("label"))):
+        value = resolve.answer("veteran", f, profile, row)   # "I have never served": setup says so in two places
     if value is None and fields is not None:
         value = legal.whole_address(f, profile, [other for other in fields if other is not f])
     if _denies_a_past_job(f, value) and _worked_there(row, profile, legal.names_group(f.get("label", ""))):

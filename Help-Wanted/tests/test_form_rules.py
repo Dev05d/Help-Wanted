@@ -208,3 +208,48 @@ def test_a_form_with_an_optional_essay_waits_for_the_applicant_too(monkeypatch, 
     if held:
         out = answers.plan([f], None, person(), ROW, config.ROOT / "materials/SWE.pdf")
         assert out.essays == [label] and not out.items
+
+
+@pytest.mark.parametrize("said, required, label, want", [
+    ("Only if required", True, "Do you consent to a credit check?", "Yes"), ("Only if required", False, "Do you consent to a credit check?", "No"),
+    ("Only if required", True, "Are you willing to undergo a background and credit check?", "Yes"), ("Only if required", False, "Are you willing to undergo a background and credit check?", None),
+    ("No", True, "Do you consent to a credit check?", "No"), ("", True, "Do you consent to a credit check?", None), ("", True, "Do you consent to a background check?", "Yes")])
+def test_a_credit_check_only_as_setup_says(said, required, label, want):
+    answers_ = {**_said(), "Do you agree to a background check or drug test?": "Yes", "Do you agree to a credit check? (Yes, No, or Only if required)": said}
+    assert ask("screening_agree", label, said=answers_, required=required) == want
+
+
+@pytest.mark.parametrize("label, options, want", [
+    ("What is your first location preference?", ["Dayton, OH", "Seattle, WA", "Boston, MA"], "Seattle, WA"), ("Which office do you prefer?", ["Austin, TX", "Dayton, OH"], None),
+    ("Which office is closest to you?", ["Dayton, OH", "Seattle, WA"], None), ("Which office do you prefer?", ["Seattle, WA", "Moon Base"], None),
+    ("Which office do you prefer?", ["London, UK", "Dayton, OH", "Boston, MA"], "Boston, MA")])
+def test_one_office_only_is_one_on_a_preferred_coast(label, options, want):
+    p = person()
+    p["defaults"] = {**p["defaults"], "willing_to_relocate": "yes"}
+    said = {**_said(), "Which locations are you open to?": "Anywhere", "Which places do you prefer when only one can be picked?": "West Coast, then East Coast"}
+    assert ask("location_choice", label, options, "combobox", profile=p, said=said) == want
+    del said["Which places do you prefer when only one can be picked?"]
+    assert ask("location_choice", label, options, "combobox", profile=p, said=said) is None
+
+
+MONTHS = ["None", "Less than 3 months", "3-5 months", "6-9 months", "10+ months"]
+
+
+@pytest.mark.parametrize("said, label, options, want", [
+    ("30", "How much software engineering experience do you have outside of your courses?", MONTHS, "10+ months"), ("4", "How much software engineering experience do you have outside of your courses?", MONTHS, "3-5 months"),
+    ("2", "Software development experience, not including coursework", MONTHS, "Less than 3 months"), ("30", "Software development experience, not including coursework", ["0-1 years", "2-3 years", "4+ years"], "2-3 years"),
+    ("30", "How much professional software experience do you have outside of coursework?", MONTHS, None), ("30", "How much software engineering experience do you have?", MONTHS, None),
+    ("30", "How much software engineering experience do you have outside of your courses?", ["A little", "A lot"], None), ("", "How much software engineering experience do you have outside of your courses?", MONTHS, None)])
+def test_months_of_software_work_outside_class(said, label, options, want):
+    assert ask("experience_years", label, options, "combobox", said={**_said(), "How many months of software work have you done outside of classes?": said}) == want
+
+
+def test_military_status_for_someone_who_never_served(monkeypatch):
+    options = ["I am on active duty", "I have never served in the military", "I identify as a protected veteran", "I don't wish to answer"]
+    f = {"id": "1", "label": "What is your military status?", "kind": "combobox", "options": options, "required": True, "nth": 0, "value": ""}
+    p = person()
+    p["eeo"] = {**p["eeo"], "veteran": "I am not a veteran"}
+    monkeypatch.setattr(answers.resolve.meaning, "_setup", lambda: (("Do you work for a government, or have you served in the military?", "No"),))
+    assert answers.legal_answer(f, p, ROW) == options[1]
+    monkeypatch.setattr(answers.resolve.meaning, "_setup", lambda: ())
+    assert answers.legal_answer(f, p, ROW) is None

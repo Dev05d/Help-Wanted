@@ -356,3 +356,20 @@
 - match: "^what is the earliest day you could start when a form has a text box for it$"
   ask: "What is the earliest day you could start, when a form has a text box for it? (skip if it is the same day)"
   answer: FILL_IN
+
+# ---- used by the question classifier in any wording (apply/resolve.py) ----
+- match: "^do you (agree|consent) to a credit check$"
+  ask: "Do you agree to a credit check? (Yes, No, or Only if required)"
+  answer: FILL_IN
+- match: "^which places do you prefer when only one can be picked$"
+  ask: "Which places do you prefer when only one can be picked?"
+  answer: FILL_IN
+- match: "^how many months of software work have you done outside of classes$"
+  ask: "How many months of software work have you done outside of classes?"
+  answer: FILL_IN
+- match: "^do you or anyone close to you work for a (broker|dealer|broker dealer)$"
+  ask: "Do you, a relative, someone in your household or a close friend work for a broker or dealer, or for a vendor of a company you apply to?"
+  answer: FILL_IN
+- match: "^do you have (any )?outside business(es| activities)?$"
+  ask: "Do you have an outside business, patents, or more than 5% of a public company?"
+  answer: FILL_IN

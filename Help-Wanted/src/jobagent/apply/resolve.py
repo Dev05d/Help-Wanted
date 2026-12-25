@@ -634,11 +634,14 @@ def _body(intent: str, q: _Q):
     if intent == "accommodation":
         return q.yn(q.fact(intent))
     if intent == "screening_agree":
+        credit = {"yes": True, "no": False, "only if required": bool(q.field.get("required"))}.get(norm(q.get("Do you agree to a credit check"))) if q.has("credit") else True
+        if credit is None or not credit and q.has("background|criminal|drug|reference\\w*"):
+            return None   # not said, or a yes to one part and a no to the other
         if not q.has("agree|consent|authori[sz]e|willing|submit|undergo|complete|comply|can meet|able to meet") \
-                or q.has("pass|fail\\w*|ever|credit|medical|arbitrat\\w+|waive\\w*|certify") \
+                or q.has("pass|fail\\w*|ever|medical|arbitrat\\w+|waive\\w*|certify") \
                 or q.has("reference\\w*") and (config.settings().get("applying") or {}).get("accept_policies") is not True:
             return None
-        return q.yn(q.flag("Do you agree to a background check or drug test"))
+        return q.yn(credit if q.has("credit") and not q.has("background|criminal|drug|reference\\w*") else q.flag("Do you agree to a background check or drug test"))
     if intent == "tobacco_vaccine":
         tobacco, vaccine = q.has("tobacco|nicotine|smok\\w+"), q.has("vaccin\\w+")
         if tobacco and not vaccine and q.has("do you use|are you a|have you used"):
@@ -1452,6 +1455,44 @@ def _place(intent: str, q: _Q):
 _ANYWHERE = re.compile(r"\b(?:any ?where|any(?: location| office)?|all(?: locations)?|everywhere)\b")
 
 
+_COASTS = {"east coast": "ME NH MA RI CT NY NJ PA DE MD DC VA NC SC GA FL".split(), "west coast": "CA OR WA".split()}
+
+
+def _coast(q: _Q, places: list[str]) -> str | None:
+    """Only one place can be picked: the first on a coast the applicant prefers."""
+    if _NEG.search(q.asked) or q.has("closest|nearest|near|current\\w*|applied|interviewed|visited|worked|last|second|third"):
+        return None
+    said = norm(q.get("Which places do you prefer when only one can be picked"))
+    wanted = {code for name, codes in _COASTS.items() if name in said for code in codes}
+    return next((o for o in places if (states := set().union(*reading._named(o))) and states <= wanted), None)
+
+
+_SPAN_OF_TIME = re.compile(r"(?:(less than|under|more than|over|at least) )?(\d{1,2})\+?(?: (?:to )?(\d{1,2}))? (month|year)s?(?: (or more))?(?: of experience)?")
+
+
+def _software_months(q: _Q):
+    """"How much software experience do you have outside of coursework?", from the months setup gives for exactly that."""
+    said = q.get("How many months of software work have you done outside of classes")
+    if not re.fullmatch(r"\d{1,3}", said) or not q.has("software (?:engineering|development|work)|programming|coding") or not q.has("outside(?: of)?|excluding|not including|other than|beyond") \
+            or not q.has("class\\w*|course\\w*|school|academic\\w*") or q.has("professional\\w*|paid|industry|full time|internships?|with"):
+        return None
+    if not q.options:
+        return f"{said} months" if q.kind in _TEXT and not q.has("years?") else None
+    fits = []
+    for o in q.options:
+        more = bool(re.search(r"\d\s*\+", o))
+        m = _SPAN_OF_TIME.fullmatch(norm(o))
+        if not m:
+            if norm(o) in ("none", "no experience", "n a", "0 months"):
+                continue
+            return None
+        scale = 12 if m[4] == "year" else 1
+        low, high = int(m[2]) * scale, int(m[3] or m[2]) * scale
+        low, high = (0, low - 1) if m[1] in ("less than", "under") else (low + (m[1] in ("more than", "over")), 9999) if more or m[1] or m[5] else (low, high)
+        fits += [o] * (low <= int(said) <= high)
+    return fits[0] if len(fits) == 1 else None
+
+
 def _which_place(intent: str, q: _Q, move: bool | None):
     """An open question: where the applicant lives, in the parts it asks for, or which of the listed places suit."""
     a = q.address
@@ -1477,6 +1518,8 @@ def _which_place(intent: str, q: _Q, move: bool | None):
             inside = [o for o in usable if not reading.foreign(o)]
             if q.kind != "checkbox" and len(inside) == 1 and len(q.options) > 1 and all(reading.foreign(o) for o in q.options if o not in inside) and q.has("appl\\w*|location|office"):
                 return inside[0]   # the only office in the country
+            if q.kind != "checkbox" and len(usable) > 1 and len(usable) + len(none) + sum(map(reading.foreign, q.options)) == len(q.options) and (coast := _coast(q, usable)):
+                return coast
             return q.one(lambda n: bool(re.fullmatch(r"(?:i have )?no preference|any(?: location| office| of (?:the above|these))?|open to (?:any|all)(?: locations?| offices?)?|either(?: works| is fine| one)?(?: for me)?|flexible", n)))
     elif intent == "location_choice" and not lives and (reading._LATER.search(q.asked) or len(q.text.split()) > 3 or q.has("prefer\\w*")):
         said = q.get("Which locations are you open to")
@@ -1970,6 +2013,8 @@ def answer(intent: str, field: dict, profile: dict, row, said: dict[str, str] | 
         return f"{line}, {a['country']}" if a.get("country") and re.search(r"\bcountry\b", asks) else line   # "Address. Include your city and country"
     if intent == "experience_which" and len(field.get("options") or []) > 1:
         return _tools_used(_Q(field, profile, row, dict(meaning._setup()) if said is None else said))
+    if intent == "experience_years":
+        return _software_months(_Q(field, profile, row, dict(meaning._setup()) if said is None else said))
     if intent in UNANSWERABLE or intent not in _HANDLERS or intent not in INTENTS:
         return None
     if re.search(r"(?i)\[(?:insert )?(?:the )?(?:country|company|state|city|location|name|date|role|position|job)(?: name| title)?\]", str(field.get("label") or "")):

@@ -106,6 +106,8 @@ def facts(profile: dict) -> dict[str, str]:
     if places := get("Which locations are you open to"):
         standing.append(f"- Place: open to: {places}. Will work at any office there" + (" and will move there" if moves else "") + "; has no preference between them.")
     standing.append(f"- Lives in {home.get('city')}, {home.get('state')}; not local to any other place, so moving is needed for a job elsewhere. Will not work in or move to another country.")
+    if one := get("Which places do you prefer when only one can be picked"):
+        standing.append(f"- When only one place can be picked, or a first choice is asked: {one}.")
     standing += ["- Hours: full time is wanted, not part time.",
                  f"- Dates: available for the internship only {dates}. Not available for a program that needs any other month.",
                  "- Kind of job: an internship now; full-time jobs only after graduating" + (f" ({full})" if full else "") + "."]
@@ -261,7 +263,7 @@ def _needed(q: _Question, value) -> float:
         return 0 if re.search(r"(?i)\b(?:other|not listed|none)\b", str(value)) else JUDGED
     if q.top in ("degree_done", "degree_highest") and q.share(value) >= .9:
         return 0   # "Some college": the judge calls it neither true nor false
-    return .12 if q.top == "onsite_ok" or q.top == "location_choice" and q.kind == "checkbox" else JUDGED
+    return .12 if q.top == "onsite_ok" or q.top == "location_choice" else JUDGED
 
 
 # ---- 3. what the saved facts say to a reader -------------------------------------------------------------------------
