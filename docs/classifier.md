@@ -12,14 +12,14 @@ model (`llm.sort_model`, `ollama pull d3:4b`), the local reading model (`llm.oll
 1. **Rules first.** Name, contact, saved approvals, the legal rules and `meaning.py` run as before. Only a *required* question none of them can answer goes further. Essays never do.
 2. **What is asked?** (`decide.py`) Two votes, half each: a small classifier trained on about 8,000 labelled questions, and the decision model, which picks from a shortlist of the
    146 known topics. Neither sees a fact about the owner at this step.
-3. **Setup answers.** `resolve.py` turns the topic into the answer the owner gave in setup, for exactly this field. No fact, no answer.
+3. **Setup answers.** Topics that lead to the same answer count together: two likely meanings with one answer leave nothing unclear. `resolve.py` turns the topic into the answer the owner gave in setup, for exactly this field. No fact, no answer.
 4. **A judge checks it.** The decision model gets the facts, the question and the answer, not the topic, and says how surely the answer is true. An unclear topic (under 0.5) needs a
    judge of at least 0.9.
 5. **Legal questions** only ever get setup's own answer. The claim check (`understand.claims_that`) must agree that "Yes" states exactly this. When it is unsure, the reading model
    answers the question alone, and setup's answer is used only if both are the same and the judge is at least 0.9 sure.
 6. **Everyday questions still open** are read by the local reading model from the saved facts and the resume, twice, the second time with the choices turned round. Both readings must
    agree, setup's own answer may not say something else, and the judge must be at least 0.7 sure.
-7. **Follow-ups** ("If yes, please explain") to a "no" get N/A.
+7. **Follow-ups** ("If yes, please explain") to a "no" get N/A, but only about the question right before them.
 8. **Otherwise the owner is asked.** Always for: whether a person or AI filled in the form, essays, opinions, years of experience, and facts setup doesn't hold.
 
 All open questions of a page go through each model together, because the graphics card holds one of the two at a time. Everything runs on this computer, also when `llm.use` is
