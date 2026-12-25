@@ -9,16 +9,28 @@ from .. import rules
 from .legal import _is_us_name, _state_names, norm
 
 # ---- the core of a question --------------------------------------------------------------------------------------------
-_ASIDE = re.compile(r"(?i)[(\[]\s*(?:i\.?\s*e|e\.?\s*g|for example|such as|including|if\b|note|this\b|ex\b|examples?|please|select|check|optional|proof)[^()\[\]]*[)\]]")
+_ASIDE = re.compile(r"(?i)[(\[]\s*(?:or,? if\b|i\.?\s*e|e\.?\s*g|for example|such as|including|if\b|note|this\b|ex\b|examples?|please|select|check|optional|proof)")   # how a bracket that only explains begins
 _EXPLAIN = re.compile(r"(?i)[,;.?]?\s*\bif (?:yes|no|not|so|applicable)\b[\s,:-]*(?:please\s+)?(?:explain|describe|specify|list|provide|indicate|state|share|elaborate|tell|give|"
                       r"when|where|which|who|what|let us know)\b[^?]*\??\s*\)?\s*$")
 _LIMITED = re.compile(r"(?i)\b(?:(?:this )?includ(?:es|ing)|such as),? but (?:is |are )?not limited to\b")
 
 
+def _without_asides(text: str) -> str:
+    """The text without its explaining brackets, also when they hold brackets of their own: "(e.g. an F-1 visa (OPT))"."""
+    while m := _ASIDE.search(text):
+        depth = 0
+        for end in range(m.start(), len(text)):
+            depth += (text[end] in "([") - (text[end] in ")]")
+            if not depth:
+                break
+        text = f"{text[:m.start()]} {text[end + 1:]}"
+    return text
+
+
 def core(label) -> str:
     """The question without examples in brackets, "if yes, please explain" and "including but not limited to"."""
     text = re.sub(r"(?i)\bnew-york\b", "New York", " ".join(str(label or "").split()))
-    text = _LIMITED.sub("including", _ASIDE.sub(" ", text))
+    text = _LIMITED.sub("including", _without_asides(text))
     text = re.sub(r"(?i)^if (?:you are |you're )?(?:offered|hired|selected|successful)\b[^,?]{0,60},\s*", "", text)
     return " ".join(_EXPLAIN.sub("?", text).split())
 
@@ -70,10 +82,10 @@ def right_to_work(label) -> str | None:
 
 # ---- places ------------------------------------------------------------------------------------------------------------
 _US = re.compile(r"\bU\.\s?S\.(?:\s?A\.?)?|\bUSA?\b|(?i:\bunited states\b)")
-_MORE_ABROAD = re.compile(r"(?i)\b(europe(?:an union)?|EU|EMEA|APAC|LATAM|latin america|asia|africa|russia|iran|new zealand|luxembourg|iceland|croatia|slovenia|slovakia|cyprus|malta|"
+_MORE_ABROAD = re.compile(r"(?i)\b(europe(?:an union)?|EU|EMEA|APAC|schengen(?: area| zone)?|(?:great )?britain|wales|scotland|northern ireland|bermuda|(?<!new )jersey, channel islands|guernsey|gibraltar|cayman islands|LATAM|latin america|asia|africa|russia|iran|new zealand|luxembourg|iceland|croatia|slovenia|slovakia|cyprus|malta|"
                           r"morocco|tunisia|ghana|ethiopia|uganda|nepal|puerto rico|ecuador|uruguay|paraguay|bolivia|venezuela|panama|guatemala|honduras|el salvador|nicaragua|jamaica|"
                           r"dominican republic|jordan, |lebanon|kuwait|bahrain|oman|kazakhstan|uzbekistan|armenia|azerbaijan|macau|czechia|czech|cambodia|myanmar|mongolia|nova scotia|manitoba|saskatchewan)\b")
-_VAGUE = re.compile(r"(?i)\b(east coast|west coast|gulf coast|midwest\w*|northeast\w*|southeast\w*|southwest\w*|northwest\w*|new england|mid[- ]atlantic|tri[- ]?state|pacific north\w*|"
+_VAGUE = re.compile(r"(?i)\b(gulf coast|northwest\w*|"
                     r"the (?:south|north|east|west)\b|contiguous|continental|regions?|territor\w+|listed (?:above|below)|time ?zones?)\b")
 _CITIES = {
     "AL": "birmingham|huntsville|montgomery|mobile", "AK": "anchorage", "AZ": "phoenix|scottsdale|tempe|tucson|chandler|mesa", "AR": "little rock|bentonville|fayetteville",
@@ -105,6 +117,12 @@ _NEXT_TO = {k: set(v.split()) for k, v in {
     "TX": "OK LA AR NM", "OK": "TX KS AR MO NM CO", "LA": "TX AR MS", "AR": "MO TN MS LA TX OK", "MS": "AL TN LA AR", "NM": "TX AZ CO OK UT", "CO": "WY NE KS NM UT OK", "ID": "WA OR NV UT WY MT",
 }.items()}
 _METRO = {"san francisco": "sf|bay area|sf bay area|san francisco bay area", "new york": "nyc|new york city|new york", "new york city": "nyc|new york", "los angeles": "la|greater los angeles", "washington": "dc|dmv"}
+# regions: the states that are in it by any reading, and those where people disagree
+_REGIONS = [(re.compile(rf"(?i)\b(?:{words})\b"), set(sure.split()), set(maybe.split())) for words, sure, maybe in (
+    ("east(?:ern)? coast", "ME NH MA RI CT NY NJ DE MD DC VA NC SC GA FL", "PA VT WV"), ("west(?:ern)? coast", "CA OR WA", ""),
+    ("mid[- ]?west(?:ern)?", "IL IN MI OH WI IA KS MN MO NE ND SD", "KY PA"), ("new england", "ME NH VT MA RI CT", ""),
+    ("tri[- ]?state", "NY NJ CT", "PA DE IN OH KY IL WI IA MO WV MD"), ("pacific north ?west", "WA OR", "ID"), ("north ?east(?:ern)?", "ME NH VT MA RI CT NY NJ PA", "DE MD DC"),
+    ("mid[- ]atlantic", "NY NJ PA DE MD DC VA", "WV NC"), ("south ?east(?:ern)?", "FL GA SC NC AL TN MS", "VA KY AR LA WV"), ("south ?west(?:ern)?", "AZ NM", "TX OK NV UT CA CO"))]
 _NEAR = re.compile(r"(?i)\b(area|near|nearby|commut\w*|miles?|mi|radius|metro\w*|greater|vicinity|local|proximity|surrounding|within|hubs?|markets?)\b")
 
 
@@ -112,7 +130,15 @@ def foreign(text: str) -> bool:
     """Names a place outside the U.S. ("Melbourne, FL" isn't one)."""
     text = re.sub(r"(?i)\bnew mexico\b|\b(?:melbourne|vienna|dublin|rome|paris|athens|london|berlin|manchester|cambridge|geneva|milan|lima|burlington),?\s*"
                   r"(?:FL|VA|OH|GA|TX|KY|NH|NY|CT|PA|MA|IL|MI)\b", " ", text)
+    text = re.sub(r"\b(?:FL|VA|OH|GA|TX|KY|NH|NY|CT|PA|MA|IL|MI) ?[-–:] ?(?i:melbourne|vienna|dublin|rome|paris|athens|london|berlin|manchester|cambridge|geneva|milan|lima|burlington)\b", " ", text)   # "FL - Melbourne"
     return bool(rules._NON_US.search(text) or rules._NON_US_CITY.search(text) or _MORE_ABROAD.search(text))
+
+
+def abroad(text: str) -> list[str]:
+    """The places outside the U.S. a text names, as it writes them."""
+    if not foreign(text):
+        return []
+    return list(dict.fromkeys(m.group(0) for p in (rules._NON_US, rules._NON_US_CITY, _MORE_ABROAD) for m in p.finditer(text)))
 
 
 def _named(text: str) -> tuple[set[str], set[str]]:
@@ -132,6 +158,9 @@ def _named(text: str) -> tuple[set[str], set[str]]:
     if "NY" in whole and re.search(r"(?i)\bnew york\b", rest):
         whole.discard("NY")
         towns.add("NY")   # the state or the city: only someone outside the state knows it's "no"
+    for words, sure, maybe in _REGIONS:
+        if words.search(text):
+            whole |= sure | (set() if towns & sure else maybe)   # "NYC or the Tri-State area": the one around New York
     return towns, whole
 
 
@@ -148,6 +177,11 @@ def lives(text: str, address: dict) -> bool | None:
         if not m.group(1) or m.group(1) == code or not re.fullmatch(_CODE.pattern[4:], m.group(1)):
             return True if not (city.lower() == "new york" and code != "NY") else None
     towns, whole = _named(text)
+    regions = [(w, sure, set() if towns & sure else maybe) for w, sure, maybe in _REGIONS if w.search(text)]
+    if any(code in maybe for _, _, maybe in regions):
+        return None
+    for words, _, _ in regions:
+        text = words.sub(" ", text)   # known, so no longer vague
     if code in whole:
         return None if re.search(rf"(?i)\b(?:(?:north|south|east|west)(?:ern)?|central|upstate|downstate)\s+(?:{re.escape(_state_names(code)[0])}|{code})\b", text) else True
     abroad, us = foreign(text), bool(_US.search(text))
@@ -166,11 +200,11 @@ _LIVE = re.compile(r"\b(?:you|i|you re|i m)(?: (?:are|am|currently|presently|alr
                    r"|\b(?:must|required to|seeking candidates who are) (?:currently )?(?:reside|live|be (?:located|based|local))\b|\byour current (?:\w+ ){0,3}location\b")
 _MOVE = re.compile(r"\b(?:willing|open|able|prepared|plan(?:ning)?|happy|hoping|ready|consider\w*|agree\w*|would you)\b(?: \w+){0,6}? (?:relocat\w*|move|moving|be based|live|reside)\b|\brelocat(?:e|ing) (?:to|for|before)\b|\bwilling(?:ness)? to relocate\b")
 _MUST_MOVE = re.compile(r"\b(?:need|require|requiring|needing) (?:\w+ )?(?:relocation|relocating|to relocate|to move)\b(?! (?:assistance|support|package|help|benefits|costs?))")
-_OFFICE = re.compile(r"\b(?:on ?site|in ?(?:the )?office|in ?person|hybrid|(?:days?|times|x) (?:a|per|each|weekly)(?: week)?|days in|come in(?:to)?|(?:work|working) (?:from|out of|in|at) (?:our|the|a|one)|offices?)\b")
-_ABLE = re.compile(r"\b(?:can you|committing|are you (?:\w+ )?(?:able|willing|comfortable|open|ok|okay|available)|willing|able|comfortable|open to|commit|agree|confirm|will you|do you (?:agree|understand)|something you can|meet th\w+|"
+_OFFICE = re.compile(r"\b(?:on ?site|in ?(?:the )?office|in ?person|hybrid|(?:days?|times|x|\d+x) (?:a|per|each|weekly)(?: week)?|days? week|days in|hq|headquarters|come in(?:to)?|(?:work|working) (?:from|out of|in|at) (?:our|the|a|one)|offices?)\b")
+_ABLE = re.compile(r"\b(?:can you|committing|are you (?:\w+ )?(?:able|willing|comfortable|open|ok|okay|available)|willing|able|available|acknowledge|comfortable|open to|commit|agree|confirm|will you|do you (?:agree|understand)|something you can|meet th\w+|"
                    r"accept|understand|ability|suits? you|works? for you)\b")
 _OR = re.compile(r"\b(?:or|if (?:you are |you re )?(?:currently )?not|otherwise|and or)\b")
-_LATER = re.compile(r"\b(?:will you (?:\w+ )?(?:live|be (?:living|located|based|residing|working))|you will (?:be|live|work)|(?:intend|plan|planning|anticipate|expect|expecting) (?:to|on) (?:live|living|resid\w+|work\w*|be)|during the (?:internship|program))\b")
+_LATER = re.compile(r"\b(?:will you (?:\w+ )?(?:live|be (?:living|located|based|residing|working))|you will (?:be(?! (?:required|expected|asked|needed))|live|work)|(?:intend|plan|planning|anticipate|expect|expecting) (?:to|on) (?:live|living|resid\w+|work\w*|be)|during the (?:internship|program))\b")
 _THIS = re.compile(r"\b(?:this|that|these|those|schedule|policy|requirements?|expectations?|set ?up|it)\b")
 _IF_ELSEWHERE = re.compile(r"\bif you (?:are |re )?(?:currently )?(?:not|based outside|outside|located elsewhere|live elsewhere|elsewhere)\b|\bif you are currently located elsewhere\b")
 _PLANS = re.compile(r"\b(?:any|have) plans? to (?:relocate|move)\b")
@@ -180,8 +214,10 @@ def place_ask(label) -> str:
     """"live", "live_and_office", "live_or_move", "move", "must_move", "office" or "" for a yes/no question about places."""
     text = norm(core(label))
     asked = norm(question(label))
-    if re.search(r"\b(?:outside|other than|anywhere but|except|not in)\b", asked) or _PLANS.search(text) or re.search(r"\bunderstand that if\b", text) or re.search(r"\bown expense|without (?:any )?relocation|self fund\w*|how (?:long|far|many)\b", text):
+    if re.search(r"\b(?:outside|other than|anywhere but|except|not in)\b", asked) and not _IF_ELSEWHERE.search(asked) or _PLANS.search(text) or re.search(r"\bunderstand that if\b", text) or re.search(r"\bown expense|without (?:any )?relocation|self fund\w*|how (?:long|far|many)\b", text):
         return ""
+    if re.search(r"\b(?:unwilling|unable|refus(?:e|es|ing)|not (?:be )?(?:willing|able|open|prepared)|(?:decline|object) to)\b", asked):
+        return ""   # a yes would say the opposite
     if re.search(r"\bdo you meet th|\bplease (?:confirm|acknowledge)\b", text):
         asked = text   # what has to be met is said before the question
     if _LATER.search(asked) and not _MOVE.search(asked) and not re.search(r"\b(?:do|are) you (?:currently )?(?:live|reside|based|located)\b", asked):
@@ -199,7 +235,7 @@ def place_ask(label) -> str:
         return "" if re.search(r"\b(?:you|are|i m|am) (?:currently )?not\b", asked) else "live"
     if _OFFICE.search(asked):
         return "office" if _ABLE.search(asked) or _ABLE.search(text) else ""
-    return "office" if _OFFICE.search(text) and _THIS.search(asked) and re.search(r"\b(?:work for you|commit\w*|meet|comply|able to|align|okay|ok|comfortable|suit)\b", asked) else ""
+    return "office" if _OFFICE.search(text) and _THIS.search(asked) and re.search(r"\b(?:work for you|do (?:that|this|so)|commit\w*|meet|comply|able to|align|okay|ok|comfortable|suit)\b", asked) else ""
 
 
 def place_text(label) -> str:

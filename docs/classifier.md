@@ -1,36 +1,29 @@
 # The question classifier
 
-How the program works out what a form question means when no rule knows it, how it was built, and what it got right and wrong. All numbers are
-from 2026-12-23. Real form wordings and the owner's answers are not in this file.
+How the program works out what a form question means when no rule knows it, how it was built, and what it got right and wrong. The numbers below
+up to "How we got here" are from 2026-12-23, those of the finished version from 2026-12-24. Real form wordings and the owner's answers are not in this file.
 
 ## How it works
 
-It is off until `applying.classifier: true` is set. It needs Ollama 0.40.9 or later and `ollama pull d3:4b` (5.8 GB).
+Setting `applying.classifier`: `true` answers by itself, `log` only writes open questions down (see "Log-only mode"), `false` is off. It needs Ollama 0.40.9 or later, the decision
+model (`llm.sort_model`, `ollama pull d3:4b`), the local reading model (`llm.ollama_model`), `embeddinggemma:300m`, and the trained classifier's two private files
+`data/classifier/own.json` and `own.f32`. Without those files the older, simpler version runs (topic by the decision model alone, setup's answer, claim check).
 
-1. **Rules first.** Name, contact, saved approvals, the legal rules and `meaning.py` run as before. Only a *required* question that none of them
-   can answer goes further. Essays, repeated boxes and optional questions never do.
-2. **The bank gives a shortlist.** `question_bank.tsv` holds 1,872 made-up questions with their meaning. A private file, `data/classifier/bank.tsv`,
-   adds about 2,700 real wordings. The 20 meanings whose questions share the most words with this one are the shortlist (`understand.py`).
-   An everyday question that is in the bank word for word needs no model.
-3. **A small decision model picks.** `d3:4b` runs on this computer. It gets the question, the company name, the field type, up to 8 choices, and the
-   shortlist with one line about each meaning, plus "none of these". It writes nothing: it returns a likelihood for each. It never sees a fact
-   about the owner. It is asked twice, the second time with the list turned round, and both have to agree.
-4. **Code can overrule it.** Every meaning that can lead to an answer has words that must be there and words that may not. "Sponsorship now or
-   later" needs a word for later. "Renounced", "federal government" or "subsidiary" rule out the nearby everyday meaning.
-5. **Setup answers.** `resolve.py` turns the meaning into the answer the owner gave in setup, for exactly this field. No fact, no answer. For places and
-   the right to work the model only names the topic; `reading.py` reads from the words which question it is and compares places with the address in setup.
-6. **Written-out choices.** When setup says yes or no but the choices are sentences, the model labels every choice as yes, no, more than that, or
-   something else, without being told which one is wanted. The script then takes the one that matches. Not for places, where the script is better.
-7. **What would "Yes" claim?** Before a legal answer is given, the model is asked whether "Yes" states exactly this, or the opposite, something about
-   someone else, a limit or a past event, or two facts. Under 0.7 the owner is asked, and under 0.9 when the question has a word that questions of its kind
-   never have in the bank ("a U.S. citizen *and at least 18*"). It can only stop an answer (`claims_that`).
-8. **Otherwise the owner is asked**, as before. The check before Submit still runs.
+1. **Rules first.** Name, contact, saved approvals, the legal rules and `meaning.py` run as before. Only a *required* question none of them can answer goes further. Essays never do.
+2. **What is asked?** (`decide.py`) Two votes, half each: a small classifier trained on about 8,000 labelled questions, and the decision model, which picks from a shortlist of the
+   146 known topics. Neither sees a fact about the owner at this step.
+3. **Setup answers.** `resolve.py` turns the topic into the answer the owner gave in setup, for exactly this field. No fact, no answer.
+4. **A judge checks it.** The decision model gets the facts, the question and the answer, not the topic, and says how surely the answer is true. An unclear topic (under 0.5) needs a
+   judge of at least 0.9.
+5. **Legal questions** only ever get setup's own answer. The claim check (`understand.claims_that`) must agree that "Yes" states exactly this. When it is unsure, the reading model
+   answers the question alone, and setup's answer is used only if both are the same and the judge is at least 0.9 sure.
+6. **Everyday questions still open** are read by the local reading model from the saved facts and the resume, twice, the second time with the choices turned round. Both readings must
+   agree, setup's own answer may not say something else, and the judge must be at least 0.7 sure.
+7. **Follow-ups** ("If yes, please explain") to a "no" get N/A.
+8. **Otherwise the owner is asked.** Always for: whether a person or AI filled in the form, essays, opinions, years of experience, and facts setup doesn't hold.
 
-Limits: average likelihood at least 0.5, and 0.7 for a legal question (`SURE`, `SURE_LEGAL`). Near-twins such as "sponsorship now" and "sponsorship
-later" share their votes (`FAMILIES`), but then setup must give the same answer for each of them. The input is about 750 tokens, well under the
-4,000 the owner asked for. One question takes about half a second.
-
-The list of 146 meanings is in `intents.py`. 20 of them are never answered (essays, "how many years of...", follow-ups, whatever is unclear).
+All open questions of a page go through each model together, because the graphics card holds one of the two at a time. Everything runs on this computer, also when `llm.use` is
+`claude`. The check before Submit still runs.
 
 ## The honest measure (third exam)
 
@@ -137,6 +130,10 @@ What was tried instead, and what came out:
 | Only words the bank knows for that topic | stops most traps, but also 14 to 20% of the right answers | used only to raise the limit |
 | Model labels written-out choices | 5 more right, none wrong, where the script found nothing; bad for places | built in, not for places |
 | Drop the word checks and let the claim check decide | right for sponsorship, but wrong "No" answers about government work and past employers | dropped |
+
+**9. Too careful** (after the third exam). Of 80 practice questions that were understood, settled by setup and still asked, the new claim check had stopped 21 wrongly: it compared a plain question with a description that lists several
+things. Each legal meaning now has one clear statement. The other 59 were a few kinds, fixed as kinds: examples in brackets read as part of the question, a travel limit setup already answers, regions such as "East Coast" (a fixed list of
+states), dates inside the applicant's availability, and two degrees in one question. Given the right meaning, the script now answers 531 of the 587 settled questions of the first two practice sets, none wrong.
 
 **What is left** on wrong everyday answers: the topic is right but the form isn't ("please enter a number", "MM/DD/YYYY", a job in January). Dates are now written the way the box asks, and the rest is asked.
 

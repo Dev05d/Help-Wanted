@@ -8,6 +8,7 @@ import yaml
 
 from jobagent import approvals, config
 from jobagent.apply import answers, meaning
+from jobagent.apply.legal import norm
 
 YN = ["Yes", "No"]
 ROW = {"id": "j1", "company": "Example Robotics", "title": "Intern", "resume": "SWE", "locations": '["San Francisco, CA"]'}
@@ -593,3 +594,94 @@ NOTE = "Have you previously been employed by Example Robotics? "
     ("Have you previously been employed by Acme Cloud? Current employees: please apply internally.", None)])
 def test_a_note_for_current_employees_does_not_change_the_question(said, label, want):
     assert filled(label) == want
+
+
+BOXES = ["Yes, I have a disability, or have had one in the past", "No, I do not have a disability and have not had one in the past", "I do not want to answer"]
+
+
+def _government_form(disability="No", boxes=BOXES, label="Please check one of the boxes below:", language="English"):
+    class Model:
+        def json_chat(self, *a, **kw):
+            return {"answers": {}}
+    profile = copy.deepcopy(config.profile())
+    profile["eeo"]["disability"] = disability
+    fields = [f("Language", "combobox", [], value=language, id="l"), f("Date", "date_parts", [], id="d", format="MM/DD/YYYY"),
+              f(label, "checkbox", boxes, id="b")]
+    plan = answers.plan(fields, Model(), profile, ROW, config.ROOT / "materials/SWE.pdf")
+    return {i.field["id"]: i.value for i in plan.items}, plan.ask
+
+
+@pytest.mark.parametrize("disability, box", [("No", BOXES[1]), ("Yes", BOXES[0]), ("I do not want to answer", BOXES[2])])
+def test_the_government_disability_form_is_filled_from_setup(disability, box):
+    today = __import__("datetime").date.today().isoformat()
+    assert _government_form(disability) == ({"b": [box], "d": today}, [])                       # the language shown is left alone
+    assert _government_form(disability, language="")[0] == {"b": [box], "d": today, "l": "English"}
+
+
+def test_other_boxes_dates_and_languages_are_still_asked():
+    for changed in ({"disability": ""}, {"boxes": BOXES[:2]}, {"boxes": [*BOXES[:2], "Other"]}, {"label": "Please check one of the boxes below if you need help:"}):
+        got, ask = _government_form(**changed)
+        assert "b" not in got and "d" not in got and ask, changed
+
+
+def _plain(label, options=(), kind="text", profile=None):
+    return meaning._spelled_out({"label": label, "kind": kind, "options": list(options)}, profile or config.profile(), {"resume": "SWE", "title": "Intern", "company": "Acme"})
+
+
+def test_plain_facts_are_written_out(monkeypatch):
+    from jobagent.apply import answers
+    from jobagent.apply.forms import _US_STATES
+    p = {**config.profile(), "name": {"first": "Alex", "last": "Rivera", "preferred": "Lex"},
+         "links": {"linkedin": "https://linkedin.com/in/x", "github": "https://github.com/x", "website": "https://x.example"},
+         "education": [{"degree": "Bachelor of Science", "school": "State University", "start": "2025-09", "end": "2028-05", "expected": True}]}
+    p["contact"] = {**p["contact"], "email": "x@example.com", "address": {**p["contact"]["address"], "state": "Ohio"}}
+    assert _plain("Education History", profile=p)[1].endswith("State University, September 2025 to May 2028 (expected)")
+    assert _plain("Preferred First & Last Name", profile=p)[1] == "Lex Rivera"
+    assert _plain("Website LinkedIn, Github, Portfolio", profile=p)[1] == "LinkedIn: https://linkedin.com/in/x, GitHub: https://github.com/x, Website: https://x.example"
+    assert _plain("LinkedIn and portfolio", profile={**p, "links": {"linkedin": "https://linkedin.com/in/x"}}) is None   # one is missing
+    assert _plain("Email If you are a Acme employee, please enter your Acme email", profile=p)[1] == "x@example.com"
+    states = [v.title() for v in _US_STATES.values()]
+    assert _plain("Current Location", ["Not in the U.S.", *states], "select", p) == ("state", "Ohio")
+    assert _plain("Current Location", ["Ohio", "Texas"], "select", p) is None
+    assert _plain("Education requirements", profile=p) is None and _plain("Your manager's education", profile=p) is None
+    monkeypatch.setattr(answers, "resume_skills", lambda kind: ["Python", "SQL"])
+    assert _plain("Do you have experience with Python?")[1] == "Yes" and _plain("Do you have experience with SQL?", ["Yes", "No"], "radio")[1] == "Yes"
+    for other in ("Do you have experience with Rust?", "Do you have experience with Python and Rust?", "Do you have 3 years of experience with Python?", "Do you have professional experience with Python?"):
+        assert _plain(other, ["Yes", "No"], "radio") is None
+
+
+def test_never_other_in_the_heard_list(monkeypatch):
+    assert meaning._heard_option(["LinkedIn", "Other"], "Company website") == "Other"
+    monkeypatch.setattr(meaning, "_setup", lambda: (('If you pick "Other" and a form asks you to explain, what should it say?', "just don't pick other"),))
+    assert meaning._heard_option(["LinkedIn", "Other"], "Company website") is None
+
+
+def test_a_box_for_several_links_gets_them_all_and_a_state_list_the_home_state(monkeypatch):
+    from jobagent.apply import answers
+    from jobagent.apply.forms import _US_STATES
+    links = {"linkedin": "https://linkedin.com/in/x", "github": "https://github.com/x"}
+    assert answers._own_link(norm("LinkedIn, Github, Portfolio"), links) is None
+    assert answers._own_link(norm("LinkedIn"), links) == links["linkedin"]
+    p = {**config.profile()}
+    p["contact"] = {**p["contact"], "address": {**p["contact"]["address"], "state": "Ohio"}}
+    monkeypatch.setattr(meaning, "_on", lambda name: True)
+    row = {"company": "Acme", "id": "1", "title": "Intern", "resume": "SWE"}
+    states = ["Not a current US resident", *(v.title() for v in _US_STATES.values())]
+    assert meaning._answer({"label": "Current Location", "kind": "select", "options": states}, p, row)[1] == "Ohio"
+
+
+@pytest.mark.parametrize("label, want", [
+    ("Are you comfortable coming into the office three days a week?", False),
+    ("Are you comfortable with ambiguity? Tell us about a time.", True),
+    ("Do you have a side project you would like to share?", True),
+    ("Why are you applying?", True),
+])
+def test_a_plain_yes_or_no_in_a_big_box_is_no_essay(label, want):
+    assert answers.is_essay({"label": label, "kind": "textarea", "options": [], "required": True}) is want
+
+
+def test_a_box_for_your_urls_gets_the_saved_links():
+    p = {**config.profile(), "links": {"linkedin": "https://linkedin.com/in/x", "github": "https://github.com/x", "website": "https://x.example"}}
+    said = lambda label: meaning._spelled_out({"label": label, "kind": "textarea", "options": []}, p, {"resume": "SWE"})  # noqa: E731
+    assert said("Your URLs: GitHub, LinkedIn, personal website, whatever.")[1] == "LinkedIn: https://linkedin.com/in/x, GitHub: https://github.com/x, Website: https://x.example"
+    assert said("Share your GitHub and website, and describe your best project") is None

@@ -123,10 +123,14 @@ _US_CITY = re.compile(
     r"Chicago|Boston|Philadelphia|Pittsburgh|Atlanta|Miami|Orlando|Tampa|Denver|Boulder|Phoenix|Salt Lake City|Las Vegas|Detroit|Ann Arbor|"
     r"Minneapolis|Milwaukee|St\.? Louis|Kansas City|Nashville|Charlotte|Raleigh|Durham, NC|Baltimore|Washington,? D\.?C\.?|Arlington|Reston|McLean)\b", re.I)
 
+_US_SHORT = {"LA", "L.A.", "DC", "D.C.", "Philly", "Vegas"}   # only as the whole place
+
 
 def us_sign(loc: str) -> bool | None:
     """True: the place says it is in the U.S. False: it is known to be elsewhere. None: it doesn't say."""
     s = loc.strip()
+    if s in _US_SHORT:
+        return True
     if _US.search(s):
         return True
     if _NON_US.search(s):

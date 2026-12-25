@@ -517,3 +517,15 @@ def test_other_signature_boxes_and_optional_ones_are_left_alone():
     assert legal.electronic_records(f("Please sign the offer electronically by typing your name", "text"), profile) is None
     assert legal.electronic_records(f(E_RECORDS, "text", required=False), profile) is None
     assert legal.electronic_records(f(E_RECORDS, "text"), {"name": {"first": "Alex", "last": ""}}) is None
+
+
+@pytest.mark.parametrize("place, sign", [
+    ("LA", True), ("DC", True), (" DC ", True), ("LAX warehouse, Mexico", False), ("LA warehouse, Mexico", False), ("Delhi", None), ("New Delhi", False),
+    ("LAX", None), ("la", None), ("La Paz", None)])
+def test_short_names_of_us_cities_count_only_alone(place, sign):
+    assert rules.us_sign(place) is sign
+
+
+def test_a_job_in_la_is_a_us_job():
+    assert meaning._in_us({"locations": '["LA"]'}) and meaning._in_us({"locations": '["Remote", "DC"]'})
+    assert not meaning._in_us({"locations": '["Delhi"]'}) and not meaning._in_us({"locations": '["LAX warehouse, Mexico"]'})

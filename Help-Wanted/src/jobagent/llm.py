@@ -55,7 +55,7 @@ def model_settings() -> dict:
         sort_model = ""
     elif not re.fullmatch(r"[A-Za-z0-9][\w.:/-]*", sort_model):
         raise NotConfigured("settings.yaml: set llm.sort_model to a model name")
-    return {"use": use, "model": model, "sort_model": sort_model, "context": int(s.get("context") or 32768), "thinking": bool(s.get("thinking", False))}
+    return {"use": use, "model": model, "sort_model": sort_model, "reader": str(s.get("ollama_model") or "").strip() if sort_model else "", "context": int(s.get("context") or 32768), "thinking": bool(s.get("thinking", False))}
 
 
 class LLM:
@@ -66,6 +66,8 @@ class LLM:
         s = model_settings()
         self.use, self.model, self.context, self.thinking = s["use"], s["model"], s["context"], s["thinking"]
         self.sort_model = s["sort_model"]
+        self.reader = s["reader"]   # with llm.use claude: the local model that may see saved answers, for the question classifier
+        self._here: dict[str, bool] = {}
         self.usage: Counter[str] = Counter()   # successful calls per model, for the run summary
         self._one_at_a_time = threading.Lock()  # one GPU: parallel requests would only wait inside Ollama and time out
         if self.use == "claude":
@@ -115,6 +117,35 @@ class LLM:
             return {}
         return likely if set(likely) <= set(options) and all(0 <= v <= 1 for v in likely.values()) else {}
 
+    def read(self, system: str, user: str, answer: dict) -> dict:
+        """One reply in a fixed form, from the model on this computer (llm.ollama_model), whatever llm.use says: the prompt holds the
+        saved answers. {} without a usable reply."""
+        model = self.model if self.use == "ollama" else self.reader
+        if not model or int((len(system) + len(user)) / CHARS_PER_TOKEN) + 1000 > self.context or not self._is_here(model):
+            return {}
+        r = self._post("/api/chat", {
+            "model": model, "stream": False, "think": False, "truncate": False, "shift": False, "keep_alive": "10m",
+            "format": {"type": "object", "properties": answer, "required": list(answer)},
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "options": {"num_ctx": self.context, "num_predict": 420, "temperature": 0}})
+        if r.status_code >= 500:
+            raise Throttled(f"Ollama error {r.status_code}: {r.text[:200]}")
+        if r.status_code != 200:
+            log.info("   The reading model refused a question (%s)", r.status_code)
+            return {}
+        self.usage[model] += 1
+        return _json_object((r.json().get("message") or {}).get("content") or "") or {}
+
+    def embed(self, model: str, texts: list[str]) -> list[list[float]]:
+        """The texts as numbers, for the trained question classifier. On this computer only. [] when the model isn't here."""
+        if not self._is_here(model):
+            return []
+        r = self._post("/api/embed", {"model": model, "input": texts, "keep_alive": "10m"})
+        if r.status_code != 200:
+            raise Throttled(f"Ollama error {r.status_code}: {r.text[:200]}")
+        self.usage[model] += 1
+        return r.json()["embeddings"]
+
     # ---------------------------------------------------------------- Ollama
 
     def _post(self, path: str, body: dict) -> requests.Response:
@@ -129,8 +160,18 @@ class LLM:
             except requests.Timeout as e:
                 raise Throttled(f"Ollama took longer than {TIMEOUT // 60} minutes to answer") from e
 
+    def _is_here(self, model: str) -> bool:
+        """Checked once per model before saved answers go to it. In the middle of a run a missing model means no answer, not the end of the run."""
+        if model not in self._here:
+            r = self._post("/api/show", {"model": model})   # waits for an Ollama that is restarting, then Throttled
+            info = r.json() if r.status_code == 200 else {}
+            self._here[model] = r.status_code == 200 and not re.search(r"(?i)[:-]cloud$", model) and not (info.get("remote_host") or info.get("remote_model"))
+            if not self._here[model]:
+                log.warning("   %s isn't a model on this computer: questions that need it are asked", model)
+        return self._here[model]
+
     def _check_local(self) -> None:
-        for model in filter(None, (self.model if self.use == "ollama" else "", self.sort_model)):
+        for model in dict.fromkeys(filter(None, (self.model if self.use == "ollama" else "", self.sort_model, self.reader))):
             self._check_one(model)
 
     def _check_one(self, model: str) -> None:

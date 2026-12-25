@@ -294,3 +294,37 @@ def test_the_small_model_is_checked_too_and_only_when_used(monkeypatch):
     monkeypatch.setattr(config, "settings", lambda: {"llm": {**base, "sort_model": ""}, "applying": {"classifier": True}})
     with pytest.raises(llm.NotConfigured, match="sort_model"):
         llm.LLM()
+
+
+# ---- the script's readers, where the model can't tell
+@pytest.mark.parametrize("label, meant", [
+    ("Are you based in Reno and able to come into the office two days a week?", "onsite_ok"), ("Are you located in Reno or willing to relocate there?", "local_or_relocate"),
+    ("Will you now or in the future require sponsorship?", "sponsor_ever"),
+    ("Can you work in our Reno office, and do you have a car?", "unknown"), ("Are you authorized to work from our Reno office?", "unknown"),
+    ("Are you located in Cuba or Iran?", "unknown"), ("Which team do you like best?", "unknown"),
+])
+def test_words_decide_only_what_they_say(label, meant):
+    assert verdict(label, {"none": 0.99}).meaning == meant
+
+
+def test_words_never_overrule_a_model_that_heard_something_else():
+    label = "Will you now or in the future require sponsorship?"
+    other = next(m for m in understand.bank().shortlist(understand.plain(label)) if m not in understand.reading.RIGHT_TO_WORK)
+    assert verdict(label, {other: 0.6, "none": 0.4}, flip={"none": 1.0}).meaning == "unknown"
+
+
+@pytest.mark.parametrize("meant, label, says", [
+    ("auth_us", "Are you authorized to work in Canada?", "authorized to work in Canada"), ("auth_elsewhere", "Will you need a visa to work in Canada?", "needs visa sponsorship to work in Canada"),
+    ("auth_us", "Are you authorized to work in the U.S.?", "authorized to work in the U.S."), ("knows_employee", "Do any relatives of yours work here?", "has relatives who work"),
+    ("knows_employee", "Do you have friends here?", "has friends or acquaintances who work"), ("fired", "Were you ever laid off?", "was laid off"), ("worked_government", "Have you worked for a government contractor?", "a government contractor"),
+])
+def test_the_claim_is_one_clear_statement(meant, label, says):
+    assert says in understand._statement(meant, label)
+
+
+def test_several_other_kinds_are_more_than_a_yes_or_no():
+    class Never:
+        def choose(self, *a):
+            raise AssertionError("no model is asked")
+    field = {"label": "Have you completed an internship?", "options": ["Yes", "No", "Other - Research", "Other - Job"]}
+    assert understand.choice_saying(field, True, Never()) is None

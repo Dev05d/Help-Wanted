@@ -16,6 +16,15 @@
 - match: "relative|family member|related to (an|any) (employee|current)"
   ask: "Do you have relatives working at the company? (used for every company)"
   answer: FILL_IN
+- match: "^has (a|any) (relative|family member) ever worked (here|for us|at this company)\\W*$"
+  ask: "Has a relative ever worked at a company you apply to? (used for every company)"
+  answer: FILL_IN
+- match: "^did (a|any) (friend|relative|friend or relative) work (here|for us|at this company) in the (last|past) year\\W*$"
+  ask: "Did a friend or relative work at a company you apply to in the last year? (used for every company)"
+  answer: FILL_IN
+- match: "^(do|are) you, a relative\\W*, (partner|someone).*household\\b.*asset manage"
+  ask: "Do you, a relative or someone in your household work for or have ties to an audit firm, asset manager or investor, now or in the past?"
+  answer: FILL_IN
 - match: "^if (yes|so)\\b.*(relative|family|related)|(list|provide) the name.*(relative|family|relationship)"
   ask: "If a form asks for that relative's name, what should it say? (usually N/A)"
   answer: FILL_IN
@@ -70,6 +79,9 @@
   answer: FILL_IN
 - match: "background check|drug (test|screen)"
   ask: "Do you agree to a background check or drug test?"
+  answer: FILL_IN
+- match: "^(do you have|are there)( any)? (pending felony charges|felony charges pending)( against you)?\\W*$"
+  ask: "Do you have felony charges pending against you?"
   answer: FILL_IN
 - match: "convicted of|criminal (record|conviction|history)|pled guilty|no contest"
   ask: "Have you ever been convicted of a crime?"
@@ -283,4 +295,64 @@
   answer: FILL_IN
 - match: "^have you (ever )?worked for a government contractor$"
   ask: "Have you ever worked for a government contractor (a company with government contracts)?"
+  answer: FILL_IN
+- match: "^do you need (visa )?sponsorship to start( working)?( now)?$"
+  ask: "Do you need visa sponsorship to start working now?"
+  answer: FILL_IN
+- match: "^will you need (visa )?sponsorship in the future$"
+  ask: "Will you need visa sponsorship in the future?"
+  answer: FILL_IN
+- match: "^would you need (a|an) (u s )?export license$"
+  ask: "Would you need a U.S. export license to use controlled technology? (skip if unsure)"
+  answer: FILL_IN
+- match: "^if you are under 18 can you provide a work permit$"
+  ask: "If you are under 18, can you provide a work permit? (N/A if 18 or older)"
+  answer: FILL_IN
+- match: "^do you need (an |any )?accommodations? (for|during) (the |your )?(application|interview)( process)?$"
+  ask: "Do you need an accommodation for applications or interviews?"
+  answer: FILL_IN
+- match: "^what last name do you go by$"
+  ask: "What last name do you go by?"
+  answer: FILL_IN
+- match: "^how do you pronounce your name$"
+  ask: "How do you pronounce your name?"
+  answer: FILL_IN
+- match: "^(secondary|second|alternate) email( address)?$"
+  ask: "What second email address should forms get?"
+  answer: FILL_IN
+- match: "^(what is your )?minor$"
+  ask: "What is your minor? (None if none)"
+  answer: FILL_IN
+- match: "^(what is the )?(scale of your gpa|gpa scale)$"
+  ask: "What is the scale of your GPA? (for example 4.0)"
+  answer: FILL_IN
+- match: "^how many hours (a|per) week can you work$"
+  ask: "How many hours a week can you work?"
+  answer: FILL_IN
+- match: "^(please )?(specify|give details on) (the )?(job )?source$"
+  ask: "If a job source asks for more detail, what should it say?"
+  answer: FILL_IN
+- match: "^what hourly pay do you expect$"
+  ask: "What hourly pay do you expect?"
+  answer: FILL_IN
+- match: "^Which group fits you$"
+  ask: "Which group fits you, when the choices split it up? (skip if it doesn't apply)"
+  answer: FILL_IN
+- match: "^do you have robotics or hardware experience$"
+  ask: "Do you have robotics or hardware experience? (say what)"
+  answer: FILL_IN
+- match: "^are you comfortable working on defense or military projects$"
+  ask: "Are you comfortable working on defense or military projects?"
+  answer: FILL_IN
+- match: "^would you pay for your own housing and move if the company doesn t$"
+  ask: "Would you pay for your own housing and move if the company doesn't?"
+  answer: FILL_IN
+- match: "^which kinds of teams would you like to work on$"
+  ask: "Which kinds of teams would you like to work on? (all that fit)"
+  answer: FILL_IN
+- match: "^which student teams or clubs are you in$"
+  ask: "Which student teams or clubs are you in?"
+  answer: FILL_IN
+- match: "^what is the earliest day you could start when a form has a text box for it$"
+  ask: "What is the earliest day you could start, when a form has a text box for it? (skip if it is the same day)"
   answer: FILL_IN

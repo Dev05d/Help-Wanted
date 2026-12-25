@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from functools import lru_cache
 
 import yaml
@@ -514,7 +515,8 @@ def _only(text: str, allowed: str) -> bool:
 
 def _span(profile: dict) -> tuple[int, int] | None:
     """The applicant's availability as months counted from year 0: "March 2030 to May 2030"."""
-    found = _WHEN.findall(norm(profile.get("availability")))
+    said = re.sub(rf"\b({'|'.join(_MONTHS)}) (to|through|until) ((?:{'|'.join(_MONTHS)}) (20\d\d))\b", r"\1 \4 \2 \3", norm(profile.get("availability")))   # "May to August 2027"
+    found = _WHEN.findall(said)
     ends = [int(y) * 12 + _MONTHS[m] for m, y in found]
     return (ends[0], ends[1]) if len(ends) == 2 and ends[0] <= ends[1] else None
 
@@ -552,10 +554,61 @@ def _levels_in(text: str) -> set[str]:
     return {k for k, p in _LEVELS.items() if re.search(rf"\b(?:{p})\b", text)}
 
 
+_LINK_WORDS = {"linkedin", "linked", "in", "github", "git", "hub", "website", "personal", "portfolio", "site", "url", "urls", "link", "links", "your", "and", "or", "optional", "profile", "profiles", "if",
+               "applicable", "please", "share", "provide", "include", "any", "a", "the", "to", "other"}
+
+
+def _spelled_out(field: dict, profile: dict, row):
+    """A box or list that names a plain fact setup or the resume states outright. Only the whole label, never a part of it."""
+    options, kind = [o for o in field.get("options") or [] if o], field.get("kind")
+    text, box = norm(str(field.get("label") or "")), kind in ("text", "textarea") and not field.get("options")
+    name, links = profile.get("name") or {}, profile.get("links") or {}
+    if box and re.fullmatch(r"(?:your )?education(?:al)?(?: history| background)?", text):
+        said = []
+        for e in profile.get("education") or []:
+            ends = [re.fullmatch(r"(20\d\d)-(0[1-9]|1[0-2])", str(e.get(k) or "")) for k in ("start", "end")]
+            if not e.get("degree") or not e.get("school") or not all(ends):
+                return None
+            start, end = (f"{date(2000, int(x[2]), 1):%B} {x[1]}" for x in ends)
+            major = next((a for q, a in _setup() if q == "What is your major?"), "") if e.get("expected") else ""
+            said.append(f"{e['degree']}{f' in {major}' if major and norm(major) not in norm(e['degree']) else ''}, {e['school']}, {start} to {end}{' (expected)' if e.get('expected') else ''}")
+        return ("education", "; ".join(said)) if said else None
+    if box and re.fullmatch(r"preferred first(?: name)? (?:and )?last name|preferred (?:full )?name first (?:and )?last", text) and name.get("last"):
+        return "preferred name", f"{name.get('preferred') or name.get('first')} {name['last']}"
+    if box and set(text.split()) <= _LINK_WORDS:
+        want = [k for k, pattern in (("linkedin", r"linked ?in"), ("github", r"git ?hub"), ("website", r"website|portfolio|personal site")) if re.search(rf"\b(?:{pattern})\b", text)]
+        have = [(k, links.get(k)) for k in want]
+        if len(want) > 1 and all(v for _, v in have):
+            return "links", ", ".join(f"{ {'linkedin': 'LinkedIn', 'github': 'GitHub', 'website': 'Website'}[k]}: {v}" for k, v in have)
+    if box and re.match(r"(?:please )?(?:share|provide|include|add)? ?(?:your|any) (?:urls?|links?|git ?hub|linked ?in|(?:personal )?website|portfolio)\b", text) and len(text.split()) <= 45 \
+            and not re.search(r"\b(?:why|describe|explain|proud\w*|favou?rite|best|project|what|how)\b|#1", str(field.get("label")).lower()):   # "Your URLs: GitHub, LinkedIn, website, whatever": the ones setup has
+        want = [k for k, pattern in (("linkedin", r"linked ?in"), ("github", r"git ?hub"), ("website", r"website|portfolio|personal site")) if re.search(rf"\b(?:{pattern})\b", text)]
+        if len(want) > 1 and all(links.get(k) for k in want):
+            return "links", ", ".join(f"{ {'linkedin': 'LinkedIn', 'github': 'GitHub', 'website': 'Website'}[k]}: {links[k]}" for k in want)
+    if kind in ("text", "email") and not options and re.match(r"e ?mail (?:address )?(?:we will (?:contact|email|reach|use)|if you are an? (?:current )?\w+ employee)", text) and "?" not in str(field.get("label")):
+        return "email", (profile.get("contact") or {}).get("email")
+    home = (profile.get("contact") or {}).get("address") or {}
+    from .forms import _US_STATES
+    if options and kind != "checkbox" and re.fullmatch(r"(?:your )?(?:current )?(?:location|state)(?: of residence)?", text) and len(options) >= 40 and home.get("state") in options \
+            and sum(norm(o) in {norm(v) for v in _US_STATES.values()} for o in options) >= 40:
+        return "state", home["state"]
+    if m := re.fullmatch(r"do you have (?:any )?(?:prior |previous |hands on |some )*experience (?:with|in|using|programming in|coding in)(?: programming in)? (\w+(?: \w+)?)", text):
+        from .answers import resume_key, resume_skills
+        if m[1] in {norm(x) for x in resume_skills(resume_key(row))}:   # the resume lists it by this name
+            return "on the resume", _boolean_yes(field, text)
+    return None
+
+
+def _boolean_yes(field: dict, text: str):
+    return legal._boolean(True, field, text) if field.get("options") else "Yes"
+
+
 def everyday(field: dict, profile: dict, row, company: str = ""):
     """(what it asks, answer) for a simple question that setup answers with a little arithmetic, else None."""
     label, options, kind = str(field.get("label") or ""), list(field.get("options") or []), field.get("kind")
     text = norm(label)
+    if (plain := _spelled_out(field, profile, row)) and plain[1]:
+        return plain
     if re.fullmatch(r"if employee referral was selected for how did you hear about this (?:job|position|role) please (?:type|enter|write) "
                     r"the (?:full )?name of the (?:referring )?employee(?: who referred you)? if not please (?:type|enter|write)(?: in)? n a", text):
         return ("no referral", "N/A") if kind == "text" else None
@@ -621,11 +674,14 @@ def everyday(field: dict, profile: dict, row, company: str = ""):
 def _heard_option(options: list[str], said: str) -> str | None:
     """The applicant's own answer, or the plainest true one: these jobs are found on public job lists."""
     site = r"(?:\w+ )?(?:career|careers|company|corporate) (?:web ?)?(?:site|page|website)(?: website)?"
-    board, other = r"(?:other )?(?:online )?job (?:site|board)s?(?: other)?", r"other"
+    board = r"(?:other )?(?:online |internet |external |public )?job (?:site|board|list)s?(?: other)?"
+    other = r"other(?: media| sources?| (?:web ?)?sites?| please specify| not listed)?|(?:some)?(?:where|thing) else|elsewhere|none of the above(?: other)?"
     own = (board, other, site) if re.search(r"\bjob (?:board|site|list)", norm(said)) else (site, board, other)
     for pattern in (re.escape(norm(said)) if said else r"(?!)", *own):
         hits = [o for o in options if re.fullmatch(pattern, norm(o)) or re.fullmatch(pattern, norm(re.sub(r"\([^)]*\)", " ", o)))]   # "Job Board (Indeed, ...)"
         if hits:
+            if pattern == other and re.search(r"\b(?:don t|dont|never|not)\b.*\bother\b", norm(next((a for q, a in _setup() if q.startswith('If you pick "Other"')), ""))):
+                return None   # setup says never to pick it
             return hits[0] if len(hits) == 1 else None
     return None
 
@@ -662,6 +718,8 @@ def _answer(field: dict, profile: dict, row):
     label, options = field.get("label") or "", field.get("options") or []
     if (hit := saved(field, profile, get("company"))) is not None and (enabled() if legal.categories(label, options) or _is_past(hit[0]) else simple):
         return f"setup answer: {hit[0]}", hit[1]
+    if simple and options and (hit := _spelled_out(field, profile, row)) and hit[0] == "state":
+        return "setup answer: state", hit[1]   # a list of states with "Not a current U.S. resident" on top is about the address
     if not simple or legal.categories(label, options) or legal.HOLD(label, options):
         return None
     if (value := _phone_type(field)) is not None:

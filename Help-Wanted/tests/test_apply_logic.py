@@ -892,3 +892,17 @@ def test_the_same_place_listed_twice_is_one_place():
     assert best_option("Salem, Oregon", twice[1:3]) is None
     assert best_option("Salem", twice + ["Salem, Massachusetts, United States"]) is None
     assert best_option("Salem", twice) is None
+
+
+def test_a_legal_name_has_the_middle_name_when_setup_has_one():
+    import re
+    from jobagent.apply import answers
+
+    def name(label, person):
+        return next((give(person) for pattern, give in answers._IDENTITY if re.search(pattern, label)), None)
+
+    with_middle = {"name": {"first": "Alex", "middle": "Quinn", "last": "Rivera"}}
+    without = {"name": {"first": "Alex", "last": "Rivera"}}
+    for label in ("legal name", "full legal name", "what is your full legal name"):
+        assert name(label, with_middle) == "Alex Quinn Rivera" and name(label, without) == "Alex Rivera"
+    assert name("name", with_middle) == name("full name", with_middle) == "Alex Rivera"

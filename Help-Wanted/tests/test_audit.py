@@ -816,3 +816,28 @@ def test_a_phone_number_in_a_plain_text_box_is_found_on_the_review_page(shows, m
     qa = [{"label": "Phone Number", "kind": "text", "nth": 0, "value": "5550100199", "error": None}]
     ctx = SimpleNamespace(corrections={}, seen=[])
     assert [p.field for p in audit._not_on_review(shows, ctx, qa)] == (["Phone Number"] if missing else [])
+
+
+@pytest.mark.parametrize("box, language, wrong", [(1, "English", []), (0, "English", ["Please check one of the boxes below:"])])
+def test_the_review_page_accepts_the_government_disability_form(box, language, wrong):
+    """The records of earlier pages have no field ids."""
+    from datetime import date
+    boxes = ["Yes, I have a disability, or have had one in the past", "No, I do not have a disability and have not had one in the past", "I do not want to answer"]
+    seen = [{"label": "Language", "kind": "combobox", "nth": 0, "value": language, "options": []},
+            {"label": "Date", "kind": "date_parts", "nth": 0, "value": f"{date.today():%m/%d/%Y}", "format": "MM/DD/YYYY"},
+            {"label": "Please check one of the boxes below:", "kind": "checkbox", "nth": 0, "value": [boxes[box]], "options": boxes}]
+    profile = {**config.profile(), "eeo": {**config.profile()["eeo"], "disability": "No"}}
+    ctx = SimpleNamespace(corrections={}, seen=seen, profile=profile, row=ROW)
+    assert [p.field for p in audit._unentered(seen, ctx, [], earlier=True)] == wrong
+
+
+def test_the_judge_cannot_stop_a_form_over_a_blank_optional_box_or_a_shorter_degree():
+    class FakeLLM:
+        def json_chat(self, system, user, max_tokens):
+            return {"ok": False, "problems": [
+                {"item": 0, "field": "Degree", "shown": "Master of Science", "expected": "Master of Science in Computer Science", "fix": None},
+                {"item": 1, "field": "Honors", "shown": "", "expected": "Dean's List", "fix": "Dean's List"},
+                {"item": 2, "field": "Education 2 — Degree", "shown": "Master of Arts", "expected": "Master of Science in Computer Science", "fix": None}]}
+    items = [_f(0, "select", "Degree", "Master of Science"), _f(1, "text", "Honors", "", required=False), _f(2, "text", "Education 2 — Degree", "Master of Arts")]
+    got = audit.judge(FakeLLM(), config.profile(), ROW, items, "", [])
+    assert [p.field for p in got] == ["Education 2 — Degree"]   # another degree is still a problem

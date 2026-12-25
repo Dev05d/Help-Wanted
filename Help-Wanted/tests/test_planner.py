@@ -483,12 +483,25 @@ def test_a_form_with_an_essay_is_left_to_the_applicant(monkeypatch):
 
 @pytest.mark.parametrize("label, want", [
     ("First Name and Last Name", "Alex Example"), ("First and Last Name", "Alex Example"), ("Legal First Name", "Alex"), ("First Name", "Alex"),
+    ("Legal Name (as it appears on your government issued ID)", "Alex Example"),
 ])
 def test_both_names_asked_in_one_box(label, want):
     p = copy.deepcopy(config.profile())
     p["name"] = {"first": "Alex", "last": "Example"}
     item = answers._deterministic(_f("n", "text", label), p, None)
     assert item is not None and item.value == want
+
+
+def test_a_fact_asked_in_a_big_box_is_no_essay(monkeypatch):
+    settings = {**config.settings(), "applying": {**config.settings()["applying"], "essays": "by_hand"}}
+    monkeypatch.setattr(config, "settings", lambda: settings)
+    long, own = _f("w", "textarea", "How long are you available for the internship?"), _f("x", "textarea", "Anything we should know about your work style")
+    monkeypatch.setattr(answers, "_understood", lambda f, *a: "12 weeks" if f["id"] == "w" else None)
+    assert not _plan([long], Model()).essays
+    assert _plan([long, own], Model()).essays == [own["label"]]
+    why = _f("y", "textarea", "Why do you want to work here?")
+    monkeypatch.setattr(answers, "_understood", lambda *a: "Because")           # clearly an essay: no model is asked at all
+    assert _plan([why], Model()).essays == [why["label"]]
 
 
 def _ids(*labels):
@@ -508,3 +521,19 @@ def test_boxes_about_a_reference_are_never_the_applicants(labels, others):
     plan = _plan(fields, Model())
     assert not {i.field["id"] for i in plan.items} & set(others)
     assert len(plan.unknown) >= len(others)
+
+
+@pytest.mark.parametrize("labels, whole", [(("Address:",), False), (("Home/Summer Break Address", "Phone"), True), (("Home Address", "City", "State", "Zip"), False), (("Street Address",), False)])
+def test_one_box_for_the_address_gets_all_of_it(labels, whole):
+    fields, a = _ids(*labels), config.profile()["contact"]["address"]
+    said = answers.whole_address(fields, fields[0], a["street"], config.profile())
+    assert (said != a["street"]) is whole and said.startswith(a["street"])
+    assert not whole or all(str(a[k]) in said for k in ("city", "state", "zip"))
+    assert answers.whole_address(fields, fields[0], "Somewhere else", config.profile()) == "Somewhere else"
+
+
+def test_the_plan_writes_the_whole_address(monkeypatch):
+    street = config.profile()["contact"]["address"]["street"]
+    monkeypatch.setattr(answers, "_understood", lambda f, *a: street if "ddress" in f["label"] else None)
+    alone, split = _plan(_ids("Home Address"), Model()), _plan(_ids("Home Address", "City"), Model())
+    assert [i.value.startswith(f"{street}, ") for i in alone.items] == [True] and split.items[0].value == street

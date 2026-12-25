@@ -111,6 +111,8 @@ def category(label, options=()) -> str | None:
         return "secret"
     if (hit := next((name for name, pat in _DETECT if pat.search(text)), None)):
         return hit
+    if _UPBRINGING.search(text):
+        return "identity"
     if _ADDRESS.search(text) and not (_PREFERENCE.search(text) and not _OWN_ADDRESS.search(text)):
         return "address"
     return _from_options(options)
@@ -292,7 +294,7 @@ _TRUE = re.compile(r"\b(certif\w+|attest\w*|declare|confirm|acknowledge|affirm(?
                    r".*\b(true|accurate|correct|truthful|complete)\b|"
                    r"\b(certif\w+|attest\w*|declare|confirm|affirm)\b.*\b(true|accurate|correct|truthful)\b.*\b(information|answers|responses|statements)\b")
 _OTHER_JOBS = re.compile(r"\b(consider\w*|keep|retain)\b.*\b(other|future|additional|similar)( \w+)? (opportunit\w+|openings?|roles?|positions?|jobs?)\b")
-_EVERY_TRUE = set("""clicking affirming documents part i hereby certify attest declare confirm acknowledge affirm agree understand and or that the this my a an any all of to in on
+_EVERY_TRUE = set("""clicking submit affirming documents part you your candidacy rescission rescinded offer i hereby certify attest declare confirm acknowledge affirm agree understand and or that the this my a an any all of to in on
 for by with is are be may will can could if as well such it have has provided given submitted supplied entered made contained herein above
 information answers answer responses statements statement application materials resume form true accurate correct truthful complete completed
 best knowledge belief ability false misleading falsified inaccurate incomplete falsification falsifications misrepresentation misrepresentations
@@ -522,7 +524,7 @@ _DISABILITY = {
            "no i do not have a disability and have not had one in the past",
            "no i don t have a disability and have not had one in the past"}}
 _VETERAN = {
-    "not_veteran": re.compile(r"(?:no )?i am not a veteran(?: .*never served.*)?"),
+    "not_veteran": re.compile(r"(?:no )?(?:i am )?not a veteran(?: .*never served.*)?"),
     "not_protected": re.compile(r"(?:no )?i am not a protected veteran"),
     "protected": re.compile(r"(?:yes )?i am a protected veteran|i identify as one or more of the classifications of "
                             r"(?:a )?protected veterans?(?: listed above)?")}
@@ -583,10 +585,39 @@ def _identity(key: str, value: str, eeo: dict, options: list[str]) -> str | None
     return None
 
 
+def disability_form(field: dict) -> bool:
+    """The checkbox of the U.S. government's disability form (CC-305): its label is only "check one of the boxes below",
+    its three answers are fixed."""
+    said = [norm(o) for o in field.get("options") or []]
+    return field.get("kind") in ("checkbox", "radio") and len(said) == 3 and any(n in _DISABILITY["yes"] - {"yes"} for n in said) \
+        and any(n in _DISABILITY["no"] - {"no"} for n in said) and any(_DECLINE.fullmatch(n) for n in said) \
+        and bool(re.fullmatch(r"please check one of the boxes(?: below)?", norm(field.get("label"))))
+
+
+def disability_box(field: dict, profile: dict):
+    """The setup answer on that form, else None."""
+    eeo = profile.get("eeo") or {}
+    value = _identity("disability", str(eeo.get("disability") or "").strip(), eeo, list(field.get("options") or []))
+    return [value] if value and field.get("kind") == "checkbox" else value
+
+
+_UPBRINGING = re.compile(r"\bmain (?:household )?earner\b|\bhousehold earner\b|\bfree school meals?\b|\btype of (?:secondary )?school did you (?:mainly |mostly )?attend\b"
+                         r"|\b(?:education|qualifications?)\b.*\b(?:either|any|one|both) of your (?:parents?|guardians?)\b|\bsocio ?economic background\b")
+
+
+def _upbringing(field: dict, profile: dict, text: str):
+    """The voluntary questions about the home someone grew up in. Setup only says "decline" to those: picked when the list has exactly one such
+    choice, else nothing."""
+    if field.get("kind") not in _CHOICE or not _UPBRINGING.search(text) or re.search(r"\b(?:experience|support\w*|consent|contact|current|will|volunteer\w*|children|your household|documents|supervised|bursary)\b", text) or not _DECLINE.fullmatch(norm(str((profile.get("eeo") or {}).get("other_voluntary") or ""))):
+        return None
+    hits = [o for o in field.get("options") or [] if _DECLINE.fullmatch(norm(o)) or re.search(r"\b(?:prefer|choose) not to (?:say|answer|disclose)$", norm(o))]
+    return None if len(hits) != 1 else hits if field["kind"] == "checkbox" else hits[0]
+
+
 def _eeo_answer(field: dict, profile: dict, text: str) -> str | None:
     key = next((k for k, pat in _EEO_LABEL if pat.fullmatch(text)), None)
     if not key:
-        return None
+        return _upbringing(field, profile, text)
     eeo = profile.get("eeo") or {}
     stored = {"gender_identity": "gender", "transgender": "other_voluntary"}.get(key, key)
     value = str(eeo.get(stored) or "").strip()

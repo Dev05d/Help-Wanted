@@ -262,6 +262,14 @@ def _same_value(expected, value: str) -> bool:
     return norm(expected) == norm(value) or bool(a and b and a[:2] == b[:2] and (a[2] is None or b[2] is None or a[2] == b[2]))
 
 
+def _harmless(label: str, value: str, expected, entered: str | None) -> bool:
+    """A field the program left blank (a required one fails missing_required), or the expected degree without its field of study."""
+    if norm(value) in ("", "no response"):
+        return not entered   # what was typed and didn't save is a real problem
+    short, whole = norm(value), norm(str(expected or ""))
+    return bool(re.search(r"\bdegree\b", norm(label))) and bool(degrees.types_of(value)) and re.fullmatch(rf"{re.escape(short)} (?:in|of) .+", whole) is not None
+
+
 def _resume_says(f: dict, fields: list[dict], value: str, row) -> bool:
     """The parsed resume has exactly this value in the entry whose company or school the page shows. Models mix entries
     up; code can't. Without a company or school shown, the complaint stands."""
@@ -321,7 +329,7 @@ def judge(llm, profile: dict, row, items: list[dict], text: str, qa: list[dict],
             out.append(Problem(label, str(p.get("shown") or ""), str(p.get("expected") or ""), None, source="llm"))
             continue
         about_it = norm(p.get("shown")) in ("", norm(value))  # not about something we never saw on the page
-        if about_it and (_same_value(p.get("expected"), value) or _resume_says(f, beside, value, row)):
+        if about_it and (_same_value(p.get("expected"), value) or _resume_says(f, beside, value, row) or _harmless(label, value, p.get("expected"), _entered(qa, label, nth))):
             continue
         if (approved := _approval(f, row)) is not None and _matches(f, approved, value):
             # the applicant's own answer to exactly this question: a model may remark on it, not overrule it
@@ -479,6 +487,8 @@ def _values(f: dict, fields: list[dict], ctx, qa: list[dict], data: dict | None)
     out = [correction(ctx, f), _entered(qa, f.get("label"), f.get("nth", 0))]
     if (rule := answers._deterministic(f, ctx.profile, ctx.row)) is not None and rule.value != "":
         out.append(rule.value)
+    if (form := answers.disability_form(fields, ctx.profile).get(answers.spot(f))) is not None:
+        out.append(form.value)
     out.append(_approval(f, ctx.row))
     out.append(answers.legal_answer(f, ctx.profile, ctx.row, fields))
     if not f.get("nth") and (same := meaning.answer(f, ctx.profile, ctx.row)) is not None:

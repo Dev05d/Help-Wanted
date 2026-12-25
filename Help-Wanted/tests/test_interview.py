@@ -88,7 +88,7 @@ def test_stopping_keeps_the_answers_and_continues_there(home, monkeypatch, capsy
 
 def test_a_skipped_question_is_no_longer_an_answer(home, monkeypatch, capsys):
     person(monkeypatch, capsys, facts={**FACTS, "export-control": "skip"})
-    assert not any("export" in a["match"] for a in load(home, "answers"))
+    assert not any("export control" in a["match"] for a in load(home, "answers"))
     assert "# skipped: - match: \"export control" in (home / "answers.yaml").read_text(encoding="utf-8")
 
 

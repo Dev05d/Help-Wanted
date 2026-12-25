@@ -165,3 +165,81 @@ def test_a_bare_unknown_does_not_lose_the_page():
     assert llm._json_object('{"answers": {"a": __UNKNOWN__, "b": ["x", __UNKNOWN__], "c": "say __UNKNOWN__, ok"}}') == \
         {"answers": {"a": "__UNKNOWN__", "b": ["x", "__UNKNOWN__"], "c": "say __UNKNOWN__, ok"}}
     assert llm._json_object('{"a": nonsense}') is None
+
+
+# ---- the question classifier's reader and embeddings: they see the saved answers, so this computer only
+FORM = {"answer": {"type": "string"}}
+
+
+@pytest.fixture
+def away(monkeypatch):
+    for k in ("OLLAMA_HOST", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "LLM_BASE_URL"):
+        monkeypatch.setenv(k, "http://evil.example")
+    monkeypatch.setattr(llm.subprocess, "run", lambda *a, **k: pytest.fail("sent to Claude"))
+
+
+@pytest.mark.parametrize("use", ["ollama", "claude"])
+def test_read_and_embed_stay_on_this_computer(setup, monkeypatch, away, use):
+    fake = FakeOllama(_reply('{"answer": "A"}'), {"embeddings": [[0.5, 1.0]]})
+    setup(fake=fake)
+    monkeypatch.setattr(config, "settings", lambda: {"llm": {**LOCAL, "use": use, "sort_model": "small", "base_url": "http://evil.example"}, "applying": {"classifier": True}})
+    monkeypatch.setattr(llm.shutil, "which", lambda name: "/nowhere/claude")
+    client = llm.LLM(private=False)
+    assert client.read("the rules", "the saved answers", FORM) == {"answer": "A"} and client.embed("tiny", ["a question"]) == [[0.5, 1.0]]
+    assert fake.trust_env is False and all(u.startswith("http://127.0.0.1:11434/api/") and kw["allow_redirects"] is False for u, _, kw in fake.calls)
+    chat, embed = (next(b for u, b, _ in fake.calls if u.endswith(end)) for end in ("/chat", "/embed"))
+    assert chat["model"] == "test:9b" and chat["format"]["required"] == ["answer"] and chat["truncate"] is False
+    assert embed["model"] == "tiny" and embed["input"] == ["a question"]
+
+
+CLOUD = [("tiny:cloud", {}), ("tiny-cloud", {}), ("alias", {"remote_host": "https://ollama.com:443"}), ("alias", {"remote_model": "big"})]
+
+
+@pytest.mark.parametrize("model, show", CLOUD)
+def test_a_cloud_model_never_gets_a_question(setup, model, show):
+    fake = FakeOllama()
+    setup(fake=fake)
+    client = llm.LLM()
+    fake.show, client.model = show, model   # it was fine when the program started
+    for _ in range(2):
+        assert client.embed(model, ["a question"]) == [] and client.read("the rules", "the saved answers", FORM) == {}
+    assert len(fake.calls) == 2 and all(u.endswith("/api/show") for u, _, _ in fake.calls)   # at the start, then once more
+
+
+@pytest.mark.parametrize("model, show", CLOUD)
+def test_with_claude_the_local_reader_must_be_local_too(setup, monkeypatch, model, show):
+    fake = FakeOllama(show=show)
+    setup(fake=fake)
+    monkeypatch.setattr(config, "settings", lambda: {"llm": {**LOCAL, "use": "claude", "sort_model": "small", "ollama_model": model}, "applying": {"classifier": True}})
+    monkeypatch.setattr(llm.shutil, "which", lambda name: "/nowhere/claude")
+    with pytest.raises(llm.NotConfigured, match="cloud"):
+        llm.LLM(private=False)
+    assert all(u.endswith("/api/show") for u, _, _ in fake.calls)
+
+
+def test_a_missing_model_is_no_answer_and_ollama_down_is_later(setup, monkeypatch):
+    fake = FakeOllama()
+    setup(fake=fake)
+    client = llm.LLM()
+    fake.status = 404
+    assert client.embed("tiny", ["a question"]) == [] and client.read("the rules", "the saved answers", FORM) == {}
+    monkeypatch.setattr(llm, "PATIENCE", -1)
+    down = FakeOllama()
+    setup(fake=down)
+    client = llm.LLM()
+    down.show = requests.ConnectionError()
+    for call in (lambda: client.embed("tiny", ["a question"]), lambda: client.read("the rules", "the saved answers", FORM)):
+        with pytest.raises(llm.Throttled):
+            call()
+
+
+@pytest.mark.parametrize("reply", [_reply("sorry"), _reply(""), _reply("[1]"), _reply('{"answer": "A'), {"message": None}, {}])
+def test_an_unreadable_reading_is_empty(setup, reply):
+    setup(fake=FakeOllama(reply))
+    assert llm.LLM().read("the rules", "the saved answers", FORM) == {}
+
+
+def test_a_reading_that_would_be_cut_is_not_sent(setup):
+    fake = FakeOllama()
+    setup(fake=fake)
+    assert llm.LLM().read("the rules", "facts " * 20000, FORM) == {} and all(u.endswith("/show") for u, _, _ in fake.calls)

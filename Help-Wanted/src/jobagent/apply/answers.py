@@ -20,7 +20,7 @@ from ..resume import keys as resume_keys
 from ..resume import of as resume_key
 from ..resume import source as resume_source
 from ..resume import structured as structured_resume
-from . import legal, meaning, resolve, resume_fill, understand
+from . import decide, legal, meaning, reading, resolve, resume_fill, understand
 from .forms import CHOICE_KINDS, TEXT_KINDS, _conflicts, best_option, is_empty, norm
 
 log = logging.getLogger("jobagent")
@@ -63,6 +63,8 @@ _IDENTITY = [
     (r"^(legal )?first name(?! (and )?(last|family|sur))|^given name(?! (and )?(last|family|sur))|^first$", lambda p: p["name"]["first"]),
     (r"^(legal )?last name|^surname|^family name|^last$", lambda p: p["name"]["last"]),
     (r"^(what is your )?preferred (first )?name|^nickname", lambda p: p["name"].get("preferred") or p["name"]["first"]),
+    (r"^(your )?(full )?legal (full )?name( \(?(exactly )?as (it |shown |it is )?(appears |shown |written |printed )?(on|in) (your )?(\w+ ){0,3}(id|identification|passport|license|card|documents?)\)?)?$|^what is your (full )?legal (full )?name$",   # a legal name has the middle name in it, when setup has one
+     lambda p: " ".join(x for x in (p["name"]["first"], str(p["name"].get("middle") or "").strip(), p["name"]["last"]) if x)),
     (r"^(full |legal |your )?name$|^(what is )?(your )?(full legal|legal full|full|legal) name$", lambda p: f"{p['name']['first']} {p['name']['last']}"),
     (r"(university|school|college|student|\bedu\b) e-?mail", lambda p: p["contact"].get("school_email") or p["contact"]["email"]),
     (r"^e-?mail( address)?$|^your email", lambda p: p["contact"]["email"]),
@@ -95,6 +97,8 @@ def _own_link(label: str, links: dict) -> str | None:
     """The LinkedIn or GitHub address, for a box that asks for just that; "" when there is none, None for any other box."""
     if not (m := _LINKED.search(label)) or _NOT_A_LINK.search(label):
         return None
+    if len({bool(m) and k for k, m in ((k, re.search(p, label)) for k, p in (("l", r"linked ?in"), ("g", r"git ?hub"), ("w", r"\b(?:website|portfolio)\b"))) if m}) > 1 and not re.search(r"\bor\b", label):
+        return None   # a box for several links at once: meaning._spelled_out writes them all
     if set(label.split()) - _LINK_WORDS and not re.search(r"\b(linkedin|linked in|github|git hub)( \w+)? (profile|url|link|page|address|username|handle)\b", label):
         return None
     link = str(links.get("github" if "hub" in m.group(1) else "linkedin") or "")
@@ -594,6 +598,8 @@ _ESSAY = re.compile(r"\bwhy\b|\bdescribe\b|\btell us\b|\bproud(est)?\b|\bwhat (i
                     r"\bessay\b|\bpersonal statement\b|\bfavou?rite project\b|\bhow (would|have) you\b|\bwhat do you (hope|want)\b|"
                     r"\b(most|biggest|greatest) (\w+ )?(challeng\w+|impressive|accomplishment|achievement|project)\b|\bcover letter\b")
 _NOT_ESSAY = re.compile(r"^if\b|\bif (you|yes|so|not|applicable)\b|\b(hear|heard|learn|find out) (about|of)\b|\badditional\b|\bsalary\b|\bcompensation\b")
+_PLAIN_YES_NO = re.compile(r"(?:are|can|do|will|would) you\b")
+_TELL_MORE = re.compile(r"\b(?:list|name|which|what|how|share|provide|include|examples?|details?|elaborate|specify|summari[sz]e|write|link)\b")
 _OPT_IN = re.compile(r"(?i)preferred name|\bsms\b|text message|marketing|newsletter")
 _CLEAR_YES = {"yes", "accept", "i accept", "agree", "i agree"}
 _LEGAL_SUFFIX = re.compile(r"( (inc|incorporated|llc|llp|lp|ltd|limited|corp|corporation|co|company|gmbh|plc|ag|sa|"
@@ -698,6 +704,28 @@ def _holds(f: dict, value) -> bool:
     return bool(best_option(value, [have], fuzzy=False)) and not _conflicts(norm(value), norm(have))
 
 
+def spot(f: dict) -> tuple:
+    """Which field this is, also in the records of earlier pages, which have no ids."""
+    return norm(f.get("label")), f.get("kind"), f.get("nth", 0)
+
+
+def disability_form(fields: list[dict], profile: dict) -> dict[tuple, Item]:
+    """The U.S. government's disability form, a page of its own on Workday: the box from setup, today as the date beside the
+    name, and the form's own language left as it is (English when blank: it doesn't ask what the applicant speaks)."""
+    box = next((f for f in fields if legal.disability_form(f)), None)
+    if box is None or (value := legal.disability_box(box, profile)) is None:
+        return {}
+    out = {spot(box): Item(box, value, "legal")}
+    for f in fields:
+        label = norm(f.get("label"))
+        if label == "date" and f["kind"] in ("date_parts", "date"):
+            out[spot(f)] = Item(f, date.today().isoformat(), "fact")
+        elif label == "language" and f["kind"] in ("combobox", "select"):
+            shown = f.get("value") if isinstance(f.get("value"), str) else ""
+            out[spot(f)] = Item(f, "English" if not shown or re.match(r"(?i)select\b", shown) else shown, "default")
+    return out
+
+
 def _plain(value):
     """A model's answer as text, a list or a yes/no; numbers often come without quotes. "" for anything else."""
     if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -789,11 +817,51 @@ def _by_meaning(out: Plan, f: dict, profile: dict, row) -> bool:
     return True
 
 
+def _not_the_us_fact(meaning: str, f: dict) -> bool:
+    """A right-to-work question the U.S. facts can't be compared with word by word: it names another country ("authorized to work in
+    France?"), or is about working without sponsorship. Its answer still goes through understand.claims_that."""
+    if meaning not in reading.RIGHT_TO_WORK:
+        return False
+    asked = reading.core(f.get("label") or "")
+    return bool(reading.abroad(asked)) and not reading._US.search(asked) or reading.right_to_work(f.get("label") or "") == meaning == "auth_without_sponsor"
+
+
+def _decided(f: dict, profile: dict, row, llm: LLM, cache: dict):
+    """The whole classifier (decide.py). The first question that needs it takes the page's other open ones along (cache["page"]),
+    so the two models change places on the graphics card once a page and not once a question."""
+    mine = lambda x: _NO_AI.search(x.get("label") or "") or _ESSAY.search(norm(x.get("label"))) and not x.get("options")  # noqa: E731
+    if mine(f):
+        return None   # an essay, or a question that asks for the applicant's own words
+    page = cache.get("page") or [f]
+    page = page if any(x is f for x in page) else [f]
+
+    def name(x):   # "If yes, please explain" is another question after another question
+        at = next(i for i, y in enumerate(page) if y is x)
+        last = page[at - 1] if at else None
+        return "decided", _cache_key(x), str(row["id"]), *((str(last.get("label") or ""), str(_settled(last, profile, row))) if last else ("", "None"))
+    if name(f) not in cache:
+        asked, before = [], []
+        for x in page:
+            value = _settled(x, profile, row)
+            if x.get("required") and value is None and x.get("kind") != "file" and name(x) not in cache and not mine(x):
+                asked.append((x, row, list(before)))
+            before.append((str(x.get("label") or ""), None if value is None else str(value)[:80]))
+        if not any(x is f for x, _, _ in asked):
+            asked.append((f, row, []))
+        for (x, _, _), got in zip(asked, decide.decide(asked, profile, llm)):
+            cache[name(x)] = got
+    value, why = cache[name(f)]
+    log.info("   %s (%s): %s", "Asked" if value is None else "Understood", why, (f.get("label") or "")[:100])
+    return value
+
+
 def _understood(f: dict, profile: dict, row, llm: LLM, cache: dict):
     """The setup answer to a question no rule knows, by its meaning, or None to ask (applying.classifier; off by default). The small
     model only sorts the question (understand.py), code can reject that, and the answer comes from setup (resolve.py)."""
     if (config.settings().get("applying") or {}).get("classifier") is not True or not f.get("required"):
         return None
+    if decide.ready(llm):
+        return _decided(f, profile, row, llm, cache)
     key = ("meaning", _cache_key(f), norm(_job(row)[0]))
     if key not in cache:
         cache[key] = understand.understand(f, _job(row)[0], llm)
@@ -802,14 +870,14 @@ def _understood(f: dict, profile: dict, row, llm: LLM, cache: dict):
         log.info("   Meaning not clear, so it's asked: %s (%s)", label, verdict.why)
         return None
     value, *others = (resolve.answer(m, f, profile, row) for m in (verdict.meaning, *verdict.also))
-    if value is None and not any(others) and verdict.meaning not in understand.PLACES and f.get("kind") in ("radio", "select", "combobox", "buttons") and f.get("options"):
+    if value is None and not any(others) and not (verdict.meaning in understand.PLACES and any(resolve._stance(o) in ("will", "local", "away") for o in f.get("options") or [])) and f.get("kind") in ("radio", "select", "combobox", "buttons") and f.get("options"):
         plain = {resolve.answer(m, {**f, "kind": "radio", "options": ["Yes", "No"]}, profile, row) for m in (verdict.meaning, *verdict.also)}
         if len(plain) == 1 and None not in plain:   # setup says yes or no; which of the written-out choices is that?
             if (pick := ("choice", *key[1:])) not in cache:
                 cache[pick] = understand.choice_saying(f, plain == {"Yes"}, llm)
             value, others = cache[pick], []
     if value is None or any(o != value for o in others) or _denies_a_past_job(f, value) and _worked_there(row, profile, True) \
-            or _sensitive_conflict(f, value, profile):
+            or not _not_the_us_fact(verdict.meaning, f) and _sensitive_conflict(f, value, profile):
         log.info("   Understood as \"%s\", but setup doesn't settle it: %s", verdict.meaning, label)
         return None
     if understand.INTENTS[verdict.meaning].legal:   # the topic is right; is it also exactly the usual question about it?
@@ -864,9 +932,14 @@ def _plan_legal(out: Plan, f: dict, category: str, profile: dict, row, repeated:
 
 def _known(f: dict, profile: dict, row, llm: LLM | None = None, cache: dict | None = None) -> bool:
     """The program would fill this question now, by the same steps as `plan`; the classifier only takes part when given `llm`."""
-    label, opts, company, job = f["label"], f["options"], str(row["company"]), str(row["id"])
+    return _settled(f, profile, row, llm, cache) is not None
+
+
+def _settled(f: dict, profile: dict, row, llm: LLM | None = None, cache: dict | None = None):
+    """What the program would fill in now, or None."""
+    label, opts, company, job = f.get("label") or "", f.get("options") or [], str(row["company"]), str(row["id"])
     if (item := _deterministic(f, profile, row)) is not None:
-        return item.value != ""
+        return item.value if item.value != "" else None
     value = approvals.find(f, company, job)
     if value is None and legal.category(label, opts) is not None:
         value = legal_answer(f, profile, row)
@@ -876,7 +949,7 @@ def _known(f: dict, profile: dict, row, llm: LLM | None = None, cache: dict | No
         value = tick.value
     if value is None and llm is not None and legal_answer_stands(f, profile, row):
         value = _understood(f, profile, row, llm, {} if cache is None else cache)
-    return value not in (None, "", []) and not _sensitive_conflict(f, value, profile)
+    return None if value in (None, "", []) or _sensitive_conflict(f, value, profile) else value
 
 
 def legal_answer_stands(f: dict, profile: dict, row) -> bool:
@@ -887,10 +960,15 @@ def legal_answer_stands(f: dict, profile: dict, row) -> bool:
 def drop_answered(db, llm: LLM | None = None) -> int:
     """Take questions off the waiting list that code can answer by now: they were asked before it knew the wording, and
     their jobs would wait for nothing. Approves nothing; the next run reads the real form and decides again."""
-    profile, dropped, cache = config.profile(), 0, {}
+    profile, dropped, cache, waiting = config.profile(), 0, {}, []
     for e in approvals.pending():
         f = {"id": e["id"], "label": e["label"], "kind": e["kind"], "options": list(e["options"]), "value": "", "required": True, "nth": 0}
-        rows = [db.get(j["job_id"]) for j in e["jobs"]]
+        waiting.append((e, f, [db.get(j["job_id"]) for j in e["jobs"]]))
+    if (config.settings().get("applying") or {}).get("classifier") is True and decide.ready(llm):   # all at once: the models take turns on the graphics card
+        asked = [(f, r, []) for _, f, rows in waiting for r in rows if r is not None and _settled(f, profile, r) is None and not is_essay(f)]
+        for (f, r, _), got in zip(asked, decide.decide(asked, profile, llm)):
+            cache["decided", _cache_key(f), str(r["id"]), "", "None"] = got
+    for e, f, rows in waiting:
         if rows and all(r is not None and _known(f, profile, r, llm, cache) for r in rows):
             approvals.skip(e["id"])
             log.info("   No longer asked, setup answers it: %s", approvals._line(e["label"])[:100])
@@ -927,8 +1005,22 @@ def is_essay(f: dict) -> bool:
     if not f.get("required") or f.get("options") or f["kind"] not in ("text", "textarea") or _NOT_ESSAY.search(label) \
             or legal.category(f.get("label", "")) is not None:
         return False
+    if not _ESSAY.search(label) and _PLAIN_YES_NO.match(label) and str(f.get("label")).count("?") == 1 and len(label.split()) <= 30 and not _TELL_MORE.search(label):
+        return False   # "Are you comfortable coming in four days a week?" in a big box is still a yes or no
     return bool(_ESSAY.search(label)) or f["kind"] == "textarea" and len(label.split()) > 3 \
         and not legal.suggestion(f, extra_answers())
+
+
+def whole_address(fields: list[dict], f: dict, value, profile: dict):
+    """The whole home address for a lone "Home address" box. A bare "Address" stays the street: the city may be asked on another page
+    (legal.whole_address decides about "Physical address")."""
+    a, label = profile["contact"].get("address") or {}, norm(f.get("label"))
+    if f.get("options") or f["kind"] not in _TEXTUAL | {"textarea"} or not a.get("street") or value != a["street"] \
+            or not re.fullmatch(r"(?:your |what is your )?(?:(?:home|current|mailing|permanent|residential|full|complete|summer|break) ){1,4}address", label) \
+            or f.get("maxlength") or any(re.search(r"\b(?:city|town|zip|postal)\b", norm(o.get("label"))) for o in fields):
+        return value
+    region = " ".join(str(a[k]) for k in ("state", "zip") if a.get(k))
+    return ", ".join(str(x) for x in (a["street"], a.get("line2"), a.get("city"), region, a.get("country")) if x)
 
 
 def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cache: dict | None = None) -> Plan:
@@ -936,16 +1028,19 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
     out = Plan()
     rest = []
     cache = {} if cache is None else cache
+    cache["page"] = fields
     data = structured_resume(resume_key(row))
     entry_items = {**_education_by_school(fields, row), **_experience_by_company(fields, row)}
     copied = resume_fill.resolve(fields, data) if data else {}
     switched_off = resume_fill.not_asked(fields, data) if data else set()
+    government = disability_form(fields, profile)
     wording = lambda f: (f["kind"], norm(f.get("label", "")), tuple(f.get("options") or ()))  # noqa: E731
     counts = Counter(map(wording, fields))
     company, _, job = _job(row)
     if (config.settings().get("applying") or {}).get("essays") == "by_hand":
         out.essays = [f.get("label") or f["id"] for f in fields if is_essay(f) and approvals.find(f, company, job) is None
-                      and meaning.answer(f, profile, row) is None]
+                      and meaning.answer(f, profile, row) is None and _deterministic(f, profile, row) is None
+                      and (_ESSAY.search(norm(f.get("label"))) or _understood(f, profile, row, llm, cache) is None)]   # only a big box: maybe a fact
         if out.essays:
             return out   # the applicant does this form: nothing is typed, and its other questions aren't asked
     others = about_others(fields)
@@ -956,6 +1051,9 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
         if f["id"] in others:   # a reference's name, company or phone: setup only knows the applicant's
             if f.get("required"):
                 out.unknown.append(label)
+            continue
+        if (known := government.get(spot(f))) is not None:
+            _add(out, f, known.value, known.basis)
             continue
         if (item := _deterministic(f, profile, row) or entry_items.get(f["id"])) is not None:
             if item.value != "" or item.basis == "clear":
@@ -1032,6 +1130,8 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
             out.conflicts.append(f"{label[:80]} → {it.value}")
         elif (c := _sensitive_conflict(it.field, it.value, profile)):
             out.conflicts.append(c)
+    for item in out.items:
+        item.value = whole_address(fields, item.field, item.value, profile)
     return out
 
 
