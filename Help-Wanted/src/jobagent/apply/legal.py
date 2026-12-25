@@ -386,7 +386,7 @@ _SPONSOR = re.compile(
     rf"(?:will|do|would) you (?P<when1>{_FUTURE} )?(?:(?:now|currently) )?(?:require|need) "
     rf"(?:(?:visa|employment visa|work visa|immigration|employer|company|employment) )?(?:visa )?sponsorship"
     rf"(?: for (?:an )?(?:employment visa status|employment visa|work visa|work authori[sz]ation|"
-    rf"employment authori[sz]ation|employment|visa status|visa))?"
+    rf"employment authori[sz]ation|employment|visa status|visa|immigration related (?:employment )?benefits?))?"
     rf"(?: (?:to (?:(?:legally|lawfully) )?(?:work|continue working)(?: (?:legally|lawfully))? )?in {_US})?"
     rf"{_EMPLOYER}(?P<when2> (?:either )?(?:now or )?in the future| now or in the future)?")
 _PR = r"(?:(?:a )?(?:(?:u s|us|united states|lawful|legal) )*permanent resident(?: of " + _US + r")?"\

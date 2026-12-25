@@ -131,6 +131,8 @@ def test_not_held(label):
     "Will you now or in the future require sponsorship for employment visa status (e.g., H-1B visa status)?",
     "Do you now, or will you in the future, require visa sponsorship to work in the United States?",
     "Do you now or in the future require sponsorship for employment?",
+    'Will you now or in the future require "sponsorship for an immigration-related employment benefit?"',
+    "Do you now or in the future require sponsorship for an immigration related benefit?",
     "Will you require sponsorship?*",
     "Will you require visa sponsorship now or in the future? (required)",
 ])
@@ -164,6 +166,8 @@ def test_authorized(label):
     "Are you authorized to work in the US without sponsorship?",
     "Are you authorized to work in the US and will you require sponsorship?",
     "Do you NOT require sponsorship?",
+    "Have you ever received an immigration-related employment benefit?",
+    "Will you now or in the future require sponsorship for an immigration-related employment benefit for a family member?",
     "Are you not authorized to work in the US?",
     "Are you authorized to work in Canada?",
     "Are you authorized to work in the country where this job is located?",
