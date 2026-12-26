@@ -238,3 +238,14 @@ def test_review_numbers_and_words(monkeypatch):
     ask(f, value="", source="none")
     done, _ = run_review(monkeypatch, "1", "#1, 3", "1")
     assert done == 1 and approvals.find(f, "x") == ["2", "3"]
+
+
+def test_an_answer_saved_with_select_one_in_the_list_still_counts():
+    f = field("Which year are you in?", "combobox", ("Select One", "First", "Second"))
+    ident = approvals.propose({**f, "options": ["First", "Second"]}, "Acme", "Intern", "1", "", "none")
+    approvals.approve(ident, "Second", "company")
+    items = approvals._read("approved.json")
+    items[0]["key"][2].insert(0, "select one")   # as it was saved until 2026-12-25
+    approvals._write("approved.json", items)
+    assert approvals.find({**f, "options": ["First", "Second"]}, "Acme", "1") == "Second" == approvals.find(f, "Acme", "1")
+    assert approvals.find({**f, "options": ["First", "Second", "Third"]}, "Acme", "1") is None

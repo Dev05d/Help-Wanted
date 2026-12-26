@@ -516,3 +516,23 @@ def test_everyday_consents_are_answered(label, kind, options, want):
     ("I agree to receive marketing about other job opportunities", "checkbox_single", [])])
 def test_a_consent_that_says_more_still_stops(label, kind, options):
     assert legal.consent_answer({"label": label, "kind": kind, "options": options}, "Acme") is None
+
+
+VIA = [("Are you now, or in the last 6 months have you been, employed by Initech through a staffing agency?", "No"), ("Have you worked at Initech within the last 12 months?", "No"),
+       ("Have you ever worked for Initech as a contractor or temp?", "No"), ("Are you currently or have you ever worked at Initech through a third-party company?", "No"),
+       ("Have you ever worked for a competitor of Initech?", None), ("Have you worked with Initech products?", None), ("Have you worked at Initech or one of its clients?", None),
+       ("Have you never worked at Initech?", None), ("Have you worked for a company that worked for Initech?", None), ("Has a relative worked at Initech through an agency?", None), ("Have you worked at Globex through an agency?", None)]
+
+
+@pytest.mark.parametrize("label, want", VIA)
+@pytest.mark.parametrize("said", ["no", "yes", ""])
+def test_never_worked_there_covers_every_way_of_working_there(label, want, said):
+    profile = {"defaults": {"previously_worked_here": said}}
+    f = {"label": label, "kind": "combobox", "options": ["Yes", "No"], "required": True}
+    assert legal.answer(f, profile, "Initech") == (want if said == "no" else None)
+
+
+@pytest.mark.parametrize("label, sensitive", [("How many years of experience related to this position do you have?", False), ("Do you have a degree related to the field?", False),
+                                              ("Are you related to anyone who works here?", True), ("Are you related to the hiring manager for this position?", True)])
+def test_experience_related_to_a_job_is_no_family_question(label, sensitive):
+    assert ("history" in legal.categories(label)) is sensitive

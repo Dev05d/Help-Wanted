@@ -417,3 +417,17 @@ def test_the_only_school_on_the_resume_needs_no_name_on_the_page(monkeypatch, sc
     f = {"id": "d", "label": "Education 1 — Degree", "kind": "combobox", "options": ["HS", "B.A.", "B.S.", "M.S."], "value": "", "required": True}
     got = answers._education_by_school([f], ROW).get("d")
     assert (got.value if got else None) == want
+
+
+PRO = "How many years of relevant professional experience do you have for this role?"
+
+
+@pytest.mark.parametrize("label, options, want", [
+    (PRO, ["No prior experience", "0-2 years of experience", "3-6 years of experience"], "No prior experience"), ("How many years of relevant work experience do you have?", ["0-1 year", "2-3 years", "4+ years"], "0-1 year"),
+    (PRO, ["Less than 1 year", "1-2 years"], "Less than 1 year"), (PRO, ["1-2 years", "3+ years"], None), (PRO, ["None", "0 years", "1+ years"], None),
+    ("How many years of Python experience do you have?", ["0-1 year", "2-3 years"], None), ("How many years of professional experience, including internships, do you have?", ["0", "1", "2+"], None),
+    ("Do you have at least 2 years of professional experience?", ["Yes", "No"], None), ("How many years of work experience do you have?", ["0-1 year", "2-3 years"], None)])
+def test_no_professional_experience(label, options, want):
+    said = {**_said(), "How many years of professional experience do you have? (0 if none)": "0"}
+    assert ask("experience_years", label, options, "combobox", said=said) == want
+    assert ask("experience_years", label, options, "combobox", said={**said, "How many years of professional experience do you have? (0 if none)": "2"}) is None

@@ -49,7 +49,7 @@ _DETECT = [(name, re.compile(pattern)) for name, pattern in (
                 r"\bhave you (\w+ )?(worked|interned|consulted|contracted) (at|for)\b|"
                 r"\b(been|are you) (\w+ )?employed (at|by|with|here)\b|\b(worked|employed|work) (\w+ ){0,6}before$|"
                 r"\bformer (\w+ )?(employee|intern|contractor|worker)\b|\bre ?hire\w*|"
-                r"\bprevious(ly)? (employment|employee)\b|\brelative\w*|\bfamily member\w*|\brelated to\b|\bspouse\b|"
+                r"\bprevious(ly)? (employment|employee)\b|\brelative\w*|\bfamily member\w*|\brelated to\b(?! (?:this|the|your|our|that) (?:\w+ )?(?:position|role|job|field|work|opening|major|degree|posting|internship)\b)|\bspouse\b|"
                 r"\bhousehold member|\bgovernment (employee|official|entity|agency|position|service)\b|"
                 r"\b(employed|worked) (by|for) (\w+ ){0,4}government\b|\bpublic official\b|\bcivil service\b|"
                 r"\bpolitically exposed\b|\bmilitary\b|\barmed forces\b|\bserved in\b"),
@@ -764,6 +764,11 @@ def whole_address(field: dict, profile: dict, others: list[dict]) -> str | None:
     return None if limit and len(value) > int(limit) > 0 else value   # a cut-off address is a wrong one
 
 
+_ANY_WAY_THERE = set("""are have were did you ever previously currently presently now or been in within during the last past few one two three five ten year years month months time at any before this
+through via by a an third party staffing employment recruiting temp temporary agency agencies firm company contractor contracting contract consultant consulting vendor supplier intern internship co op
+employee worker staff temporarily directly indirectly either as on assignment capacity role basis full part work working worked employed""".split())
+
+
 def _worked_here(field: dict, profile: dict, text: str, company: str) -> str | bool | None:
     names = "us|this company|our company|this organization" + (f"|{re.escape(norm(company))}" if norm(company) else "")
     how = r"(?:(?:previously|ever) )*"
@@ -771,9 +776,13 @@ def _worked_here(field: dict, profile: dict, text: str, company: str) -> str | b
     pattern = (rf"(?:have you {how}(?:(?:worked (?:at|for)|been employed (?:at|by|with|for)) (?:{names})|"
                rf"(?:worked|been employed) here)|were you (?:previously )?employed (?:at|by) (?:{names}))"
                rf"{_OR_ITS_GROUP}{past}")
-    if not re.fullmatch(pattern, text):
-        return None
     said = norm((profile.get("defaults") or {}).get("previously_worked_here"))
+    if not re.fullmatch(pattern, text):
+        there = re.search(rf"\b(?:work(?:ed|ing)?|employed|interned|contracted|consulted|assigned|placed) (?:(?:at|for|by|to|with(?<=employed with)) (?:{names})|here)\b", text)
+        rest = set((text[:there.start()] + text[there.end():]).split()) if there else {"?"}
+        if said != "no" or not re.match(r"(?:are|have|were|did) you\b", text) or rest - _ANY_WAY_THERE - {w for w in rest if w.isdigit()}:
+            return None   # never having worked there covers now, lately, as a contractor and through an agency; a yes would have to say which
+        return _boolean(False, field, text)
     return _boolean({"yes": True, "no": False}.get(said), field, text)
 
 

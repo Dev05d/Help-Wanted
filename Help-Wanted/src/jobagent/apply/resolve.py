@@ -1473,6 +1473,24 @@ def _coast(q: _Q, places: list[str]) -> str | None:
 _SPAN_OF_TIME = re.compile(r"(?:(less than|under|more than|over|at least) )?(\d{1,2})\+?(?: (?:to )?(\d{1,2}))? (month|year)s?(?: (or more))?(?: of experience)?")
 
 
+def _no_professional_years(q: _Q):
+    """"How many years of relevant professional experience do you have?" when setup says none. Only for a none: any other
+    number would have to be compared with what this job calls relevant."""
+    if q.get("How many years of professional experience do you have") not in ("0", "none", "None") or not re.search(r"\byears?\b", q.text) or not q.has("experience") \
+            or not q.has("professional\\w*|industry|post ?(?:grad\\w*|college)") and not (q.has("relevant|related|relatable|applicable") and q.has("work|job|employment")) \
+            or q.has("class\\w*|course\\w*|academic\\w*|school|internships?|personal|volunteer\\w*|including|require[sd]?|minimum|at least|more than") or _NEG.search(q.asked):
+        return None
+    if not q.options:
+        return "0" if q.kind in _TEXT else None
+    names = {o: norm(o) for o in q.options}
+    none = [o for o, n in names.items() if re.fullmatch(r"(?:none|0|zero|no)(?: (?:prior|previous|professional|relevant|work|years?))*(?: of)?(?: experience)?(?: yet)?", n)]
+    least = [o for o, n in names.items() if re.match(r"(?:0 (?:to )?\d{1,2}|0 year to \d{1,2}|(?:less|fewer) than (?:1|a|one)|under (?:1|one)) (?:years?|yrs?)\b", n)]
+    pick = none or least
+    if len(pick) != 1:
+        return None
+    return pick if q.kind == "checkbox" else pick[0]
+
+
 def _software_months(q: _Q):
     """"How much software experience do you have outside of coursework?", from the months setup gives for exactly that."""
     said = q.get("How many months of software work have you done outside of classes")
@@ -2054,7 +2072,8 @@ def answer(intent: str, field: dict, profile: dict, row, said: dict[str, str] | 
     if intent == "experience_which" and len(field.get("options") or []) > 1:
         return _tools_used(_Q(field, profile, row, dict(meaning._setup()) if said is None else said))
     if intent == "experience_years":
-        return _software_months(_Q(field, profile, row, dict(meaning._setup()) if said is None else said))
+        asked = _Q(field, profile, row, dict(meaning._setup()) if said is None else said)
+        return value if (value := _software_months(asked)) is not None else _no_professional_years(asked)
     if intent in UNANSWERABLE or intent not in _HANDLERS or intent not in INTENTS:
         return None
     if re.search(r"(?i)\[(?:insert )?(?:the )?(?:country|company|state|city|location|name|date|role|position|job)(?: name| title)?\]", str(field.get("label") or "")):

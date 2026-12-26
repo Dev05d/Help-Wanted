@@ -80,7 +80,15 @@ def _squash(text) -> str:
 def _key(field: dict) -> list:
     """Exact wording, kind and options: a changed question is a new question."""
     label = _squash(field.get("label")).rstrip("* ").casefold()
-    return [label, str(field.get("kind") or ""), [_squash(o).casefold() for o in field.get("options") or []]]
+    return _plain_key([label, str(field.get("kind") or ""), [_squash(o).casefold() for o in field.get("options") or []]])
+
+
+_PLACEHOLDER = re.compile(r"[-– ]*(?:please )?(?:select|choose)(?: one| an option)?[-–. ]*")
+
+
+def _plain_key(key: list) -> list:
+    """Without "Select One": no choice, though it was saved as one until 2026-12-25."""
+    return [*key[:2], [o for o in key[2] if not _PLACEHOLDER.fullmatch(o)], *key[3:]] if len(key) > 2 and isinstance(key[2], list) else key
 
 
 def _co(company) -> str:
@@ -118,7 +126,7 @@ def find(field: dict, company: str, job_id: str = ""):
     here_too = lambda a: a["scope"] in allowed and (  # noqa: E731
         a["scope"] == "general" or a["scope"] == "company" and co and _co(a["company"]) == co
         or a["scope"] == "job" and job and a["job_id"] == job)
-    hits = [a for a in items if a["key"] == key and here_too(a)]
+    hits = [a for a in items if _plain_key(a["key"]) == key and here_too(a)]
     if not hits:
         return _still_shown(field, [a for a in items if a["key"][:2] == key[:2] and here_too(a)])
     value = copy.deepcopy(max(hits, key=lambda a: _ORDER[a["scope"]])["value"])
@@ -256,7 +264,7 @@ def forget(field: dict, company: str | None = None, job_id: str | None = None, s
     key = _key(field)
     with _locked():
         items = _read("approved.json")
-        keep = [a for a in items if not (a["key"] == key and (scope is None or a["scope"] == scope)
+        keep = [a for a in items if not (_plain_key(a["key"]) == key and (scope is None or a["scope"] == scope)
                                          and (company is None or _co(a["company"]) == _co(company))
                                          and (job_id is None or a["job_id"] == str(job_id)))]
         if len(keep) != len(items):

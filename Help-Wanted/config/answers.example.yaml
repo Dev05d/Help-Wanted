@@ -373,3 +373,6 @@
 - match: "^do you have (any )?outside business(es| activities)?$"
   ask: "Do you have an outside business, patents, or more than 5% of a public company?"
   answer: FILL_IN
+- match: "^how many years of professional experience do you have$"
+  ask: "How many years of professional experience do you have? (0 if none)"
+  answer: FILL_IN
