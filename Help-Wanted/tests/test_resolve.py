@@ -1031,8 +1031,8 @@ def _exact(intent, label, options=YN, kind="radio", **kw):
     ("listed_country", "Is your country of citizenship one of the following countries: Nepal; Brazil; Iran; or Cuba?", YN, "radio", None),
     ("listed_country", "Is your country of citizenship one of the following countries: Iran, Cuba or any other country in Asia?", YN, "radio", None),
     ("listed_country", "Were you born in one of the following countries: North Korea; Syria; Iran; or Cuba?", YN, "radio", None),
-    ("auth_elsewhere", "Do you have the legal right to work in the UK?", YN, "radio", "No"),
-    ("auth_elsewhere", "Do you have the legal right to work in Canada?", YN, "radio", None),
+    ("auth_elsewhere", "Do you have the legal right to work in Canada?", YN, "radio", "No"),
+    ("auth_elsewhere", "Do you have the legal right to work in the UK?", YN, "radio", None),
     ("auth_elsewhere", "Do you have the legal right to work in the UK or Ireland?", YN, "radio", None),
 ])
 def test_answers_from_exact_setup(intent, label, options, kind, want):
@@ -1044,7 +1044,7 @@ def test_answers_from_exact_setup(intent, label, options, kind, want):
     ("study_year", "Which year are you in?", ("Sophomore (2nd year)", "Junior (3rd year)", "Senior (4th year)"), "radio", "Junior (3rd year)"),
     ("start_date", "If given a return offer, what year could you start?", (), "text", "2028"),
     ("start_date", "If given a return offer, when could you start?", (), "text", None),
-    ("sponsor_ever", "Will you now or in the future require visa sponsorship to work in the UK?", YN, "radio", "Yes"),
+    ("sponsor_ever", "Will you now or in the future require visa sponsorship to work in Canada?", YN, "radio", "Yes"),
     ("auth_elsewhere", "Are you authorized to work in the UK and France?", YN, "radio", None),
 ])
 def test_more_answers_from_exact_setup(intent, label, options, kind, want):
