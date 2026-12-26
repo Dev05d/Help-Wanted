@@ -547,3 +547,18 @@ def test_an_acknowledgement_is_dated_only_with_the_same_switch(on, monkeypatch):
     f = _f("d", "date", "If any answers change, you will tell your recruiter. Please confirm this by entering today's date.")
     plan = _plan([f])
     assert (_values(plan), plan.ask) == (({"d": date.today().isoformat()}, []) if on else ({}, [f["label"]]))
+
+
+@pytest.mark.parametrize("statement, ticked", [("I certify that my answers are true and complete.", True), ("I certify that I have never been convicted of a crime.", False), ("", False)])
+def test_a_box_that_confirms_the_statement_above(statement, ticked, monkeypatch):
+    settings = {**config.settings(), "applying": {**config.settings()["applying"], "accept_policies": True}}
+    monkeypatch.setattr(config, "settings", lambda: settings)
+    f = _f("c", "checkbox_single", f"{statement} Check this box to confirm the statement above.".strip(), options=[])
+    plan = _plan([f])
+    assert (_values(plan), plan.ask) == (({"c": True}, []) if ticked else ({}, [f["label"]]))
+
+
+def test_the_veteran_question_in_other_words():
+    for label in ("What is your veterans status?", "Please select your veteran's status"):
+        plan = _plan([_f("v", "combobox", label, options=["I AM NOT A VETERAN", "I IDENTIFY AS A VETERAN, JUST NOT A PROTECTED VETERAN", "I DO NOT WISH TO SELF-IDENTIFY"])])
+        assert _values(plan) == {"v": "I AM NOT A VETERAN"}

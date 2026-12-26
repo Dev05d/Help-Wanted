@@ -430,8 +430,12 @@ def load_dropdown_options(page: Page, fields: list[dict], wanted: Callable[[dict
     Type-ahead ones (no list until typing) stay empty when nothing is found."""
     for f in fields:
         prefilled_degree = bool(f.get("value")) and _RELOAD.search(f.get("label") or "")
-        if f["kind"] != "combobox" or f.get("options") or (f.get("value") and not prefilled_degree):
-            continue  # pre-filled degree dropdowns are re-read: resume parsing often picks the wrong level
+        if f["kind"] != "combobox" or f.get("options"):
+            continue
+        if f.get("value") and not prefilled_degree:  # pre-filled degree dropdowns are re-read: resume parsing often picks the wrong level
+            # a draft from an earlier run: its answer can only be checked against the choices. A box that is typed into or searched is left alone
+            if wanted is None or not f.get("required") or f.get("editable") or f.get("prompt") or norm(wanted({**f, "options": []}) or "") == norm(f["value"]):
+                continue
         loc = _loc(page, f["id"])
         try:
             loc.scroll_into_view_if_needed(timeout=3000)

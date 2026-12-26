@@ -668,7 +668,7 @@ def legal_answer(f: dict, profile: dict, row, fields: list[dict] | None = None):
     value = legal.answer(f, profile, _job(row)[0])
     if value is None and (shown := legal.as_shown(f)) is not None:
         value = legal.answer(shown, profile, _job(row)[0])
-    if value is None and re.fullmatch(r"(?:what is your )?(?:military|veteran)(?: service)? status", norm(f.get("label"))):
+    if value is None and re.fullmatch(r"(?:(?:what is|please (?:select|indicate|choose)) your )?(?:military|(?:protected )?veterans?(?: s)?)(?: service)? status", norm(f.get("label"))):
         value = resolve.answer("veteran", f, profile, row)   # "I have never served": setup says so in two places
     if value is None and fields is not None:
         value = legal.whole_address(f, profile, [other for other in fields if other is not f])
@@ -677,10 +677,14 @@ def legal_answer(f: dict, profile: dict, row, fields: list[dict] | None = None):
     return value
 
 
+_POINTS_UP = re.compile(r"(?i)(?<=[.!?:;)])\s*(?:please )?(?:check|tick|select) (?:this|the) box to (?:confirm|acknowledge|agree (?:to|with)|accept) the (?:statement|text|notice|terms|information|declaration|acknowledge?ment|certification) above\.?\s*$")
+
+
 def _privacy_tick(f: dict, company: str = "", profile: dict | None = None) -> Item | None:
     """Agree to a policy or notice: any of them with applying.accept_policies, which also answers the everyday consents a
     form requires (legal.consent_answer). Without it only a plain privacy notice, when the setup answers clearly say to."""
-    label, opts = f.get("label") or "", f.get("options") or []
+    field, f = f, {**f, "label": _POINTS_UP.sub("", f.get("label") or "")}   # the statement itself is in front of it (extract.js)
+    label, opts = f["label"], f.get("options") or []
     if (config.settings().get("applying") or {}).get("accept_policies") is True:
         agree = legal.policy_agreement(f, profile, dict(meaning._setup()))
         if agree is None and f.get("required"):
@@ -688,14 +692,14 @@ def _privacy_tick(f: dict, company: str = "", profile: dict | None = None) -> It
         if agree is None:
             agree = legal.electronic_records(f, profile)
         if agree is not None:
-            return Item(f, agree, "privacy")
+            return Item(field, agree, "privacy")
     if legal.HOLD(label, opts) or not legal.privacy_notice(label, opts) \
             or norm(legal.suggestion(f, extra_answers())) not in _CLEAR_YES:
         return None
     if f["kind"] == "checkbox_single":
-        return Item(f, True, "privacy")
+        return Item(field, True, "privacy")
     if f["kind"] == "checkbox" and len(opts) == 1 and not re.search(r"(?i)\bnot\b", opts[0]):
-        return Item(f, [opts[0]], "privacy")
+        return Item(field, [opts[0]], "privacy")
     return None
 
 

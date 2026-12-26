@@ -67,6 +67,24 @@
     return '';
   };
 
+  // "Check this box to confirm the statement above": the statement belongs to the question, however long it is
+  const POINTS_UP = /\b(statements?|text|notice|terms|declaration|acknowledge?ment)\s+above\b|\b(the|this) above\s+(statements?|text|notice|terms|declaration|acknowledge?ment)\b/i;
+  const JUST_A_TITLE = /^(terms|terms (and|&) conditions|acknowledge?ment|certification|statement|declaration)s?:?$/i;
+  const withTextAbove = (el, label) => {
+    if (label.length > 200 || !POINTS_UP.test(label)) return label;
+    for (let node = el, d = 0; node && node !== document.body && d < 10; node = node.parentElement, d++) {
+      const parts = [];
+      for (let sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
+        if (sib.matches(CONTROL) || sib.querySelector(CONTROL)) break;   // that text belongs to the question before
+        const t = visible(sib) ? text(sib) : '';
+        if (t && !label.includes(t) && !JUST_A_TITLE.test(t)) parts.unshift(t);
+      }
+      const above = clean(parts.join(' '));
+      if (above.length > 30) return above.length > 6000 ? label : clean(`${above} ${label}`);
+    }
+    return label;
+  };
+
   const labelElement = (el) =>
     (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) ||
     (el.name && document.querySelector(`label[for="${CSS.escape(el.name)}"]`)) || el.closest('label');
@@ -197,7 +215,7 @@
         const own = ownLabel(m);
         const q = containerLabel(m);
         const label = own && q && own !== q ? `${q} — ${own}` : own || q;
-        fields.push({ id: tagId(m), kind: 'checkbox_single', label: stripMarks(label), required: isRequired(m, label, null), value: m.checked, options: [] });
+        fields.push({ id: tagId(m), kind: 'checkbox_single', label: stripMarks(POINTS_UP.test(own || '') ? withTextAbove(m, own) : label), required: isRequired(m, label, null), value: m.checked, options: [] });
         continue;
       }
       const anc = g.scope && g.scope !== root && g.scope.contains(members[0]) && g.scope.tagName !== 'FORM' ? g.scope : commonAncestor(members);

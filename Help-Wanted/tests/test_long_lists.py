@@ -212,3 +212,28 @@ def test_a_pay_box_records_what_it_really_holds(page, label, digits_only, want):
     err = forms.fill_field(page, f, "$31 or more, or the posted pay", lambda v: None)
     assert (err is None) is (want is not None or not digits_only)
     assert forms.kept_number(page, f, "$31 or more, or the posted pay") == want
+
+
+FILLED = BUTTON.replace(">Select One<", ">None at all<")
+
+
+@pytest.mark.parametrize("more, setup, read", [
+    ({}, None, True), ({}, "Nothing", True),             # a draft from an earlier run: the answer in it has to be checked against the choices
+    ({}, "None at all", False), ({"required": False}, None, False), ({"editable": True}, None, False), ({"prompt": True}, None, False)])
+def test_a_dropdown_filled_by_an_earlier_draft_is_read_too(page, more, setup, read):
+    page.set_content(FILLED.replace("OPTIONS", json.dumps(["None at all", "1 year", "2 years"])))
+    f = {"id": "c", "kind": "combobox", "label": "How much experience do you have?", "value": "None at all", "options": [], "required": True, **more}
+    forms.load_dropdown_options(page, [f], lambda f: setup)
+    assert f["options"] == (["None at all", "1 year", "2 years"] if read else [])
+    assert page.evaluate("window.picked") is None and page.locator("button").inner_text() == "None at all" and page.locator("[role=option]").count() == 0
+
+
+ABOVE = """<form><label for="n">Name</label><input id="n"><div><h2>Terms</h2><p>I certify that my answers are true and complete.</p>
+  <div><input type="checkbox" id="b" required><label for="b">LABEL</label></div></div></form>"""
+
+
+@pytest.mark.parametrize("label, whole", [("Check this box to confirm the statement above.", True), ("I agree to the above terms", True), ("I like the work", False), ("I certify the above is true", False)])
+def test_a_box_about_the_statement_above_carries_the_statement(page, label, whole):
+    page.set_content(ABOVE.replace("LABEL", label))
+    [box] = [f for f in forms.snapshot(page).fields if f["kind"] == "checkbox_single"]
+    assert box["label"] == ("I certify that my answers are true and complete. " if whole else "Terms — ") + label
