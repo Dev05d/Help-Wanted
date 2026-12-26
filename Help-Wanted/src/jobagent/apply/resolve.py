@@ -342,6 +342,8 @@ def _right_to_work(intent: str, q: _Q):
             return None
         return q.yn(q.flag("Are you authorized to work under OPT"))
     if intent == "work_status":
+        if _BY_MARRIAGE.search(q.text) and q.resident() is True and need is False and not q.has("not|never|without|citizen\\w*|resident|green card"):
+            return q.yn(False, read=True) if re.match(r"(?:is|are|do|does) (?:your|you)\b", q.text) else None   # a citizen or permanent resident works in their own right
         return _status(q)
     if intent == "sponsor_details":   # "which kind of sponsorship would you need?"
         if need is False and not q.options and q.kind in _TEXT and re.match(r"(?:do|will|would) you (?:\w+ ){0,6}(?:need|require)\b", q.asked) and not q.has("without|not|authori[sz]\\w*"):
@@ -616,6 +618,12 @@ def _never_worked(intent: str, q: _Q):
         return None
     if _names_an_employer(q.field, (meaning._PAST_ASKS[1],), q.p, q.row):
         return None
+    if intent == "worked_here" and len(q.options) > 2:   # "in which capacity?": the one choice that says never
+        ours = "|".join(re.escape(n) for n in {norm(q.company), norm(q.company).split(" ")[0]} if n)
+        never = [o for o in q.options if re.fullmatch(rf"(?:no )?i (?:have (?:never|not)|haven t|never) (?:previously |ever )?(?:worked|been employed) (?:(?:for|at|by|with) (?:{ours}|this company|the company|us)|here)"
+                                                      rf"(?: (?:in the past|before|previously))?", norm(o))]
+        if len(never) == 1:
+            return never if q.kind == "checkbox" else never[0]
     return q.yn(False)
 
 
@@ -766,6 +774,10 @@ def _eeo(intent: str, q: _Q):
         never = [o for o in q.options if re.fullmatch(r"(?:no )?(?:i )?(?:have )?never served(?: in the (?:u s |us |united states )?(?:military|armed forces))?", norm(o))]
         if len(never) == 1:
             return never if q.kind == "checkbox" else never[0]
+        plain = {o: norm(legal.plain_choice(o)) for o in q.options}
+        none = [o for o, n in plain.items() if legal._VETERAN["not_veteran"].fullmatch(n)]
+        if len(none) == 1 and not any(legal._VETERAN["not_protected"].fullmatch(n) for n in plain.values()):
+            return none if q.kind == "checkbox" else none[0]   # no protected veteran and never served: no veteran at all
     value = str(eeo.get({"gender_identity": "gender", "transgender": "other_voluntary"}.get(key, key)) or "").strip()
     if not value or (key == "transgender" and not legal._DECLINE.fullmatch(norm(value))):
         return None
@@ -2077,6 +2089,8 @@ _ALL_ALONG = re.compile(r"(?i),? (?:during|throughout|for) (?:the|this|our|your)
 
 
 # "Other than for reasons of religion or disability, can you be on site four days a week?": those reasons are left out of what is asked
+_ELSE_MOVE = re.compile(r"(?i)^\s*are you able to work\b[^?]*\blocation\b[^?]*\?\s*if not,\s*(?=are you willing to relocate\b[^?]*\?\s*$)")   # yes to the second is yes to both
+_BY_MARRIAGE = re.compile(r"\bbased on (?:your |a )?(?:status as (?:a |the )?|being (?:a |the )?)?(?:dependent )?spouse of (?:an? )?(?:h ?1b|l ?1|e ?[123]|visa)\b|\bbased on (?:your )?(?:h ?4|l ?2) (?:spous\w+ |dependent )?(?:status|visa)\b")
 _CARVED_OUT = re.compile(r"(?i)\bother than for reasons related to your religion, (?:a )?disability,? or (?:a )?medical condition,\s*|\s+and the company provides reasonable accommodations?\b[^.?]*(?=\.)")
 
 
@@ -2112,6 +2126,8 @@ def answer(intent: str, field: dict, profile: dict, row, said: dict[str, str] | 
     if intent == "onsite_ok" and (plain := _NO_MOVING_MONEY.sub("", str(field.get("label") or ""), count=1)) != field.get("label"):   # paying for the move has its own answer in setup
         pays = _Q(field, profile, row, dict(meaning._setup()) if said is None else said).flag("Would you pay for your own housing and move") is True
         return answer(intent, {**field, "label": plain}, profile, row, said) if pays else None
+    if intent in ("local_or_relocate", "relocate_ok", "onsite_ok") and (plain := _ELSE_MOVE.sub("", str(field.get("label") or ""), count=1)) != field.get("label"):
+        return answer("relocate_ok", {**field, "label": plain[:1].upper() + plain[1:]}, profile, row, said)
     if intent == "onsite_ok" and (plain := _CARVED_OUT.sub("", str(field.get("label") or ""), count=1)) != field.get("label"):
         return answer(intent, {**field, "label": plain}, profile, row, said)
     if intent == "onsite_ok" and (plain := _ALL_ALONG.sub("", str(field.get("label") or ""), count=1)) != field.get("label"):

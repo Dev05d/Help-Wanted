@@ -487,3 +487,64 @@ def test_working_on_site_apart_from_health_or_religion():
              "Other than for reasons related to your religion, a disability, or a medical condition, are you able to meet this requirement?")
     plain = "This job requires employees to work onsite at the office at least three days per week. Are you able to meet this requirement?"
     assert ask("onsite_ok", label, ["Yes", "No"], "combobox") == ask("onsite_ok", plain, ["Yes", "No"], "combobox") == "Yes"
+
+
+DECOR = ["1. Woman", "2. Man", "3. Non-Binary", "4. Do Not Wish to Disclose (Candidate ONLY)"]
+RACES = ["Asian (Not Hispanic or Latino) (United States of America)", "White (Not Hispanic or Latino) (United States of America)", "Hispanic or Latino (United States of America)", "I do not wish to self-identify (United States of America)"]
+
+
+@pytest.mark.parametrize("key, value, latin, options, want", [
+    ("gender", "Male", "No", DECOR, "2. Man"), ("gender", "Female", "No", DECOR, "1. Woman"), ("gender", "Decline to self-identify", "No", DECOR, DECOR[3]), ("gender", "", "No", DECOR, None),
+    ("gender", "Male", "No", ["1. Man", "2. Man", "3. Woman"], None),
+    ("race", "White", "No", RACES, RACES[1]), ("race", "White", "Yes", RACES, RACES[2]), ("race", "White", "", RACES, None), ("race", "Asian", "No", ["Asian: Korean (United States of America)", "Asian (United States of America)"], "Asian (United States of America)"),
+    ("race", "Asian", "No", ["Asian: Korean (United States of America)", "White (United States of America)"], None),
+    ("race", "White", "No", ["White (Canada)", "Asian (Canada)"], None)])
+def test_identity_choices_with_numbers_and_notes(key, value, latin, options, want):
+    from jobagent.apply import legal
+    assert legal._identity(key, value, {"hispanic_or_latino": latin}, options) == want
+
+
+KINDS = ["Employee", "Intern", "Agency worker", "I have not worked for Hooli in the past."]
+
+
+@pytest.mark.parametrize("options, said, want", [
+    (KINDS, "No", [KINDS[3]]), (KINDS, "Yes", None), (KINDS, "", None), (KINDS[:3], "No", None), ([*KINDS[:3], "I have not worked for Globex in the past."], "No", None)])
+def test_in_which_capacity_someone_worked_there(options, said, want):
+    from jobagent.apply import meaning
+    answers_ = {**_said(), **{ask_: said for ask_ in meaning._PAST_ASKS}}
+    row = {"id": "1", "title": "Intern", "company": "Hooli", "locations": '["Austin, TX"]', "description": "", "resume": "SWE"}
+    f = {"id": "1", "label": "Have you ever worked at Hooli in the following capacity:", "kind": "checkbox", "options": options, "required": True, "nth": 0, "value": ""}
+    assert resolve.answer("worked_here", f, person(), row, answers_) == want
+    # the made-up applicant's resume lists Initech: "never" would be untrue there
+    theirs = {**f, "label": f["label"].replace("Hooli", "Initech"), "options": [o.replace("Hooli", "Initech") for o in options]}
+    assert resolve.answer("worked_here", theirs, person(), {**row, "company": "Initech"}, answers_) is None
+
+
+SPOUSE = "Is your current U.S. work authorization based on your status as a spouse of an H-1B or L-1 visa holder?"
+
+
+@pytest.mark.parametrize("label, resident, need, want", [(SPOUSE, True, False, "No"), (SPOUSE, False, False, None), (SPOUSE, True, True, None), (SPOUSE, None, False, None),
+                                                         ("Do you know the spouse of an H-1B visa holder?", True, False, None)])
+def test_work_authorization_through_a_spouse(label, resident, need, want):
+    p = person()
+    p["work_authorization"].update(us_citizen_or_permanent_resident=resident, requires_sponsorship_now_or_future=need, citizenship="")
+    row = {"id": "1", "title": "Intern", "company": "Initech", "locations": '["Austin, TX"]', "description": "", "resume": "SWE"}
+    f = {"id": "1", "label": label, "kind": "combobox", "options": ["Yes", "No"], "required": True, "nth": 0, "value": ""}
+    assert resolve.answer("work_status", f, p, row, _said()) == want
+
+
+def test_able_to_work_there_or_willing_to_move_at_own_cost():
+    label = "Are you able to work every day in the location listed for this job? If not, are you willing to relocate at your own expense to take a job with Initech?"
+    paid = {**_said(), "Would you pay for your own housing and move if the company doesn't?": "Yes"}
+    assert ask("local_or_relocate", label, ["Yes", "No"], "combobox", said=paid) == "Yes"
+    assert ask("local_or_relocate", label, ["Yes", "No"], "combobox", said={**paid, "Would you pay for your own housing and move if the company doesn't?": "No"}) is None
+
+
+@pytest.mark.parametrize("options, latin, want", [
+    (["Asian (United States of America)", "White (United States of America)", "Hispanic or Latino: Cuban (United States of America)", "Hispanic or Latino (United States of America)"], "No", "White (United States of America)"),
+    (["Asian (United States of America)", "White (United States of America)", "Hispanic or Latino (United States of America)"], "Yes", None),
+    (["Hispanic or Latino", "Not Hispanic or Latino"], "No", None), (["Yes", "No"], "No", None), (["Welsh", "English", "Irish"], "No", None)])
+def test_ethnicity_over_a_list_of_races(options, latin, want):
+    from jobagent.apply import legal
+    f = {"label": "Please select your ethnicity.", "kind": "combobox", "options": options, "required": True}
+    assert legal.answer(f, {"eeo": {"race": "White", "hispanic_or_latino": latin}}, "Hooli") == want

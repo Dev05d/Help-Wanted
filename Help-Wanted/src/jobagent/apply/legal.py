@@ -566,7 +566,7 @@ _ASK = r"(?:(?:what is your|please (?:select|indicate|choose|identify) your|your
 _EEO_LABEL = [(key, re.compile(_ASK + pattern)) for key, pattern in (
     ("gender_identity", r"gender identity"),
     ("gender", r"gender"),
-    ("race", r"(?:race|race ethnicity|race and ethnicity|race or ethnicity)"),
+    ("race", r"(?:race|race ethnicity|race and ethnicity|race or ethnicity|ethnicity)"),   # "ethnicity" over a yes/no about Hispanic origin finds no race in the list
     ("hispanic_or_latino", r"(?:(?:are you )?(?:of )?hispanic(?: or)? latino(?: ethnicity| origin)?)"),
     ("veteran", r"(?:protected )?veteran status"),
     ("disability", r"(?:disability|disability status|do you have a disability)"),
@@ -611,7 +611,27 @@ def _race(value: str, hispanic: str, options: list[str]) -> str | None:
     return hits[0] if len(hits) == 1 else None
 
 
+_NUMBERED = re.compile(r"^\s*\d{1,2}\s*[.)]\s+(?=\D)")
+_TRAILS = re.compile(r"(?i)\s*\(\s*(?:united states(?: of america)?|u\.?\s?s\.?(?:\s?a\.?)?|candidates? only)\s*\)\s*$")
+
+
+def plain_choice(option: str) -> str:
+    """"2. Man", "White (United States of America)", "4. I decline (Candidate ONLY)": the choice without the list's number and the form's own notes."""
+    text = _NUMBERED.sub("", str(option))
+    while (shorter := _TRAILS.sub("", text)) != text and shorter.strip():
+        text = shorter
+    return text
+
+
 def _identity(key: str, value: str, eeo: dict, options: list[str]) -> str | None:
+    """The one choice that says what setup says. Read without the decoration, given back as the form writes it."""
+    plain = [plain_choice(o) for o in options]
+    pick = _identity_plain(key, value, eeo, plain)
+    hits = list(dict.fromkeys(o for o, p in zip(options, plain) if p == pick)) if pick is not None else []
+    return hits[0] if len(hits) == 1 else None
+
+
+def _identity_plain(key: str, value: str, eeo: dict, options: list[str]) -> str | None:
     mine = norm(value)
     if not mine:
         return None

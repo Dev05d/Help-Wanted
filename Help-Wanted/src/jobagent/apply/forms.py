@@ -737,6 +737,17 @@ def _kept_the_number(label: str, value: str, got: str) -> bool:
     return bool(re.search(r"(?i)\b(?:hourly|per hour|an hour)\b", label)) and len(numbers) == 1 and got.strip().lstrip("$") in (numbers[0], f"{numbers[0]}.00")
 
 
+def kept_number(page: Page, f: dict, value) -> str | None:
+    """What such a pay box holds after it was filled, so the checks before submitting compare with that; None for any other field."""
+    if f.get("kind") != "text" or not isinstance(value, str) or norm(value) == norm(f.get("value") or ""):
+        return None
+    try:
+        got = _loc(page, f["id"]).input_value(timeout=3000)
+    except PlaywrightError:
+        return None
+    return got if norm(got) != norm(value) and _kept_the_number(f.get("label") or "", value, got) else None
+
+
 def _restore(loc, before: str | None) -> None:
     """Put a text box back as it was."""
     if before is None:

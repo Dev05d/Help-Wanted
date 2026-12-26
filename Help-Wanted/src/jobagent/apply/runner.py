@@ -341,6 +341,8 @@ def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: App
             if f["kind"] == "file" and _uploaded(page, resolve_file(ctx.profile, row, str(it.value), f.get("accept", ""))):
                 continue  # already uploaded; uploading again would attach a second copy
             err = _enter(page, f, it.value, ctx, row)
+            if not err and (kept := forms.kept_number(page, f, it.value)) is not None:
+                it.value = kept
             qa.append({"label": f["label"], "kind": f["kind"], "value": _show(it.value), "basis": it.basis, "error": err,
                        "nth": f.get("nth", 0)})
             if f["kind"] == "combobox":
@@ -370,8 +372,13 @@ def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: App
                     log.info("   \"%s\": using %s from the resume (%r is not an option)", f["label"][:60], fix.value, it.value)
                     it = answers.Item(f, fix.value, fix.basis)
                     qa[qa_index].update(value=_show(it.value), basis=it.basis)
+            kept_here = None
             err = _enter(page, f, it.value, ctx, row)
+            if not err and (kept := forms.kept_number(page, f, it.value)) is not None:
+                it.value = kept_here = kept
             qa[qa_index]["error"] = err
+            if kept_here is not None:
+                qa[qa_index]["value"] = _show(it.value)
             if err:
                 errors.append(f"{f['label'][:60]}: {err}")
         done |= {f["id"] for f in todo}

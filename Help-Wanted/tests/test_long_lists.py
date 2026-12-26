@@ -203,3 +203,12 @@ def test_how_did_you_hear_in_a_list_read_only_while_filling(options, company, wa
     f = {"label": "How Did You Hear About Us?", **({"company": company} if company else {})}
     assert forms._heard_here(f, "Career website or company website", options) == want
     assert forms._heard_here({**f, "label": "Which job board do you like?"}, "Career website or company website", options) is None
+
+
+@pytest.mark.parametrize("label, digits_only, want", [("What hourly rate do you expect?", True, "31"), ("What hourly rate do you expect?", False, None), ("What salary do you expect?", True, None)])
+def test_a_pay_box_records_what_it_really_holds(page, label, digits_only, want):
+    page.set_content(f'<input data-ja-id="p" oninput="if ({str(digits_only).lower()}) this.value = this.value.replace(/[^0-9]/g, \'\')">')
+    f = {"id": "p", "kind": "text", "label": label, "value": "", "options": []}
+    err = forms.fill_field(page, f, "$31 or more, or the posted pay", lambda v: None)
+    assert (err is None) is (want is not None or not digits_only)
+    assert forms.kept_number(page, f, "$31 or more, or the posted pay") == want
