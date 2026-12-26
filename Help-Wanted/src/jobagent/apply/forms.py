@@ -719,12 +719,16 @@ def _under_heading(label: str, value: str, texts: list[str]) -> str | None:
     same, else the only one there is. Several others are not guessed between."""
     if not _HEARD_LABEL.search(label):
         return None
-    from .meaning import _heard_option
+    from .meaning import _SITE_WORDS, _heard_option
     if (source := re.fullmatch(r"(.+) sources?", norm(value))):   # under "Initech Source": "Initech.com", "Initech Careers Site"
         own = [t for t in texts if re.fullmatch(rf"{re.escape(source[1])}(?: com| (?:(?:careers?|jobs?|company|corporate) )*(?:web ?)?(?:site|page|website))", norm(t))]
         if len(own) == 1:
             return own[0]
-    return _heard_option(texts, value) or (texts[0] if len(texts) == 1 else None)
+    if (pick := _heard_option(texts, value)):
+        return pick
+    # the only one there is, unless it names a place: "Facebook" as the one choice under "Job Board" would be untrue
+    plain = _SITE_WORDS | {"other", "online", "internet", "external", "board", "boards", "source", "sources"} | set(norm(value).split())
+    return texts[0] if len(texts) == 1 and set(norm(texts[0]).split()) <= plain else None
 
 
 def _heard_here(f: dict, value: str, texts: list[str]) -> str | None:

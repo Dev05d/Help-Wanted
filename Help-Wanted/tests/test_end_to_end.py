@@ -14,7 +14,7 @@ import yaml
 from playwright.sync_api import Page
 
 from jobagent import approvals, config, resume
-from jobagent.apply import adapters, forms, runner
+from jobagent.apply import adapters, answers, forms, runner
 from jobagent.db import DB
 
 EXPECTED = yaml.safe_load((Path(__file__).parent / "fake_forms/expected.yaml").read_text(encoding="utf-8"))
@@ -183,3 +183,26 @@ def test_a_dry_run_fills_the_form_and_sends_nothing(world, name):
     assert world.site.submissions == [] and world.sends is False
     missing = [e["label"] for e in _expected(name) if e["required"] and world.shown.get(e["label"]) in (None, "", [], False)]
     assert not missing
+
+
+@pytest.mark.parametrize("kept, status", [("1-2 years", "submitted"), ("5+ years", "submitted")])
+def test_a_draft_left_by_an_earlier_run_is_checked_and_sent(world, monkeypatch, kept, status):
+    """Workday keeps what an earlier run typed. The answer the program works out counts, whether it is there already or has to be put right."""
+    years, real = "How many years of Python experience do you have?", answers._understood
+    monkeypatch.setattr(answers, "_understood", lambda f, *a: "1-2 years" if f["label"] == years else real(f, *a))
+    name = "greenhouse_simple"
+    row = _add_job(world, name)
+    assert _run(world, row, "dry_run").status == "blocked"
+    assert years not in [q["label"] for q in approvals.pending()]
+    _approve(name)
+
+    class WithDraft(runner.BrowserSession):
+        def __enter__(self):
+            super().__enter__()
+            self.context.add_init_script("document.addEventListener('DOMContentLoaded', () => { const e = document.getElementById('question_110'); if (e) e.value = '%s'; })" % kept)
+            return self
+    monkeypatch.setattr(runner, "BrowserSession", WithDraft)
+    out = _run(world, row)
+    assert out.status == status, out.reason
+    [sent] = world.site.submissions
+    assert sent["fields"]["question_110"] == "1-2 years"

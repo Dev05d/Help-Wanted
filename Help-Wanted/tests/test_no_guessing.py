@@ -318,7 +318,7 @@ TWO_LEVELS = """<div data-automation-id="multiSelectContainer"><input data-ja-id
 
 @pytest.mark.parametrize("under, picked", [
     (["Corporate Website"], "Corporate Website"), (["Our careers page"], "Our careers page"),        # the only choice under a true heading
-    (["Example.com", "Careers Website"], "Careers Website"), (["Example.com", "Example app"], None)])   # two others: not guessed
+    (["Example.com", "Careers Website"], "Careers Website"), (["Example.com", "Example app"], None), (["Facebook"], None)])   # two others: not guessed
 def test_a_two_level_how_did_you_hear_menu(page, under, picked):
     page.set_content(TWO_LEVELS.replace("MENU", json.dumps({"Job Board": ["Indeed", "LinkedIn"], "Corporate Website": under})))
     f = {"id": "p", "kind": "combobox", "prompt": True, "label": "How Did You Hear About Us?", "value": "", "options": []}

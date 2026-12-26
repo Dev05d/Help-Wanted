@@ -181,6 +181,7 @@ class Item:
 @dataclass
 class Plan:
     items: list[Item] = field(default_factory=list)
+    held: list[Item] = field(default_factory=list)   # worked out, and the page shows it already: a draft of an earlier run, or an earlier pass
     unknown: list[str] = field(default_factory=list)
     open_ended: list[str] = field(default_factory=list)
     essays: list[str] = field(default_factory=list)   # the form is kept for the applicant (applying.essays: by_hand)
@@ -804,6 +805,8 @@ def _ask(out: Plan, f: dict, row, value, source: str) -> None:
 def _add(out: Plan, f: dict, value, basis: str) -> None:
     if not _holds(f, value):
         out.items.append(Item(f, value, basis))
+    elif value not in ("", []):
+        out.held.append(Item(f, value, basis))
 
 
 def _approved(out: Plan, f: dict, value, row, profile: dict) -> None:
@@ -1176,7 +1179,7 @@ def plan(fields: list[dict], llm: LLM, profile: dict, row, resume_pdf: Path, cac
         else:
             _ask(out, f, row, "", "none")
 
-    for it in out.items:
+    for it in (*out.items, *out.held):
         label = it.field.get("label", "")
         if it.basis not in _TRUSTED and legal.category(label, it.field.get("options") or ()) is not None:
             out.conflicts.append(f"{label[:80]} → {it.value}")

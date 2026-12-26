@@ -327,6 +327,10 @@ def _fill_step(page: Page, adapter: Adapter, snap: forms.Snapshot, row, ctx: App
         for it in plan.items:  # the pre-submit check found this field wrong earlier: enter its correction instead
             if (fix := audit.correction(ctx, it.field)) is not None:
                 it.value, it.basis = fix, "audit-fix"
+        for it in plan.held:   # nothing to type, but worked out in this run like any other answer: the check before Submit has to know
+            if not any(q["label"] == it.field["label"] and q.get("nth", 0) == it.field.get("nth", 0) and q["kind"] == it.field["kind"] and not q["error"] for q in qa):
+                qa.append({"label": it.field["label"], "kind": it.field["kind"], "value": _show(it.value), "basis": it.basis, "error": None,
+                           "nth": it.field.get("nth", 0)})
         retry = []
         sig = forms.page_signature(page)
         for it in sorted(plan.items, key=lambda it: it.field["kind"] != "file"):
