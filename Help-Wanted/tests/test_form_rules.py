@@ -431,3 +431,25 @@ def test_no_professional_experience(label, options, want):
     said = {**_said(), "How many years of professional experience do you have? (0 if none)": "0"}
     assert ask("experience_years", label, options, "combobox", said=said) == want
     assert ask("experience_years", label, options, "combobox", said={**said, "How many years of professional experience do you have? (0 if none)": "2"}) is None
+
+
+CONFLICT = "Do you have any outside employment, consulting engagements, a non-compete, or other relationships that could create a conflict of interest with Example Robotics?"
+
+
+@pytest.mark.parametrize("label, changed, want", [
+    (CONFLICT, {}, "No"), (CONFLICT, {"Are you bound by a non-compete or similar agreement?": "Yes"}, None), (CONFLICT, {"Do you have an outside business, patents, or more than 5% of a public company?": ""}, None),
+    ("Do you have a conflict of interest?", {}, "No"), ("Do you have a conflict of interest?", {"Do you have a conflict of interest or business ties with the company?": "Yes"}, None),
+    ("Do you have any relatives here or other conflicts of interest?", {}, None), ("Do you agree to avoid any conflict of interest?", {}, None), ("Do you have any gifts from vendors to report, or a conflict of interest?", {}, None),
+    ("Do you not have a conflict of interest?", {}, None), ("Please describe any conflict of interest", {}, None)])
+def test_no_conflict_when_setup_says_no_to_every_part(label, changed, want):
+    said = {**_said(), "Do you have a conflict of interest or business ties with the company?": "No", "Are you bound by a non-compete or similar agreement?": "No",
+            "Do you have an outside business, patents, or more than 5% of a public company?": "No", **changed}
+    assert ask("conflict", label, ["Yes", "No"], "combobox", said=said) == want
+
+
+@pytest.mark.parametrize("options, company, want", [
+    (["Initech Source", "Job Board", "Social Media"], "Initech", "Initech Source"), (["LinkedIn", "Agency website", "Other"], "Initech", "Agency website"),
+    (["Globex Source", "Job Board"], "Initech", "Job Board"), (["Recruiting Source", "Social Media"], "Initech", None)])
+def test_the_companys_own_source_group(options, company, want):
+    from jobagent.apply import meaning
+    assert meaning._heard_option(options, "Career website or company website", company) == want

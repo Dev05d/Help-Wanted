@@ -414,7 +414,7 @@ def from_facts(field: dict, profile: dict, row, company: str = ""):
         if not said:
             return None
         if options:
-            pick = _heard_option(options, said)
+            pick = _heard_option(options, said, company)
             return (what, [pick] if kind == "checkbox" else pick) if pick else None
         return (what, said) if kind in ("text", "textarea") else None
     if what in ("sponsor", "sponsor_now"):
@@ -671,9 +671,11 @@ def everyday(field: dict, profile: dict, row, company: str = ""):
     return None
 
 
-def _heard_option(options: list[str], said: str) -> str | None:
+def _heard_option(options: list[str], said: str, company: str = "") -> str | None:
     """The applicant's own answer, or the plainest true one: these jobs are found on public job lists."""
-    site = r"(?:\w+ )?(?:career|careers|company|corporate) (?:web ?)?(?:site|page|website)(?: website)?"
+    site = r"(?:\w+ )?(?:career|careers|company|corporate) (?:web ?)?(?:site|page|website)(?: website)?|(?:our|agency|firm|employer|organi[sz]ation)(?: s)? (?:web ?)?(?:site|website)"
+    if (name := norm(company)):   # a menu whose groups are "Initech Source", "Job Board", "Social Media"
+        site += rf"|(?:{re.escape(name)}|{re.escape(name.split(' ')[0])}) sources?"
     board = r"(?:other )?(?:online |internet |external |public )?job (?:site|board|list)s?(?: other)?"
     other = r"other(?: media| sources?| (?:web ?)?sites?| please specify| not listed)?|(?:some)?(?:where|thing) else|elsewhere|none of the above(?: other)?"
     own = (board, other, site) if re.search(r"\bjob (?:board|site|list)", norm(said)) else (site, board, other)

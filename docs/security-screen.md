@@ -65,7 +65,7 @@ Qwen stays the default. Both wrote "0" or "No" for things the resume doesn't men
 
 **Still open, all planned for later:** A22 (answers and screenshots are stored as plain files), A31, A32 and A33.
 
-**Proven on real pages so far:** Greenhouse forms were filled, checked and sent, and their confirmation pages were recognised. Ashby forms were filled in dry runs, but none has been sent. Workday has no complete run. The program has never typed an emailed code on a real form.
+**Proven on real pages so far:** Greenhouse forms were filled, checked and sent, and their confirmation pages were recognised. Workday has no complete run. Since 2026-12-24 Ashby forms were sent too, and on 2026-12-26 the program read an emailed code and typed it in on three real Greenhouse forms.
 
 ## 1. Verdict (phase 0)
 

@@ -60,6 +60,7 @@ _DENIES = {"not", "never", "don", "t", "none", "no", "nor"}
 # a note that repeats what sponsorship is or who needs it: "Select yes if you will need us to sponsor a visa. Otherwise select no."
 _VISA_NOTE = re.compile(r"""(?ix)(?<=[?.*])\s*(?:please\s+)?(?:select|answer|choose|check)\s+["“']?yes["”']?\s+if\s+you\s+(?:will\s+|would\s+)?(?:need|require)\b[^.?]*\bsponsor[^?]*?(?:\.|$)
     |(?<=[?.*])\s*if\s+you\s+are\s+(?:currently\s+)?(?:on|in|under)\s+(?:an?\s+)?(?:(?:h-?1b|f-?1|j-?1|l-?1|tn|e-?3|o-?1|opt|cpt|ead|stem|visa|or|and|similar|status|other|any)[\s,/]*)+(?:please\s+)?(?:you\s+should\s+)?(?:select|answer|choose|check)\s+["“']?yes["”']?\.?
+    |(?<=[?.*])\s*(?:note:?\s+)?(?:candidates|applicants|students|individuals|those|anyone)\s+(?:who\s+are\s+)?(?:currently\s+)?(?:on|in|under|with|holding)\s+(?:an?\s+)?(?:h-?1b|f-?1|j-?1|l-?1|opt|cpt|student)\b[^.?]*?\bshould\s+(?:please\s+)?(?:respond|select|answer|choose|check)\s+["“']?yes["”']?\.?["”']?
     |(?<=[?.*])\s*otherwise,?\s+(?:please\s+)?(?:select|answer|choose|check)\s+["“']?no["”']?\.?""")
 _PLAIN_WORDS = "i am do will would have has been a an the to of in for at any one this that is my currently listed above below".split()
 _NOW = re.compile(r"\b(now|current|currently|today|at this time|to start)\b")
@@ -1473,6 +1474,31 @@ def _coast(q: _Q, places: list[str]) -> str | None:
 _SPAN_OF_TIME = re.compile(r"(?:(less than|under|more than|over|at least) )?(\d{1,2})\+?(?: (?:to )?(\d{1,2}))? (month|year)s?(?: (or more))?(?: of experience)?")
 
 
+# what a question about conflicts may list, and the setup question whose "No" covers it
+_CONFLICT_PARTS = (
+    (r"(?:outside|other|secondary|additional) (?:employment|jobs?|work|business(?:es)?|business (?:interests?|activit\w+)|interests?|activit\w+)|consulting (?:engagements?|work|activit\w+)|board (?:positions?|seats?|memberships?)|"
+     r"(?:ownership|financial) interests?", "Do you have an outside business"),
+    (r"(?:contractual|post employment) (?:restrictions?|obligations?)|non ?compet\w*(?: agreements?)?|non ?solicit\w*(?: agreements?)?|restrictive covenants?", "Are you bound by a non-compete"),
+    (r"(?:other |personal |business |outside )*relationships?|business ties|(?:actual |potential |perceived |possible )*conflicts? of interests?", "Do you have a conflict of interest"),
+)
+_CONFLICT_REST = set("""do does you have are is there any an a or and other of to in on with that which may might could would can will create creates cause pose present give rise be being become considered constitute perceived as seen potential actual possible
+your my the this our employment job role position work working at for company us organization currently current now known e g such like including aware between if hired join joining""".split())
+
+
+def _no_conflict(q: _Q):
+    """"Any outside employment, board positions, a non-compete or anything else that could be a conflict of interest?": No, when setup
+    says No to each part it names and nothing else is asked."""
+    text = f" {q.text} "
+    if not re.search(r"\bconflicts? of interests?\b", text) or not re.match(r"\s*(?:do you|are you|is there|are there)\b", text) or reading.asks(q.raw) > 1:
+        return None
+    for pattern, ask in _CONFLICT_PARTS:
+        if (plain := re.sub(rf"\b(?:{pattern})\b", " ", text)) != text and q.flag(ask) is not False:
+            return None
+        text = plain
+    # "outside" is part of "outside employment"; any other negation is left over and stops it
+    return q.yn(False, neg_ok=True) if q.flag("Do you have a conflict of interest") is False and not _NEG.search(text) and set(text.split()) - set(norm(q.company).split()) <= _CONFLICT_REST else None
+
+
 def _no_professional_years(q: _Q):
     """"How many years of relevant professional experience do you have?" when setup says none. Only for a none: any other
     number would have to be compared with what this job calls relevant."""
@@ -1651,7 +1677,7 @@ def _place_and_job(intent: str, q: _Q):
         said = str((q.p.get("defaults") or {}).get("how_did_you_hear") or "").strip()
         if not said or not q.options:
             return q.put(said)
-        pick = _own_site(q, said) or meaning._heard_option(q.options, said)
+        pick = _own_site(q, said) or meaning._heard_option(q.options, said, q.company)
         if pick and norm(pick).startswith("other") and re.search(r"\b(?:don t|dont|never|not)\b.*\bother\b", norm(q.get("If you pick \"Other\""))):
             return None   # setup says never to pick it
         return [pick] if pick and q.kind == "checkbox" else pick
@@ -2074,6 +2100,8 @@ def answer(intent: str, field: dict, profile: dict, row, said: dict[str, str] | 
     if intent == "experience_years":
         asked = _Q(field, profile, row, dict(meaning._setup()) if said is None else said)
         return value if (value := _software_months(asked)) is not None else _no_professional_years(asked)
+    if intent == "conflict":
+        return _no_conflict(_Q(field, profile, row, dict(meaning._setup()) if said is None else said))
     if intent in UNANSWERABLE or intent not in _HANDLERS or intent not in INTENTS:
         return None
     if re.search(r"(?i)\[(?:insert )?(?:the )?(?:country|company|state|city|location|name|date|role|position|job)(?: name| title)?\]", str(field.get("label") or "")):
