@@ -124,6 +124,9 @@ class Page:
     def evaluate(self, js):
         return self.url
 
+    def bring_to_front(self):
+        pass
+
     def screenshot(self, path, full_page):
         pass
 
@@ -455,3 +458,29 @@ def test_the_browser_takes_no_downloads_and_keeps_default_launch_options(tmp_pat
         pass
     assert seen["accept_downloads"] is False and seen["permissions"] == []
     assert not {"user_agent", "args", "ignore_default_args", "extra_http_headers"} & set(seen)
+
+
+@pytest.mark.parametrize("solved_after, then, status", [(400, "confirm", "submitted"), (400, "nothing", "unconfirmed"), (None, "nothing", "unconfirmed")])
+def test_a_captcha_in_a_visible_window_calls_the_applicant_and_waits(home, world, monkeypatch, solved_after, then, status):
+    db, told, start = _db(home, "Acme"), [], world.clock
+    monkeypatch.setattr(runner, "_notify", lambda title, text: told.append((title, text)))
+    world.after_submit, wait = "captcha", world.wait
+
+    def later(ms):
+        wait(ms)
+        if world.captcha and solved_after and world.clock - start > solved_after:   # the applicant solves it, well after two minutes
+            world.captcha, world.done = False, then == "confirm"
+    monkeypatch.setattr(world, "wait", later)
+    [(_, out)] = _run(db, headless=False)
+    assert out.status == status and world.clicks == ["send"]
+    assert len(told) == 1 and "CAPTCHA" in told[0][0] and "Acme" in told[0][1]
+    if status == "unconfirmed":
+        assert ("CAPTCHA was not completed" in out.reason) is (solved_after is None)
+
+
+def test_a_hidden_window_never_waits_for_a_captcha(home, world, monkeypatch):
+    told = []
+    monkeypatch.setattr(runner, "_notify", lambda *a: told.append(a))
+    world.after_submit = "captcha"
+    [(_, out)] = _run(_db(home, "Acme"), headless=True)
+    assert out.status == "unconfirmed" and told == [] and "CAPTCHA appeared" in out.reason

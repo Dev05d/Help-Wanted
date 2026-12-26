@@ -9,6 +9,7 @@ import os
 import queue
 import re
 import sqlite3
+import subprocess
 import threading
 import time
 from contextlib import contextmanager
@@ -255,7 +256,7 @@ def _enter(page: Page, f: dict, value, ctx, row) -> str | None:
     """Fill one field; a file counts only once the site has taken it. A dry run holds uploads back (nosend.py), so there is nothing to wait for."""
     find = lambda v: resolve_file(ctx.profile, row, v, f.get("accept", ""))  # noqa: E731
     if f["kind"] != "file":
-        return forms.fill_field(page, f, value, find)
+        return forms.fill_field(page, {**f, "company": row["company"]}, value, find)
     if ctx.mode == "dry_run" and not (ctx.accounts_in_dry_run and sites.system_of(page.url) == "workday"):   # nosend.py lets those through
         log.info("   Dry run: the file isn't sent to the site, so the page may show it as missing or still loading")
         return forms.fill_field(page, f, value, find)
@@ -621,7 +622,7 @@ def _submit(page: Page, adapter: Adapter, sub: dict, ctx: ApplyContext, qa: list
     _doing(ctx, "Clicking Submit and waiting for the confirmation")
     click_button(page, sub)
     deadline, code_done, waited_for_human, snap = time.time() + 30, False, False, None
-    waited_for_code = False
+    waited_for_code, solved = False, False
     while time.time() < deadline:
         page.wait_for_timeout(2000)
         try:
@@ -638,8 +639,12 @@ def _submit(page: Page, adapter: Adapter, sub: dict, ctx: ApplyContext, qa: list
             if not waited_for_human:
                 # a person completes it in the visible window, then we continue
                 shot("captcha")
-                log.warning("   ⚠ A CAPTCHA appeared: complete it in the open browser window (waiting 2 minutes)")
-                waited_for_human, deadline = True, time.time() + 120
+                log.warning("\a   ⚠ A CAPTCHA appeared: complete it in the open browser window (waiting %d minutes)", CAPTCHA_MINUTES)
+                _call_applicant(page, ctx.row["company"])
+                waited_for_human, give_up = True, time.time() + 60 * CAPTCHA_MINUTES
+            solved, deadline = False, give_up   # also when a second round of it comes up
+        elif waited_for_human and not solved:
+            solved, deadline = True, time.time() + 45   # it's gone: the site takes the form now, or says why not
         if not code_done and ctx.mailbox is None and ctx.headed and adapter.email_code_needed(page, snap, before):
             # "enter the code to confirm you're a human": the applicant types it and sends the form, the program waits
             sites.check_page(page)  # never invite the applicant to type a code on another site
@@ -668,8 +673,8 @@ def _submit(page: Page, adapter: Adapter, sub: dict, ctx: ApplyContext, qa: list
                                   f"was not used there. {e}") from e
             code_done, deadline = True, time.time() + 30
     shot("after-submit")
-    if waited_for_human:
-        raise Blocked("The CAPTCHA was not completed within 2 minutes; the application was not submitted, apply by hand")
+    if waited_for_human and not solved:
+        raise Blocked(f"The CAPTCHA was not completed within {CAPTCHA_MINUTES} minutes; the application was not submitted, apply by hand")
     if waited_for_code:
         raise Blocked(f"The emailed code was not entered within {CODE_MINUTES} minutes, so it was probably not submitted")
     if snap and snap.errors:
@@ -682,9 +687,29 @@ def _let_the_applicant_act(page: Page) -> None:
     page.wait_for_timeout(2000)
 
 
-def _captcha_solved(page: Page, adapter: Adapter, minutes: int = 10) -> bool:
+CAPTCHA_MINUTES = 10
+
+
+def _call_applicant(page: Page, company: str) -> None:
+    """A CAPTCHA is only ever solved by the applicant: put its window in front and say so on the desktop. Never stops the run."""
+    try:
+        page.bring_to_front()
+    except PlaywrightError:
+        pass
+    _notify("A CAPTCHA needs you", f"{company}: solve it in the open browser window. The program waits {CAPTCHA_MINUTES} minutes and then goes on.")
+
+
+def _notify(title: str, text: str) -> None:
+    try:
+        subprocess.run(["notify-send", "--urgency=critical", "--app-name=Help Wanted", "--", title, text], timeout=5, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        pass   # no notifications on this computer: the window and the log still say it
+
+
+def _captcha_solved(page: Page, adapter: Adapter, minutes: int = CAPTCHA_MINUTES, company: str = "") -> bool:
     """A captcha while filling: wait for the applicant to solve it in the open window. True once it is gone."""
     log.warning("\a   ⚠ A CAPTCHA appeared: please solve it in the open window (waiting %d minutes)", minutes)
+    _call_applicant(page, company)
     deadline = time.time() + 60 * minutes
     while time.time() < deadline and not page.is_closed():
         try:
@@ -852,7 +877,7 @@ def _attempt(session: BrowserSession, row, ctx: ApplyContext, qa: list, shots: l
                     if reloads < 2 and adapter.recover(page, snap):
                         reloads += 1
                         continue
-                    if snap.captcha and ctx.mode == HAND_OVER and _captcha_solved(page, adapter):
+                    if snap.captcha and ctx.mode == HAND_OVER and _captcha_solved(page, adapter, company=ctx.row["company"]):
                         continue
                     if snap.captcha:
                         raise Blocked("A CAPTCHA appeared or the site refused automated access; apply by hand")

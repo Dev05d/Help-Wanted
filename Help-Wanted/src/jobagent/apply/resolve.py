@@ -61,6 +61,8 @@ _DENIES = {"not", "never", "don", "t", "none", "no", "nor"}
 _VISA_NOTE = re.compile(r"""(?ix)(?<=[?.*])\s*(?:please\s+)?(?:select|answer|choose|check)\s+["“']?yes["”']?\s+if\s+you\s+(?:will\s+|would\s+)?(?:need|require)\b[^.?]*\bsponsor[^?]*?(?:\.|$)
     |(?<=[?.*])\s*if\s+you\s+are\s+(?:currently\s+)?(?:on|in|under)\s+(?:an?\s+)?(?:(?:h-?1b|f-?1|j-?1|l-?1|tn|e-?3|o-?1|opt|cpt|ead|stem|visa|or|and|similar|status|other|any)[\s,/]*)+(?:please\s+)?(?:you\s+should\s+)?(?:select|answer|choose|check)\s+["“']?yes["”']?\.?
     |(?<=[?.*])\s*(?:note:?\s+)?(?:candidates|applicants|students|individuals|those|anyone)\s+(?:who\s+are\s+)?(?:currently\s+)?(?:on|in|under|with|holding)\s+(?:an?\s+)?(?:h-?1b|f-?1|j-?1|l-?1|opt|cpt|student)\b[^.?]*?\bshould\s+(?:please\s+)?(?:respond|select|answer|choose|check)\s+["“']?yes["”']?\.?["”']?
+    |(?<=[?.*])\s*candidates\s+(?:on|in)\s+f-?1\s+opt/cpt\s+status\s+should\s+answer\s+["“']?yes["”']?\s+to\s+question\s+\d+\s+when\s+they\b[^.?]*\.
+    |(?<=[?.*])\s*candidates\s+eligible\s+to\s+renew\s+(?:employment|work)\s+authorization\s+without\b[^.?]*\bshould\s+answer\s+["“']?no["”']?(?:\s+to\s+question\s+\d+)?\.?
     |(?<=[?.*])\s*otherwise,?\s+(?:please\s+)?(?:select|answer|choose|check)\s+["“']?no["”']?\.?""")
 _PLAIN_WORDS = "i am do will would have has been a an the to of in for at any one this that is my currently listed above below".split()
 _NOW = re.compile(r"\b(now|current|currently|today|at this time|to start)\b")
@@ -1677,16 +1679,13 @@ def _place_and_job(intent: str, q: _Q):
         said = str((q.p.get("defaults") or {}).get("how_did_you_hear") or "").strip()
         if not said or not q.options:
             return q.put(said)
-        pick = _own_site(q, said) or meaning._heard_option(q.options, said, q.company)
+        pick = meaning.heard_pick(q.options, said, q.company)
         if pick and norm(pick).startswith("other") and re.search(r"\b(?:don t|dont|never|not)\b.*\bother\b", norm(q.get("If you pick \"Other\""))):
             return None   # setup says never to pick it
         return [pick] if pick and q.kind == "checkbox" else pick
     if intent == "heard_details":
         return q.put(q.mine(intent))
     return None
-
-
-_SITE_WORDS = set("the our a s company corporate official career careers job jobs web website websites site page com www via on through".split())
 
 
 # names of tools a list may offer: a list with anything else in it ("UI", "hand tools") is the applicant's to judge
@@ -1720,16 +1719,6 @@ def _tools_used(q: _Q):
         return None
     held = _held_tools()
     return [o for o in listed if _tool(o) in held] or None
-
-
-def _own_site(q: _Q, said: str) -> str | None:
-    """"Initech Website", "Initech Careers Site": the company's own site, called by its name, when setup says the job was found there."""
-    if not re.search(r"\b(?:company|careers?|employer)\b.*\b(?:site|website|page)\b", norm(said)):
-        return None
-    ours = {w for w in norm(q.company).split() if len(w) > 2}
-    said_by = lambda o: norm(re.sub(r"(?i)^\s*(?:online|website|web|internet)\s*[-–—:]\s*|\s*[-–—(]\s*no (?:further |additional )?details? (?:needed|required)\)?\s*$", "", o)).replace(" or ", " ")  # noqa: E731
-    hits = [o for o in q.options if (w := set(said_by(o).split())) & ours and w & {"website", "site", "page", "careers", "com"} and w <= ours | _SITE_WORDS]
-    return hits[0] if len(hits) == 1 else None
 
 
 def _certified(intent: str, q: _Q):
@@ -2087,6 +2076,10 @@ _NO_MOVING_MONEY = re.compile(r"(?i)(?<=[?.])\s*(?:please )?note(?: that)?,?(?: 
 _ALL_ALONG = re.compile(r"(?i),? (?:during|throughout|for) (?:the|this|our|your) (?:(?:entire |full |whole )?(?:duration|length) of (?:the|this|our|your) )?(?:summer )?(?:internship|role|program|position)(?:['\u2019]s (?:entire |full )?duration)?(?=\s*\??\s*$)")
 
 
+# "Other than for reasons of religion or disability, can you be on site four days a week?": those reasons are left out of what is asked
+_CARVED_OUT = re.compile(r"(?i)\bother than for reasons related to your religion, (?:a )?disability,? or (?:a )?medical condition,\s*|\s+and the company provides reasonable accommodations?\b[^.?]*(?=\.)")
+
+
 def answer(intent: str, field: dict, profile: dict, row, said: dict[str, str] | None = None) -> object | None:
     """The applicant's answer to a question of this meaning, in the field's own terms; None means ask."""
     if intent in ("city", "city_state") and field.get("kind") in _TEXT and not field.get("options") and re.match(r"(?:(?:home|current|mailing|full) )?address\b", norm(field.get("label"))):
@@ -2119,6 +2112,8 @@ def answer(intent: str, field: dict, profile: dict, row, said: dict[str, str] | 
     if intent == "onsite_ok" and (plain := _NO_MOVING_MONEY.sub("", str(field.get("label") or ""), count=1)) != field.get("label"):   # paying for the move has its own answer in setup
         pays = _Q(field, profile, row, dict(meaning._setup()) if said is None else said).flag("Would you pay for your own housing and move") is True
         return answer(intent, {**field, "label": plain}, profile, row, said) if pays else None
+    if intent == "onsite_ok" and (plain := _CARVED_OUT.sub("", str(field.get("label") or ""), count=1)) != field.get("label"):
+        return answer(intent, {**field, "label": plain}, profile, row, said)
     if intent == "onsite_ok" and (plain := _ALL_ALONG.sub("", str(field.get("label") or ""), count=1)) != field.get("label"):
         return answer(intent, {**field, "label": plain}, profile, row, said)
     q = _Q(field, profile, row, dict(meaning._setup()) if said is None else said)

@@ -195,3 +195,11 @@ def test_a_prefilled_degree_is_not_searched(page):
     f = _list(page, [*TOWNS, "Bachelor of Science"], label="Degree", value="Bachelor of Science")
     forms.load_dropdown_options(page, [f], lambda f: "Bachelor of Science")
     assert page.evaluate("window.typed") == []
+
+
+@pytest.mark.parametrize("options, company, want", [(["Initech Jobs Career Site", "LinkedIn", "Job Fair"], "Initech", "Initech Jobs Career Site"), (["Campus", "Job Board", "Referral"], "Initech", "Job Board"),
+                                                    (["Campus", "Referral"], "Initech", None), (["Campus", "Job Board", "Referral"], "", None)])
+def test_how_did_you_hear_in_a_list_read_only_while_filling(options, company, want):
+    f = {"label": "How Did You Hear About Us?", **({"company": company} if company else {})}
+    assert forms._heard_here(f, "Career website or company website", options) == want
+    assert forms._heard_here({**f, "label": "Which job board do you like?"}, "Career website or company website", options) is None

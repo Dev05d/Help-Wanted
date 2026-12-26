@@ -414,7 +414,7 @@ def from_facts(field: dict, profile: dict, row, company: str = ""):
         if not said:
             return None
         if options:
-            pick = _heard_option(options, said, company)
+            pick = heard_pick(options, said, company)
             return (what, [pick] if kind == "checkbox" else pick) if pick else None
         return (what, said) if kind in ("text", "textarea") else None
     if what in ("sponsor", "sponsor_now"):
@@ -669,6 +669,24 @@ def everyday(field: dict, profile: dict, row, company: str = ""):
                   "requirement able willing onsite on site person per days week weekly model schedule work working comfortable"):
         return ("hybrid", v) if (v := yes_no(_setup_yes_no(profile, "onsite"))) is not None else None
     return None
+
+
+_SITE_WORDS = set("the our a s company corporate official career careers job jobs web website websites site page com www via on through".split())
+
+
+def _own_site(options: list[str], said: str, company: str) -> str | None:
+    """"Initech Website", "Initech Careers Site": the company's own site, called by its name, when setup says the job was found there."""
+    if not re.search(r"\b(?:company|careers?|employer)\b.*\b(?:site|website|page)\b", norm(said)):
+        return None
+    ours = {w for w in norm(company).split() if len(w) > 2}
+    said_by = lambda o: norm(re.sub(r"(?i)^\s*(?:online|website|web|internet)\s*[-–—:]\s*|\s*[-–—(]\s*no (?:further |additional )?details? (?:needed|required)\)?\s*$", "", o)).replace(" or ", " ")  # noqa: E731
+    hits = [o for o in options if (w := set(said_by(o).split())) & ours and w & {"website", "site", "page", "careers", "com"} and w <= ours | _SITE_WORDS]
+    return hits[0] if len(hits) == 1 else None
+
+
+def heard_pick(options: list[str], said: str, company: str = "") -> str | None:
+    """The company's own site by its name, else the applicant's answer in the list's words."""
+    return _own_site(options, said, company) or _heard_option(options, said, company)
 
 
 def _heard_option(options: list[str], said: str, company: str = "") -> str | None:

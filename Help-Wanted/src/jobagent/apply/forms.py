@@ -645,7 +645,7 @@ def _fill_combobox_once(page: Page, f: dict, value: str, school: bool, seen: lis
                     nudged = True
                 continue
             seen.extend(t for t in texts if t not in seen)
-            opt = match(value, texts)
+            opt = match(value, texts) or _heard_here(f, value, texts)
             if known and opt != known:
                 opt = known if known in texts else None  # a screenful alone can make a near miss look like the only one
             if opt is None and not f.get("editable") and not jumped:
@@ -716,7 +716,25 @@ def _under_heading(label: str, value: str, texts: list[str]) -> str | None:
     if not _HEARD_LABEL.search(label):
         return None
     from .meaning import _heard_option
+    if (source := re.fullmatch(r"(.+) sources?", norm(value))):   # under "Initech Source": "Initech.com", "Initech Careers Site"
+        own = [t for t in texts if re.fullmatch(rf"{re.escape(source[1])}(?: com| (?:(?:careers?|jobs?|company|corporate) )*(?:web ?)?(?:site|page|website))", norm(t))]
+        if len(own) == 1:
+            return own[0]
     return _heard_option(texts, value) or (texts[0] if len(texts) == 1 else None)
+
+
+def _heard_here(f: dict, value: str, texts: list[str]) -> str | None:
+    """The choice for "How did you hear about us?" when the list could only be read while filling: by the same rule as when it is read before."""
+    if not _HEARD_LABEL.search(f.get("label") or "") or not f.get("company"):
+        return None
+    from .meaning import heard_pick
+    return heard_pick(texts, value, f["company"])
+
+
+def _kept_the_number(label: str, value: str, got: str) -> bool:
+    """A pay box that keeps only digits: "$31 or more" shows as "31". Fine for hourly pay when that is the only number in the answer."""
+    numbers = re.findall(r"\d+(?:\.\d+)?", value.replace(",", ""))
+    return bool(re.search(r"(?i)\b(?:hourly|per hour|an hour)\b", label)) and len(numbers) == 1 and got.strip().lstrip("$") in (numbers[0], f"{numbers[0]}.00")
 
 
 def _restore(loc, before: str | None) -> None:
@@ -870,6 +888,8 @@ def _fill_prompt_once(page: Page, f: dict, value: str, strict: bool, school: boo
         opt = match(texts)
         if opt is None and depth and clicked and clicked not in texts and not strict:
             opt = _under_heading(f.get("label") or "", value, texts)
+        if opt is None and depth == 0:
+            opt = _heard_here(f, value, texts)
         if opt is None and depth == 0:  # not in the first list: search for it
             for term in _search_terms(value, school):
                 loc.fill(term[:40])
@@ -1047,6 +1067,8 @@ def fill_field(page: Page, f: dict, value, resolve_file: Callable[[str], Path | 
                                           and not re.search(r"(?i)type|extension|country", label))
             if not _poll(page, lambda: _same_text(loc.input_value(), str(value), phone)):
                 got = loc.input_value()
+                if _kept_the_number(label, str(value), got):
+                    return None
                 _restore(loc, before)
                 return f"the text did not stick: wanted {str(value)[:60]!r}, the page shows {got[:60]!r}"
         elif kind == "select":

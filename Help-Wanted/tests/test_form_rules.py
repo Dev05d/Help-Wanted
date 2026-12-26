@@ -453,3 +453,37 @@ def test_no_conflict_when_setup_says_no_to_every_part(label, changed, want):
 def test_the_companys_own_source_group(options, company, want):
     from jobagent.apply import meaning
     assert meaning._heard_option(options, "Career website or company website", company) == want
+
+
+@pytest.mark.parametrize("texts, want", [(["Initech.com", "Initech Academy", "Initech Summit"], "Initech.com"), (["Initech Careers Site", "Initech Summit"], "Initech Careers Site"),
+                                         (["Initech.com", "Initech Careers Site"], "Initech Careers Site"), (["Initech Academy", "Initech Summit"], None)])
+def test_the_companys_site_under_its_own_heading(texts, want):
+    from jobagent.apply import forms
+    assert forms._under_heading("How did you hear about us?", "Initech Source", texts) == want
+
+
+@pytest.mark.parametrize("label, value, got, want", [
+    ("What base salary or hourly rate do you expect?", "$31 or more, or the posted pay", "31", True), ("What salary do you expect?", "$31 or more", "31", False),
+    ("What hourly rate do you expect?", "$31 to $35", "31", False), ("What hourly rate do you expect?", "$31 or more", "3", False), ("What hourly rate do you expect?", "$31 or more", "", False)])
+def test_a_pay_box_that_keeps_only_the_number(label, value, got, want):
+    from jobagent.apply import forms
+    assert forms._kept_the_number(label, value, got) is want
+
+
+ASKED_BACK = 'Did you answer "No" to Question 1 (you are not legally authorized to work in the United States) or "Yes" to Question 2 (you will need Initech to sponsor you for a visa)?'
+
+
+@pytest.mark.parametrize("label, authorized, sponsor, want", [
+    (ASKED_BACK, True, False, "No"), (ASKED_BACK, True, True, None), (ASKED_BACK, False, False, None), (ASKED_BACK, None, False, None),
+    ('Did you answer "No" to Question 1 or "Yes" to Question 2?', True, False, None)])
+def test_a_question_that_asks_back_two_legal_answers(label, authorized, sponsor, want):
+    from jobagent.apply import legal
+    work = {"authorized_to_work_in_us": authorized, "requires_sponsorship_now_or_future": sponsor}
+    assert legal.answer({"label": label, "kind": "combobox", "options": ["Yes", "No"], "required": True}, {"work_authorization": work}, "Initech") == want
+
+
+def test_working_on_site_apart_from_health_or_religion():
+    label = ("This job requires employees to work onsite at the office at least three days per week and the company provides reasonable accommodations to help with this. "
+             "Other than for reasons related to your religion, a disability, or a medical condition, are you able to meet this requirement?")
+    plain = "This job requires employees to work onsite at the office at least three days per week. Are you able to meet this requirement?"
+    assert ask("onsite_ok", label, ["Yes", "No"], "combobox") == ask("onsite_ok", plain, ["Yes", "No"], "combobox") == "Yes"

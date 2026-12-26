@@ -499,9 +499,13 @@ def _us_citizen(work: dict) -> bool | None:
 
 
 def _work_answer(field: dict, profile: dict, text: str) -> str | bool | None:
+    work = profile.get("work_authorization") or {}
+    if text and re.fullmatch(r"(?:\d+ )?did you answer no to question \d+ you are not (?:legally )?authorized to work in the (?:united states|us|u s) or yes to question \d+ "
+                    r"you will need (?:\w+ ){1,4}?to sponsor you for a (?:work )?visa", text):   # the two answers it asks back, both spelled out
+        ok = work.get("authorized_to_work_in_us") is True and work.get("requires_sponsorship_now_or_future") is False
+        return _boolean(False, field, text) if ok else None
     if not text or _UNCLEAR.search(text):
         return None
-    work = profile.get("work_authorization") or {}
     if (m := _SPONSOR.fullmatch(text)):
         need = work.get("requires_sponsorship_now_or_future")
         # "yes, now or later" doesn't say whether it is needed today

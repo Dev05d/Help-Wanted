@@ -118,6 +118,12 @@ os.environ["JOBAGENT_HOME"] = str(HOME)
 
 
 @pytest.fixture(autouse=True)
+def _no_desktop_messages(monkeypatch):
+    from jobagent.apply import runner
+    monkeypatch.setattr(runner, "_notify", lambda *a: None)
+
+
+@pytest.fixture(autouse=True)
 def _in_memory_pages(request, monkeypatch):
     """Pages built with set_content have the address about:blank. Let those tests fill them; tests/test_sites.py runs
     against the real list."""
