@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import re
+from datetime import date
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -564,6 +565,26 @@ def _state_in_address(label: str, value: str, page: str, profile: dict) -> bool:
     return bool(code and a.get("city") and a.get("zip")) and re.search(rf" {re.escape(norm(a['city']))} {code.lower()} {re.escape(norm(str(a['zip'])))}", page) is not None
 
 
+def _county_left_out(label: str, value: str, page: str, ctx) -> bool:
+    """The review page writes the address without its county: fine when the address is there, no county is named, and the box still held the
+    right county when its page was left."""
+    a = (ctx.profile.get("contact") or {}).get("address") or {}
+    if label != "county" or " county " in page or not a.get("city") or not a.get("zip") or not a.get("state"):
+        return False
+    held = [f for f in getattr(ctx, "seen", None) or [] if norm(f.get("label")) == "county"]
+    there = rf" {re.escape(norm(a['city']))} (?:{re.escape(norm(a['state']))}|{legal._state_names(a['state'])[1].lower() or '(?!)'}) {re.escape(norm(str(a['zip'])))}"
+    return bool(held) and norm(shown(held[-1])) == norm(value) and re.search(there, page) is not None
+
+
+def _date_forms(value: str) -> list[str]:
+    """"2026-12-26" as a review page may write it: 12/26/2026, December 26, 2026, Dec 26 2026."""
+    try:
+        d = date.fromisoformat(value)
+    except ValueError:
+        return []
+    return [norm(t) for t in (f"{d:%m/%d/%Y}", f"{d.month}/{d.day}/{d.year}", f"{d:%B} {d.day}, {d.year}", f"{d:%b} {d.day}, {d.year}")]
+
+
 def _not_on_review(text: str, ctx, qa: list[dict], items: list[dict] = ()) -> list[Problem]:
     """Legal, identity and contact answers the review page doesn't show: long ones anywhere, short ones by label. A field
     on this very page that shows a value is compared by _unentered (a form of three questions isn't a review page)."""
@@ -582,7 +603,10 @@ def _not_on_review(text: str, ctx, qa: list[dict], items: list[dict] = ()) -> li
         if q.get("kind") == "tel" or _PHONE.search(label) and len(re.sub(r"\D", "", value)) >= 7:
             found = re.sub(r"\D", "", value) in digits
         elif value != "checked" and len(wanted[0]) > 3:
-            found = f" {wanted[0]} " in page or _state_in_address(label, value, page, ctx.profile)
+            found = f" {wanted[0]} " in page or _state_in_address(label, value, page, ctx.profile) or _county_left_out(label, value, page, ctx)
+            if not found and q.get("kind") in ("date", "date_parts"):   # beside its own question: another date on the page proves nothing
+                after = [page[m.end() - 1: m.end() + 40] for m in re.finditer(re.escape(f" {label} "), page)]
+                found = any(f" {w} " in f"{part} " for part in after for w in _date_forms(value))
         else:
             after = [page[m.end() - 1: m.end() + 120] for m in re.finditer(re.escape(f" {label} "), page)]
             found = any(f" {w} " in part for part in after for w in wanted)

@@ -886,3 +886,29 @@ def test_the_review_page_writes_the_state_inside_the_address(page, found):
     ctx = SimpleNamespace(profile=profile, corrections={}, row=ROW)
     qa = [{"label": "State", "kind": "combobox", "value": "Michigan", "nth": 0, "error": None}]
     assert (audit._not_on_review(page, ctx, qa) == []) is found
+
+
+HOME = "Address 1 Main St, Ann Arbor, MI 48104 United States"
+
+
+@pytest.mark.parametrize("page, held, found", [
+    (HOME, "Washtenaw", True), (HOME, "Wayne", False), (HOME, "", False), (HOME, None, False), (HOME + " County (empty)", "Washtenaw", False),
+    ("Address 1 Main St, Ann Arbor", "Washtenaw", False), (HOME + " County Washtenaw", "", True)])
+def test_a_review_page_that_leaves_the_county_out_of_the_address(page, held, found):
+    profile = {"contact": {"address": {"city": "Ann Arbor", "state": "Michigan", "zip": "48104", "county": "Washtenaw"}}}
+    seen = [] if held is None else [_f(0, "text", "County", held)]
+    ctx = SimpleNamespace(profile=profile, corrections={}, row=ROW, seen=seen)
+    qa = [{"label": "County", "kind": "text", "value": "Washtenaw", "nth": 0, "error": None}]
+    assert (audit._not_on_review(page, ctx, qa) == []) is found
+
+
+SIGNED = "If any answers change, I will tell my recruiter. I acknowledge this by entering today's date."
+
+
+@pytest.mark.parametrize("page, found", [
+    (SIGNED + " 12/26/2026", True), (SIGNED + " December 26, 2026", True), (SIGNED + " 2026-12-26", True), (SIGNED + " 12/25/2026", False), (SIGNED, False),
+    ("Start date 12/26/2026 " + SIGNED + " (empty)", False)])
+def test_a_review_page_writes_the_date_its_own_way(page, found):
+    ctx = SimpleNamespace(profile={}, corrections={}, row=ROW, seen=[])
+    qa = [{"label": SIGNED, "kind": "date_parts", "value": "2026-12-26", "nth": 0, "error": None}]
+    assert (audit._not_on_review(page, ctx, qa) == []) is found
