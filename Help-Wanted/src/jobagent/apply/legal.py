@@ -7,6 +7,7 @@ No browser and no config import: the caller passes the profile."""
 from __future__ import annotations
 
 import re
+from datetime import date
 
 _CHOICE = {"select", "radio", "buttons", "combobox", "checkbox"}
 _TEXT = {"text", "textarea"}
@@ -390,6 +391,39 @@ def consent_answer(field: dict, company: str = ""):
     if _TRUE.search(text) and _said(field, _EVERY_TRUE, company) or _OTHER_JOBS.search(text) and _said(field, _EVERY_JOB, company, names_too=True):
         return _pick(field, True)
     return None
+
+
+# "acknowledge this by entering today's date" is filled in when all it acknowledges is a promise to tell the recruiter about changed
+# answers, that the answers are true, or a policy that is agreed to anyway
+_DATE_IT = re.compile(r"(?:please )?(?:(?:acknowledge|confirm|sign|agree to|indicate your (?:agreement|acknowledgement|acknowledgment)|show your agreement)(?: to)?(?: this| the above| this statement)?(?: below)? "
+                      r"(?:by|with) (?:entering |typing |providing |writing |selecting |adding )?(?:today s|the current) date(?: below| here)?|"
+                      r"(?:enter|type|provide|select|write|add) (?:today s|the current) date(?: below| here)? to (?:acknowledge|confirm|agree|sign)(?: to)?(?: this| the above| this statement)?)")
+_HEADING = re.compile(r"(?:candidate |applicant )?(?:acknowledge?ment|certification|statement|declaration|please note|note)")
+_CHANGES = r"(?:(?:any|these|those|the|such) )?(?:changes?|updates?)"
+_ANSWERS = r"(?:(?:the|my|your|these|any) )?(?:responses|answers|information)(?: (?:provided|given|submitted))?(?: (?:herein|here|above|in this (?:application|form)))?"
+_TELL = r"(?:you|i) (?:will|agree to) (?:promptly |immediately )?(?:share|communicate|notify|inform|tell|update|report|provide)"
+_WHO = r"(?:your|my|the|our) (?:assigned )?(?:recruiter|recruiting team|hiring team|talent team)"
+_KEEP_POSTED = re.compile(rf"if (?:there are {_CHANGES} (?:in|to) {_ANSWERS}|{_ANSWERS} changes?) {_TELL} (?:{_CHANGES} (?:with|to) {_WHO}|{_WHO}(?: (?:of|about) {_CHANGES})?)|"
+                          rf"{_TELL} {_WHO} (?:of|about|if there are) {_CHANGES}(?: (?:in|to) {_ANSWERS})?")
+
+
+def dated_acknowledgement(field: dict, company: str = "") -> str | None:
+    """Today's date for "please acknowledge this by entering today's date". None when any sentence of it says something else."""
+    label, kind = str(field.get("label") or ""), field.get("kind")
+    if not field.get("required") or kind not in ("date", "date_parts", "text") or HOLD(label) or re.search(r"(?i)\bdd ?[/.-] ?mm\b", label):
+        return None
+    parts = [t for t in (norm(re.sub(r"(?i)\(?\bmm ?/ ?dd ?/ ?yyyy\b\)?", " ", s)) for s in re.split(r"[.!?:;\n]+", label)) if t]
+    rest = [t for t in parts if not _DATE_IT.fullmatch(t)]
+    if len(rest) == len(parts):
+        return None
+    said = [t for t in rest if not _HEADING.fullmatch(t)]
+    for text in said:
+        one = {"label": text, "kind": "checkbox_single", "options": [], "required": True}
+        if not (_KEEP_POSTED.fullmatch(text) or consent_answer(one, company) is True or policy_agreement(one) is True):
+            return None
+    if not said:
+        return None   # "acknowledge this": nothing here says what
+    return f"{date.today():%m/%d/%Y}" if kind == "text" else date.today().isoformat()
 
 
 # ---- answers (strict: the whole label, or nothing) -------------------------------------------------------------------

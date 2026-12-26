@@ -537,3 +537,13 @@ def test_the_plan_writes_the_whole_address(monkeypatch):
     monkeypatch.setattr(answers, "_understood", lambda f, *a: street if "ddress" in f["label"] else None)
     alone, split = _plan(_ids("Home Address"), Model()), _plan(_ids("Home Address", "City"), Model())
     assert [i.value.startswith(f"{street}, ") for i in alone.items] == [True] and split.items[0].value == street
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_an_acknowledgement_is_dated_only_with_the_same_switch(on, monkeypatch):
+    from datetime import date
+    settings = {**config.settings(), "applying": {**config.settings()["applying"], "accept_policies": on}}
+    monkeypatch.setattr(config, "settings", lambda: settings)
+    f = _f("d", "date", "If any answers change, you will tell your recruiter. Please confirm this by entering today's date.")
+    plan = _plan([f])
+    assert (_values(plan), plan.ask) == (({"d": date.today().isoformat()}, []) if on else ({}, [f["label"]]))

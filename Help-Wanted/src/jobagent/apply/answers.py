@@ -399,8 +399,10 @@ def _deterministic(f: dict, profile: dict, row) -> Item | None:
             return Item(f, link, "fact")
         if (site := _own_site(label, profile["links"])):
             return Item(f, site, "fact")
-    if (config.settings().get("applying") or {}).get("accept_policies") is True and (agreed := legal.check_consent(f, str(row["company"]) if row is not None else "")) is not None:
-        return Item(f, agreed, "privacy")
+    if (config.settings().get("applying") or {}).get("accept_policies") is True:
+        company = str(row["company"]) if row is not None else ""
+        if (agreed := legal.check_consent(f, company)) is not None or (agreed := legal.dated_acknowledgement(f, company)) is not None:
+            return Item(f, agreed, "privacy")
     opts = [o for o in f.get("options") or [] if o]
     if f["kind"] in CHOICE_KINDS and row is not None and _APPLIED_BEFORE.search(label) \
             and not re.search(r"\bif (yes|so)\b|\bwhen\b|\bwhich\b", label) \

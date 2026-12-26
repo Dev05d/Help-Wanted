@@ -25,6 +25,7 @@ stopping is always better than guessing.
   answers are true" and "consider me for other jobs" get yes, recruiting texts get no. The owner, 2026-12-23: automated calls get yes only when the form
   can't be sent without it, otherwise no. A box that joins a policy with a fact about the owner is ticked only if setup says that fact is true.
   The owner, 2026-12-23: the standard notice about getting documents electronically is agreed to and signed with the name in the profile.
+  The owner, 2026-12-26: "acknowledge this by entering today's date" gets today's date when it only promises to tell the recruiter about changed answers, or something agreed to above.
 
 ## Private data
 - Real facts live only in the git-ignored files: `config/profile.yaml`, `config/answers.yaml`, `config/resumes/`,

@@ -536,3 +536,25 @@ def test_never_worked_there_covers_every_way_of_working_there(label, want, said)
                                               ("Are you related to anyone who works here?", True), ("Are you related to the hiring manager for this position?", True)])
 def test_experience_related_to_a_job_is_no_family_question(label, sensitive):
     assert ("history" in legal.categories(label)) is sensitive
+
+
+KEEP_POSTED = "Acknowledgement: If any answers change, you will tell your recruiter. Please confirm this by entering today's date."
+
+
+@pytest.mark.parametrize("label, kind, filled", [
+    (KEEP_POSTED, "date_parts", True), (KEEP_POSTED, "date", True), (KEEP_POSTED, "text", True), (KEEP_POSTED, "combobox", False),
+    ("Statement: If there are changes to the information given in this form, I will promptly share these updates with my recruiter. Enter today's date to acknowledge this.", "date", True),
+    ("I certify that my answers are true and complete. Please sign by entering today's date.", "date", True),
+    ("If any answers change, you will tell your recruiter and repay the hiring bonus. Please confirm this by entering today's date.", "date", False),
+    ("If any answers change, you will tell your recruiter. You are a U.S. citizen. Please confirm this by entering today's date.", "date", False),
+    ("You have never been convicted of a crime. Please acknowledge this by entering today's date.", "date", False),
+    ("You agree to a background check. Please acknowledge this by entering today's date.", "date", False),
+    ("Please acknowledge this by entering today's date.", "date", False), ("When did you graduate?", "date", False),
+    ("If any answers change, you will tell your recruiter. When can you start?", "date", False),
+    ("If any answers change, you will tell your recruiter. Please confirm this by entering today's date (DD/MM/YYYY).", "text", False)])
+def test_an_acknowledgement_signed_with_todays_date(label, kind, filled):
+    from datetime import date
+    today = f"{date.today():%m/%d/%Y}" if kind == "text" else date.today().isoformat()
+    field = {"label": label, "kind": kind, "options": [], "required": True}
+    assert legal.dated_acknowledgement(field, "Initech") == (today if filled else None)
+    assert legal.dated_acknowledgement({**field, "required": False}, "Initech") is None
